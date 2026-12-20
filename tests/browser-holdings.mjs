@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { stubLookup } from './lookup-stub.mjs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { parseCsv } from '../js/import/csv.js';
@@ -59,6 +60,7 @@ async function open({ viewport = { width: 1720, height: 1440 } } = {}) {
       log.ti.push(u.pathname);
       return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{}' });
     }
+    if (stubLookup(route, log)) return;
     log.outside.push(u.href);
     return route.abort();
   });
@@ -369,6 +371,7 @@ try {
 
   await step('no outside requests, no errors', async () => {
     assert.deepEqual(A.log.outside, []);
+    assert.deepEqual(A.log.lookupBad || [], []);
     assert.deepEqual(A.log.errors, []);
     assert.deepEqual(A.log.bad, []);
     assert.ok(A.log.ti.every(p => /^\/api\/v1\/fund\/[a-z0-9.\-]+\.json$/.test(p)), A.log.ti.join(', '));

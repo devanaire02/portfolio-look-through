@@ -3,6 +3,7 @@
 // (?lib=…&sample=1, honoured only on this machine). TickerInside answers 404 from a stub; any other outside
 // request is refused and fails the test. Clicks are real mouse clicks; keys are real key presses.
 import { spawn } from 'node:child_process';
+import { stubLookup } from './lookup-stub.mjs';
 import { readFile, mkdtemp, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -93,6 +94,7 @@ async function open({ viewport = { width: 1720, height: 1440 }, query = '?lib=/t
     if (u.hostname === 'tickerinside.com' || u.hostname.endsWith('.tickerinside.com')) {
       return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{}' });
     }
+    if (stubLookup(route, log)) return;
     log.outside.push(u.href);
     return route.abort();
   });
@@ -795,6 +797,7 @@ try {
 
   await step('Costs: no outside requests, no errors', async () => {
     assert.deepEqual(A.log.outside, []); assert.deepEqual(A.log.errors, []);
+    assert.deepEqual(A.log.lookupBad || [], []);
   });
 
   await step('#costs: one tab, All tabs brings the other back without a reload, the holdings button says See the costs', async () => {

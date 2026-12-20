@@ -4,7 +4,7 @@ compatibility_date = "2026-12-01"
 
 [[kv_namespaces]]
 binding = "LOOKUPS"
-id = "TO_FILL"
+id = "8b4b881fec2f43cd9bf8c3a04dd2d698"
 
 [vars]
 ALLOWED_ORIGINS = "https://devanaire02.github.io,http://localhost:8137,http://127.0.0.1:8137"

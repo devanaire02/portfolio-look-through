@@ -387,7 +387,8 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
 
   function startHtml() {
     return `<header class="hv-head">
-      <h2>Bring the holdings in, <i>then look through them</i></h2>
+      <p class="kicker">Holdings</p>
+      <h2>Bring the holdings in, then look through them.</h2>
       <p class="lead">A positions download, typed tickers or a saved client file. Names and amounts stay on this computer; only tickers and bond numbers are looked up.</p>
     </header>
     <p class="msg hv-lib" data-lib>${libNote()}</p>
@@ -428,7 +429,8 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
     const peek = rows.slice(headerRow + 1).filter(r => r.some(c => String(c).trim())).slice(0, 3);
     const name = (c, i) => c.trim() || `Column ${i + 1}`;
     return `<header class="hv-head">
-      <h2>Which column <i>is which?</i></h2>
+      <p class="kicker">Holdings</p>
+      <h2>Which column is which?</h2>
       <p class="lead">${headerRow < 0
     ? 'This positions download has no column names. Point out what each column holds.'
     : 'This positions download has column names the page doesn’t know. Point out each one; the choice is kept for files with the same columns.'}</p>
@@ -450,7 +452,8 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
   function reviewHtml() {
     const h = st.h, byAcct = a => h.holdings.filter(x => x.acct === a.id);
     return `<header class="hv-head hv-rev">
-      <h2>Check each holding, <i>then look through</i></h2>
+      <p class="kicker">Holdings</p>
+      <h2>Check each holding, then look through.</h2>
       <p class="lead">${plural(h.holdings.length, 'holding')} in ${plural(h.accounts.length, 'account')}. Each line says what the page found; change any that aren’t right.</p>
       <div class="hv-bar">
         <label class="hv-label"><span>Client label</span><input data-act="label" maxlength="60" placeholder="Optional, shown at the top" value="${esc(h.label || '')}"></label>

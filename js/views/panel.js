@@ -111,7 +111,7 @@ export function homePanel(ctx) {
   const top = lt.companies.slice(0, 10), m = mostVia(ctx), funds = seriesCount(ctx);
   const say = !n ? 'No company comes through these holdings: they hold bonds, cash and other assets.'
     : m && m.n >= 2 ? `${esc(nice(m.c.n, m.c.t))} comes to the household through <b>${m.n} of its ${funds} funds</b>.`
-      : `${esc(nice(top[0].n, top[0].t))} is the largest company inside: <b>${usd(top[0].usd)}</b>.`;
+      : `${esc(nice(top[0].n, top[0].t))} is the largest company inside: <span class="n">${usd(top[0].usd)}</span>.`;
 
   const figs = [];
   if (n && lt.total > 0) {
@@ -184,7 +184,7 @@ export function companyPanel(c, ctx) {
     <p class="k">${esc(c.t || '')}</p>
     ${bigName(name)}
     <p class="big xs">${usd(c.usd)}</p>
-    <p class="say">${share !== null ? `<b>${pct(share)}</b> of the household, ` : ''}through ${esc(throughText(c, ctx))}.</p>
+    <p class="say">${share !== null ? `<span class="n">${pct(share)}</span> of the household, ` : ''}through ${esc(throughText(c, ctx))}.</p>
     <h3>Where it comes from</h3>
     <dl class="rows">${via.map(v => row(label(v.id), usd(v.usd))).join('')}</dl>
     ${c.via.length > via.length ? `<p class="pnote">and ${plural(c.via.length - via.length, 'more holding')}.</p>` : ''}

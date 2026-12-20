@@ -96,7 +96,7 @@ export function create(el, ctx) {
 
   el.innerHTML = `
     <div class="cst">
-      <header><h2>What the funds cost <i>each year</i></h2>
+      <header><p class="kicker">Costs</p><h2>What the funds cost each year.</h2>
         <p class="lead">${known ? 'Each fund’s net expense ratio, applied to what the household holds in it.' : esc(NO_DATA)}</p></header>
       <section class="blk cst-table" data-b="1"><table class="ct">
         <thead><tr><th>Holding</th><th class="r">Value</th><th class="r">Net expense ratio</th><th class="r">Cost a year</th></tr></thead>
@@ -157,7 +157,7 @@ export function create(el, ctx) {
     return `
     <p class="k">What the funds cost each year</p>
     <p class="big${bigClass(y)}">${y}</p>
-    <p class="say"><b>${pct(cs.ratio, 2)}</b> of ${usd(cs.base)}</p>
+    <p class="say"><span class="n">${pct(cs.ratio, 2)}</span> of ${usd(cs.base)}</p>
     ${u.count ? `<p class="pnote">${plural(u.count, 'holding')} with no fee data, ${usd(u.usd)}, left out of the average.</p>` : ''}
     ${c.length ? `<h3>Added up <span class="dim">at ${pct(g, 1)} growth</span></h3>
     <dl class="rows yrs">${c.map(t => `

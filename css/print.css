@@ -74,15 +74,16 @@
 .pp-sec.flow .pp-body{min-height:0}
 .pp-sec.flow .pp-panel.panel{height:38rem}
 
-/* part 2 on paper: every company, no scroller, set tight enough to share the page with the cards */
+/* part 2 on paper: the sentence stays; every company, no scroller, rows set tight enough to share the page with the cards */
 .pp-pic .own{overflow:visible}
 .pp-pic .own .ovg{overflow:visible;max-height:none}
 .pp-pic .own .gfade{display:none}
 .pp-pic .own th{position:static;box-shadow:none;background:none}
 .pp-pic .vb2{gap:.8rem}
-.pp-pic .vb2 .lead{display:none}
+.pp-pic .vb2 .lead{display:block;font-size:1.05rem;margin-top:.2rem}   /* the page's 43rem box trips the short-sheet rule that hides it on screen; on paper the sentence stays */
+.pp-pic .own td.dt i{width:calc(var(--d)*.72);height:calc(var(--d)*.72)}   /* every dot scaled alike, so the rows stay low enough for all 18 and the sentence */
 .pp-pic .ovc b{font-size:2.2rem}.pp-pic .ovc span{margin:.15rem 0 .25rem}
 .pp-pic .own table{font-size:.9rem}
-.pp-pic .own td{padding:.06rem 0}.pp-pic .own th{padding-bottom:.25rem}.pp-pic .own h3{margin-bottom:.3rem}
+.pp-pic .own td{padding:.06rem 0;line-height:1.15}.pp-pic .own th{padding-bottom:.25rem}.pp-pic .own h3{margin-bottom:.3rem}
 .pp-pic .own .usd{font-size:1.05rem}.pp-pic .own .usd small{display:inline;margin-left:.4rem}
 .pp-pic .own .nf{font-size:1.05rem}

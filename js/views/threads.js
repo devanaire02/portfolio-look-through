@@ -66,7 +66,7 @@ export function create(el, ctx) {
 
   el.innerHTML = `
     <div class="va-head">
-      <div><h2>Follow every dollar <i>to the companies underneath</i></h2>
+      <div><p class="kicker">Follow the money</p><h2>Every dollar, down to the companies underneath.</h2>
       <p class="lead">${esc(lead)}</p></div>
       <div class="key">${n ? `<span style="--c:var(--line)"><i></i>${esc(keyGold)}</span>` : ''}<span style="--c:#b6ae9f"><i></i>${esc(usd(unit))} ${n ? 'elsewhere' : 'each'}</span></div>
     </div>

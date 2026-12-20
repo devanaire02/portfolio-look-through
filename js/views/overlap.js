@@ -12,15 +12,15 @@ export function overlapWords(twin) {
   const names = `${twin.a.label} and ${twin.b.label}`;
   if (twin.v < SHARES_NONE) {
     const none = twin.v > 0 ? 'almost none' : 'none';
-    return { apart: true, heading: 'Funds that hold <i>different companies</i>',
+    return { apart: true, kicker: 'Where funds overlap', heading: 'The funds hold different companies.',
       lead: 'These funds hold different companies, so they add little to each other.',
       step: `${names} hold different companies: ${none} of what they hold is the same.`,
-      panel: `${esc(names)} hold <b>different companies</b>: ${none} of their weight is in the same ones.` };
+      panel: `${esc(names)} hold different companies: ${none} of their weight is in the same ones.` };
   }
-  return { apart: false, heading: 'Where the funds <i>hold the same companies</i>',
+  return { apart: false, kicker: 'Where funds overlap', heading: 'The funds hold many of the same companies.',
     lead: 'Different funds, much of the same stock underneath.',
     step: `${names} are different funds, but ${pct(twin.v, 0)} of what they hold is the same.`,
-    panel: `${esc(names)} hold the <b>same companies</b> for ${pct(twin.v, 0)} of their weight.` };
+    panel: `${esc(names)} hold the same companies for <span class="n">${pct(twin.v, 0)}</span> of their weight.` };
 }
 
 const SETTLE = 760;   // a little longer than the block's fade
@@ -34,7 +34,7 @@ export function create(el, ctx) {
     const one = groups.length === 1;
     el.innerHTML = `
       <div class="vb2 empty">
-        <header><h2>${one ? 'One stock fund,' : 'No stock funds,'} <i>so nothing overlaps</i></h2>
+        <header><p class="kicker">Where funds overlap</p><h2>${one ? 'One stock fund,' : 'No stock funds,'} so nothing overlaps.</h2>
         <p class="lead">${one
     ? `${esc(groups[0].label)} is the only fund in the household that is mostly stock, so there is no second fund for it to share companies with.`
     : 'None of the holdings is a fund that is mostly stock, so there are no funds to compare.'}</p></header>
@@ -61,7 +61,7 @@ export function create(el, ctx) {
   const classes = groups.some(g => g.tickers.length > 1);
   el.innerHTML = `
     <div class="vb2">
-      <header><h2>${words.heading}</h2>
+      <header><p class="kicker">${words.kicker}</p><h2>${words.heading}</h2>
         <p class="lead">${esc(words.lead)}</p></header>
       <section class="blk" data-b="0"><h3>How much the funds hold in common<span>share of their weight the two hold in common</span></h3><div class="ovs">${cards}</div>
         ${classes ? '<p class="note">Share classes of one fund count as one fund, shown together, such as VTSAX · VTI.</p>' : ''}</section>

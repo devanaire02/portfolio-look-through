@@ -1429,6 +1429,85 @@ try {
     assert.deepEqual(R.log.errors, []); assert.deepEqual(R.log.outside, []);
     await R.ctx.close();
   });
+
+  // The A.A.I. headline rule: a gold kicker over a plain Newsreader 300 statement; no italic or gold word inside a headline.
+  await step('every headline is a kicker over a plain statement: no italic, em or gold word in any h2 or h3, the kicker gold at .15em tracking, Newsreader 300 below', async () => {
+    const info = page => page.evaluate(() => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), out = [];
+      for (const h of document.querySelectorAll('h2, h3#drawer-h')) {
+        if (!h.getClientRects().length || h.closest('.panel') || h.closest('[hidden]')) continue;
+        const k = h.previousElementSibling, hc = getComputedStyle(h), kc = k && getComputedStyle(k), kb = k && getComputedStyle(k, '::before');
+        out.push({ h: h.textContent, inner: h.querySelectorAll('i, em, b, strong, span').length, hStyle: hc.fontStyle, hFam: hc.fontFamily, hW: hc.fontWeight, hColor: hc.color, hSize: parseFloat(hc.fontSize) / rem,
+          kicker: k && k.classList.contains('kicker') ? k.textContent : null, kFam: kc && kc.fontFamily, kW: kc && kc.fontWeight, kTT: kc && kc.textTransform, kStyle: kc && kc.fontStyle,
+          kColor: kc && kc.color, kLS: kc && parseFloat(kc.letterSpacing) / parseFloat(kc.fontSize), kSize: kc && parseFloat(kc.fontSize) / rem, kStretch: kc && kc.fontStretch,
+          rule: kb && parseFloat(kb.height), ruleBg: kb && kb.backgroundColor, ruleW: kb && parseFloat(kb.width) / rem, gold: getComputedStyle(h.closest('.sheet, .drawer') || document.body).getPropertyValue('--gold').trim(),
+          after: !!k && k.nextElementSibling === h });
+      }
+      return out;
+    });
+    const rgb = hex => { const n = parseInt(hex.replace('#', ''), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
+    const check = (list, want) => {
+      assert.ok(list.length >= 1, `a headline on ${want}`);
+      for (const x of list) {
+        assert.equal(x.inner, 0, `no emphasis element inside "${x.h}"`);
+        assert.equal(x.hStyle, 'normal', `"${x.h}" not italic`);
+        assert.match(x.hFam, /Newsreader/); assert.equal(x.hW, '300');
+        assert.notEqual(x.hColor, rgb(x.gold), `"${x.h}" is not gold`);
+        assert.ok(x.kicker && x.after, `"${x.h}" has its kicker right above it`);
+        assert.match(x.kFam, /Archivo/); assert.equal(x.kW, '500'); assert.equal(x.kTT, 'uppercase'); assert.equal(x.kStyle, 'normal');
+        assert.equal(x.kColor, rgb(x.gold), `the kicker for "${x.h}" is gold`);
+        assert.ok(Math.abs(x.kLS - 0.15) < 0.005, `kicker tracking .15em: ${x.kLS}`);
+        assert.equal(x.rule, 1.5, 'the short line is 1.5px'); assert.equal(x.ruleBg, rgb(x.gold), 'and gold');
+      }
+    };
+    const H = await open({ viewport: { width: 1720, height: 1440 } });
+    const hp = H.page;
+    await looked(hp);
+    const seen = [];
+    for (const [id, kick, h2] of [['a', 'Follow the money', 'Every dollar, down to the companies underneath.'], ['b', 'Where funds overlap', 'The funds hold many of the same companies.'], ['c', 'Pick and compare', 'Everything the household owns, one tile per company.']]) {
+      if (id !== 'a') await goPart(hp, id);
+      await hp.waitForTimeout(300);
+      const list = await info(hp); check(list, `part ${id}`);
+      assert.equal(list[0].kicker, kick); assert.equal(list[0].h, h2);
+      assert.ok(list[0].hSize >= 3.4 && list[0].hSize <= 3.51, `statement about 3.5rem at 1720x1440: ${list[0].hSize}`);
+      assert.ok(list[0].kSize >= 1.25 && list[0].kSize <= 1.31, `kicker about 1.3rem: ${list[0].kSize}`);
+      assert.ok(Math.abs(list[0].ruleW - 3) < 0.05, `the line is about 3rem: ${list[0].ruleW}`);
+      seen.push(id);
+    }
+    await hp.locator('#tab-costs').click(); await hp.waitForTimeout(400);
+    { const list = await info(hp); check(list, 'Costs'); assert.equal(list[0].kicker, 'Costs'); assert.equal(list[0].h, 'What the funds cost each year.'); }
+    await hp.locator('#tab-look').click();
+    await hp.locator('#sources').click(); await hp.waitForTimeout(700);
+    { const list = await info(hp); const d = list.find(x => /figures come from/.test(x.h)); assert.ok(d, 'the drawer headline'); check([d], 'the drawer'); assert.equal(d.kicker, 'Sources'); assert.equal(d.h, "Where each holding's figures come from."); }
+    await hp.mouse.click(300, 700); await hp.waitForTimeout(500);
+    // the figures panel: no gold word in the sentence, only numbers
+    await goPart(hp, 'b');
+    await text(hp.locator('#panel'), /The two funds that overlap most/);
+    const gold = await hp.evaluate(() => [...document.querySelectorAll('#panel .say *')].map(e => ({ t: e.textContent, c: getComputedStyle(e).color, tag: e.tagName, cls: e.className, w: getComputedStyle(e).fontWeight })));
+    assert.ok(gold.some(g => /^\d+%$/.test(g.t) && g.cls === 'n' && g.c === 'rgb(220, 188, 124)'), `the share is a gold number: ${JSON.stringify(gold)}`);
+    assert.ok(!gold.some(g => g.tag === 'B' && g.c === 'rgb(220, 188, 124)'), 'no bold word in the panel is gold');
+    await hp.locator('#holdings').click(); await hp.waitForTimeout(500);
+    { const list = await info(hp); check(list, 'the holdings screen'); assert.equal(list[0].kicker, 'Holdings'); assert.equal(list[0].h, 'Check each holding, then look through.'); }
+    await hp.screenshot({ path: join(SHOTS_DIR, 'headline-holdings.png') });
+    assert.deepEqual(H.log.errors, []); assert.deepEqual(H.log.outside, []);
+    await H.ctx.close();
+  });
+  await step('the headline kicker fits at 1366x768 and 911x512: nothing wider than the sheet, no headline pushed off it', async () => {
+    for (const [w, h] of [[1366, 768], [911, 512]]) {
+      const S = await open({ viewport: { width: w, height: h } });
+      const sp = S.page; await looked(sp);
+      for (const id of ['a', 'b', 'c']) {
+        if (id !== 'a') await goPart(sp, id);
+        await sp.waitForTimeout(350);
+        const r = await sp.evaluate(() => { const sh = document.getElementById('sheet').getBoundingClientRect(), k = [...document.querySelectorAll('.sheet .kicker')].find(e => e.getClientRects().length), h = k.nextElementSibling, kb = k.getBoundingClientRect(), hb = h.getBoundingClientRect();
+          return { kTop: kb.top - sh.top, hBottom: sh.bottom - hb.bottom, right: Math.max(kb.right, hb.right) - sh.right, ks: parseFloat(getComputedStyle(k).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize) }; });
+        assert.ok(r.kTop >= 0 && r.hBottom >= 0 && r.right <= 1, `${w}x${h} part ${id}: ${JSON.stringify(r)}`);
+        assert.ok(r.ks >= 0.79, `${w}x${h}: kicker never below .8rem: ${r.ks}`);
+      }
+      assert.deepEqual(S.log.errors, []);
+      await S.ctx.close();
+    }
+  });
 } catch { /* reported by step() */ }
 finally {
   await browser.close();

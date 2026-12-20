@@ -65,7 +65,7 @@ export function create(el_, ctx) {
   if (!ok) {
     el_.innerHTML = `
       <div class="vc empty">
-        <header><h2>No stocks underneath <i>to map</i></h2>
+        <header><p class="kicker">Pick and compare</p><h2>No stocks underneath to map.</h2>
         <p class="lead">The holdings here come to bonds, cash and other assets, so there are no companies to draw as tiles.</p></header>
       </div>`;
     return { render() {}, beats: () => [], beat() { ctx.setPanel(homePanel(ctx)); }, panel: () => homePanel(ctx) };
@@ -105,7 +105,7 @@ export function create(el_, ctx) {
 
   el_.innerHTML = `
     <div class="vc">
-      <header><h2>Everything the household owns, <i>one tile per company</i></h2>
+      <header><p class="kicker">Pick and compare</p><h2>Everything the household owns, one tile per company.</h2>
         <p class="lead">Each tile is a company, sized by the dollars the household has in it. ${groups.length ? 'Pick funds on the left to see where they land, and where they land on each other.' : ''}</p>
         <div class="crow"><div class="ckey">${key}</div><p class="note" hidden>Fine grain along a sector's edge is its smaller companies, colored the same way.</p></div></header>
       <nav class="picks" aria-label="Funds to pick">${picks}</nav>

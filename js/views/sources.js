@@ -65,7 +65,7 @@ export function openSources(ctx, { returnTo } = {}) {
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-labelledby', 'drawer-h');
   el.innerHTML = `
     <header class="dr-head">
-      <h3 id="drawer-h">Where each holding's <i>figures come from</i></h3>
+      <div><p class="kicker">Sources</p><h3 id="drawer-h">Where each holding's figures come from.</h3></div>
       <button type="button" class="line" data-close>Close</button>
     </header>
     <div class="dr-body">

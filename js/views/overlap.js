@@ -17,7 +17,7 @@ export function overlapWords(twin) {
       step: `${names} hold different companies: ${none} of what they hold is the same.`,
       panel: `${esc(names)} hold different companies: ${none} of their weight is in the same ones.` };
   }
-  return { apart: false, kicker: 'Where funds overlap', heading: 'The funds hold many of the same companies.',
+  return { apart: false, kicker: 'Where funds overlap', heading: 'The same companies, held through different funds.',
     lead: 'Different funds, much of the same stock underneath.',
     step: `${names} are different funds, but ${pct(twin.v, 0)} of what they hold is the same.`,
     panel: `${esc(names)} hold the same companies for <span class="n">${pct(twin.v, 0)}</span> of their weight.` };
@@ -96,7 +96,23 @@ export function create(el, ctx) {
   // fade says so (section.more); it goes once the end is in view. The scroller's size changes with the window,
   // Present and fonts, so a ResizeObserver keeps the cue true.
   const sec = el.querySelector('.own'), gs = sec.querySelector('.ovg');
-  const cue = () => { sec.classList.toggle('more', gs.scrollHeight - gs.scrollTop - gs.clientHeight > 2); };
+  // The sticky header band and the fade take the sheet's own colour where they sit: the sheet is a 165deg gradient
+  // (#fffefb to #f6f1e6), so the colour at a point is worked out from the box it sits in.
+  const sheet = el.closest('.sheet'), A = [255, 254, 251], B = [246, 241, 230];
+  const tint = (x, y) => {
+    const s = sheet.getBoundingClientRect(), a = 165 * Math.PI / 180, L = Math.abs(s.width * Math.sin(a)) + Math.abs(s.height * Math.cos(a));
+    const t = Math.max(0, Math.min(1, ((x - (s.left + s.width / 2)) * Math.sin(a) - (y - (s.top + s.height / 2)) * Math.cos(a)) / L + 0.5));
+    return A.map((v, i) => Math.round(v + (B[i] - v) * t));
+  };
+  const tone = () => {
+    if (!sheet) return;
+    const r = gs.getBoundingClientRect();
+    if (!r.width) return;
+    const th = tint(r.left + r.width / 2, r.top + 12), fd = tint(r.left + r.width / 2, r.bottom - 20);
+    sec.style.setProperty('--th-bg', `rgb(${th})`);
+    sec.style.setProperty('--fade-bg', `rgb(${fd})`); sec.style.setProperty('--fade-0', `rgba(${fd},0)`);
+  };
+  const cue = () => { tone(); sec.classList.toggle('more', gs.scrollHeight - gs.scrollTop - gs.clientHeight > 2); };
   gs.addEventListener('scroll', cue, { passive: true });
   const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(cue) : null;
   watch?.observe(gs); watch?.observe(gs.querySelector('table'));

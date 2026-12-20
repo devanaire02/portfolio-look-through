@@ -471,6 +471,13 @@ try {
       assert.equal(r.rows, 18, `${w}x${h}: all 18 rows are in the DOM`);
       assert.equal(r.hiddenRows, 0, `${w}x${h}: none hidden`);
       seen[w] = r;
+      { // however short the window, the grid box shows its header and at least three whole rows, and the page itself does not scroll
+        const whole = await wp.evaluate(() => { const gs = document.querySelector('#view-b .ovg'), b = gs.getBoundingClientRect(), th = gs.querySelector('thead').getBoundingClientRect(), v = document.getElementById('view-b');
+          return { n: [...gs.querySelectorAll('tbody tr')].filter(t => { const q = t.getBoundingClientRect(); return q.top >= th.bottom - 1 && q.bottom <= b.bottom + 1; }).length, grew: v.scrollHeight - v.clientHeight }; });
+        assert.ok(whole.n >= 3, `${w}x${h}: at least 3 whole rows under the header, saw ${whole.n}`);
+        assert.ok(whole.grew <= 1, `${w}x${h}: the page does not scroll (${whole.grew})`);
+        if (h === 512) await wp.screenshot({ path: join(SHOTS_DIR, 'part2-911x512-rows.png') });
+      }
       if (w !== 1720) {
         assert.ok(r.scrollable, `${w}x${h}: the grid scrolls (rows exceed the box): ${JSON.stringify(r)}`);
         assert.equal(r.top, 0);
@@ -1155,9 +1162,12 @@ try {
   await step('Start over lets go of every view: the live observers do not grow across Look through, Print x3, Start over, Look through', async () => {
     const counting = () => {
       window.print = () => {};
-      const live = new Set(), obs = MutationObserver.prototype.observe, dis = MutationObserver.prototype.disconnect;
-      MutationObserver.prototype.observe = function (...a) { live.add(this); return obs.apply(this, a); };
-      MutationObserver.prototype.disconnect = function () { live.delete(this); return dis.call(this); };
+      const live = new Set();
+      for (const C of [MutationObserver, ResizeObserver]) {   // part 2 watches its grid with a ResizeObserver
+        const obs = C.prototype.observe, dis = C.prototype.disconnect;
+        C.prototype.observe = function (...a) { live.add(this); return obs.apply(this, a); };
+        C.prototype.disconnect = function () { live.delete(this); return dis.call(this); };
+      }
       window.__observers = () => live.size;
     };
     const O = await open({ query: '?lib=/tests/fixtures/lib/', init: counting });
@@ -1168,14 +1178,18 @@ try {
       await pg.locator('[data-act="look"]').click();
       await looked(pg);
     };
+    const idle = await count();   // the page's own standing observers, before any household
     await lookAgain();
     const base = await count();
+    assert.ok(base > idle, 'the live views watch something (part 2 holds a ResizeObserver)');
+    await pg.locator('#print').click();
+    const one = await count();   // the print pages now exist: one set
     for (let i = 0; i < 3; i++) await pg.locator('#print').click();
     await pg.evaluate(() => dispatchEvent(new Event('beforeprint')));
-    assert.equal(await count(), base, 'the print pages hold no observer of their own, however often they are rebuilt');
+    assert.equal(await count(), one, 'rebuilding the print pages never adds observers: each rebuild lets go of the last set');
     await pg.locator('#holdings').click();
     await pg.locator('[data-act="restart"]').click();
-    assert.equal(await count(), 0, 'Start over lets go of the live views and the print pages');
+    assert.equal(await count(), idle, 'Start over lets go of the live views and the print pages');
     await lookAgain();
     assert.equal(await count(), base, 'back to one household\'s level');
     assert.deepEqual(O.log.errors, []);
@@ -1464,7 +1478,7 @@ try {
     const hp = H.page;
     await looked(hp);
     const seen = [];
-    for (const [id, kick, h2] of [['a', 'Follow the money', 'Every dollar, down to the companies underneath.'], ['b', 'Where funds overlap', 'The funds hold many of the same companies.'], ['c', 'Pick and compare', 'Everything the household owns, one tile per company.']]) {
+    for (const [id, kick, h2] of [['a', 'Follow the money', 'Every dollar, down to the companies underneath.'], ['b', 'Where funds overlap', 'The same companies, held through different funds.'], ['c', 'Pick and compare', 'Everything the household owns, one tile per company.']]) {
       if (id !== 'a') await goPart(hp, id);
       await hp.waitForTimeout(300);
       const list = await info(hp); check(list, `part ${id}`);

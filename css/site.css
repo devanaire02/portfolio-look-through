@@ -80,11 +80,11 @@ svg text{font-family:var(--sans)}
 .ovc i{display:block;height:.5rem;background:var(--grey2)}.ovc s{display:block;height:100%;background:var(--gold)}
 .own{position:relative;min-height:0;overflow:hidden;display:flex;flex-direction:column}
 .own .ovg{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(60,48,20,.28) transparent}   /* all the rows, scrolling inside the box; a narrow sheet scrolls it sideways too */
-.own .ovg:focus-visible{outline:1px solid var(--line);outline-offset:2px}
-.own .gfade{position:absolute;left:0;right:0;bottom:0;height:2.6rem;pointer-events:none;opacity:0;transition:opacity .35s var(--ease);background:linear-gradient(to bottom,rgba(247,243,233,0),#f7f3e9)}
+.own .ovg:focus-visible{outline:2px solid var(--line);outline-offset:-2px}   /* inside the box: the section clips an outside ring */
+.own .gfade{position:absolute;left:0;right:0;bottom:0;height:2.6rem;pointer-events:none;opacity:0;transition:opacity .35s var(--ease);background:linear-gradient(to bottom,var(--fade-0,rgba(247,243,233,0)),var(--fade-bg,#f7f3e9))}
 .own.more .gfade{opacity:1}
 .own table{width:100%;border-collapse:separate;border-spacing:0;font-size:1.02rem}
-.own th{position:sticky;top:0;z-index:1;background:#fbf8f0;box-shadow:0 1px 0 var(--faint);font-weight:500;font-size:.82rem;color:var(--mute);text-align:left;padding:0 0 .5rem;white-space:nowrap}.own th.r{text-align:right;padding-right:1rem}.own th.dt{text-align:center;font-size:.72rem;letter-spacing:.01em;color:var(--soft);min-width:2.8rem}
+.own th{position:sticky;top:0;z-index:1;background:var(--th-bg,#fbf8f0);box-shadow:0 1px 0 var(--faint);font-weight:500;font-size:.82rem;color:var(--mute);text-align:left;padding:0 0 .5rem;white-space:nowrap}.own th.r{text-align:right;padding-right:1rem}.own th.dt{text-align:center;font-size:.72rem;letter-spacing:.01em;color:var(--soft);min-width:2.8rem}
 .own td{border-top:1px solid var(--faint);padding:.34rem 0;vertical-align:middle;white-space:nowrap}
 .own .rk{color:var(--idle);width:2.2rem;font-size:.86rem}.own .co{font-weight:500;width:12rem}.own .co span{display:block;max-width:11.5rem;overflow:hidden;text-overflow:ellipsis}
 .own .usd{font:300 1.4rem/1 var(--serif);text-align:right;padding-right:1rem;width:6.5rem;font-variant-numeric:lining-nums}.own .usd small{display:block;font:400 .76rem/1.3 var(--sans);color:var(--mute)}
@@ -284,8 +284,10 @@ svg text{font-family:var(--sans)}
 /* part 2 on a short sheet: the sentence, the note and the big figures give room so the grid's rows show whole */
 @container (max-height:560px){
   .vb2{gap:.7rem}.vb2 .lead,.vb2 .note{display:none}
-  .ovc b{font-size:2.6rem}.ovc span{margin:.2rem 0 .3rem}.blk h3{margin-bottom:.3rem}
-  .vb2{grid-template-rows:auto auto minmax(8rem,1fr)}
+  .blk[data-b="0"] h3{display:none}   /* the cards say it themselves */
+  .ovc b{font-size:1.9rem}.ovc span{margin:.1rem 0 .2rem;font-size:.95rem}.blk h3{margin-bottom:.3rem}.ovs{gap:1.4rem}
+  .own td{padding:.18rem 0}.own .usd{font-size:1.15rem}.own .usd small{display:inline;margin-left:.4rem}.own td.dt{min-width:2.2rem}
+  .vb2{grid-template-rows:auto auto minmax(10.5rem,1fr)}   /* at least the header and three whole rows; the cards give way before the grid does */
 }
 /* in Present, on the grid's own step, a very short sheet lets the cards step aside so the rows have the room */
 @container (max-height:400px){

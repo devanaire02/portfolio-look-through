@@ -40,6 +40,6 @@ test('the overlap headings are kicker and statement, plain text, one sentence ea
     assert.doesNotMatch(w.panel, /<b>/, 'the panel sentence has no emphasised word');
   }
   assert.equal(apart.heading, 'The funds hold different companies.');
-  assert.equal(same.heading, 'The funds hold many of the same companies.');
+  assert.equal(same.heading, 'The same companies, held through different funds.');
   assert.match(same.panel, /<span class="n">50%<\/span>/, 'the share is the only gold in it');
 });

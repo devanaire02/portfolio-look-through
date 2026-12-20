@@ -1,5 +1,5 @@
 // Site settings in one place.
-export const TOOL_NAME = 'Portfolio look-through';
+export const TOOL_NAME = 'Every dollar, traced';
 export const LIB = 'https://devanaire02.github.io/fund-library/';
 export const LOOKUPS = 'https://aai-lookups.aai-research.workers.dev/';   // the lookup service (bond numbers, wanted list)
 export const TI = 'https://tickerinside.com/api/v1/fund/';

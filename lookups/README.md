@@ -1,6 +1,6 @@
 # aai-lookups
 
-A small Cloudflare Worker for the Portfolio Look-Through site. A static page
+A small Cloudflare Worker for the "Every dollar, traced" site (portfolio look-through). A static page
 can't call OpenFIGI itself (it sends no CORS header, and the API key must never
 sit in the page), so the page asks this Worker instead. The Worker also keeps a
 "wanted" list of tickers the fund library doesn't have yet.

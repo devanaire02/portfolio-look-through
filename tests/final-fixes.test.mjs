@@ -140,9 +140,9 @@ test('a money market fund with no fee record is unknown in the costs, never zero
 // ----- 10 to 12: header name, panel scroll, unknown cost colour -----
 test('the tool name is sentence case everywhere, with a gold rule and Newsreader 300, on screen and in print', async () => {
   const [cfg, html, site, print] = await Promise.all(['js/config.js', 'index.html', 'css/site.css', 'css/print.css'].map(f => readFile(join(root, f), 'utf8')));
-  assert.match(cfg, /TOOL_NAME = 'Portfolio look-through'/);
-  assert.match(html, /<title>Portfolio look-through · A\.A\.I\. Research Intelligence<\/title>/);
-  assert.match(html, /id="tool-name">Portfolio look-through</);
+  assert.match(cfg, /TOOL_NAME = 'Every dollar, traced'/);
+  assert.match(html, /<title>Every dollar, traced · A\.A\.I\. Research Intelligence<\/title>/);
+  assert.match(html, /id="tool-name">Every dollar, traced</);
   for (const css of [site, print]) {
     const rule = css.match(/\.(?:pp-)?brand em\{[^}]*\}/)[0];
     assert.match(rule, /font:normal 300 1\.\d+rem\/1 var\(--serif\)/, rule);

@@ -1,4 +1,4 @@
-# Portfolio Look-Through
+# Every dollar, traced
 
 A static site that shows a household what it really owns through its funds: the money followed down to the companies, where funds overlap, and what the funds cost. Holdings stay in the browser.
 

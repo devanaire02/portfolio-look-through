@@ -15,7 +15,7 @@ h2{font:300 3.3rem/1.04 var(--serif);letter-spacing:-.018em;text-wrap:balance}h2
 .top,.tabs,.bar{padding:0 3rem;display:flex;align-items:center;justify-content:space-between;gap:2rem}
 .top{height:4.6rem}
 .brand{display:flex;align-items:center;gap:.9rem;font-size:.82rem;font-stretch:122%;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);white-space:nowrap}.brand b{font-weight:500;color:var(--ink)}
-.brand em{font:italic 300 1.35rem/1 var(--serif);letter-spacing:0;text-transform:none;color:var(--ink);margin-left:1.2rem;padding-left:1.3rem;border-left:1px solid var(--hair)}
+.brand em{font:normal 300 1.25rem/1 var(--serif);letter-spacing:0;text-transform:none;color:var(--ink);margin-left:1.2rem;padding-left:1.3rem;border-left:1px solid var(--gold)}
 #seal{width:2.5rem;height:2.5rem;overflow:visible}#seal path{fill:none;stroke:var(--gold);stroke-width:.9;vector-effect:non-scaling-stroke}
 .tools{display:flex;gap:.8rem;align-items:center}
 .seg{display:flex;border:1px solid var(--hair)}.seg button{padding:.6rem 1.05rem;font-size:.95rem;color:var(--idle);white-space:nowrap;transition:color .25s,background .25s}.seg button+button{border-left:1px solid var(--faint)}.seg button:hover{color:var(--ink)}.seg [aria-pressed=true]{background:rgba(220,188,124,.16);color:var(--ink);font-weight:500}
@@ -35,7 +35,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 25rem;min-height:0}
 .rail button{display:flex;flex-direction:column;gap:.6rem;padding-top:.4rem;font-size:.95rem;color:var(--idle);white-space:nowrap}.rail button::after{content:"";height:2px;background:var(--faint)}.rail .done::after,.rail [aria-current]::after{background:var(--gold)}.rail [aria-current]{color:var(--ink);font-weight:500}
 
 /* the figures panel */
-.panel{padding:2rem 2.4rem 1.2rem;display:flex;flex-direction:column;overflow:hidden;transition:opacity .25s}
+.panel{padding:2rem 2.4rem 1.2rem;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;transition:opacity .25s}.panel>*{flex-shrink:0}
 .panel.out{opacity:0}
 .k{font-size:1.04rem;color:var(--mute)}
 .big{font:300 5.6rem/1 var(--serif);letter-spacing:-.03em;color:var(--gold);font-variant-numeric:lining-nums;white-space:nowrap;margin:.5rem 0 .2rem}
@@ -312,7 +312,7 @@ svg text{font-family:var(--sans)}
 .ct .an{font-weight:600;font-size:1.06rem}
 .ct tr.acct td{color:var(--soft)}
 .ct tr.acct td.cv{font:300 1.15rem/1.3 var(--serif)}
-.ct tr.unk td,.ct tr.unk td b,.ct tr.unk td span{color:#9b958a}
+.ct tr.unk td,.ct tr.unk td b,.ct tr.unk td span{color:var(--idle)}
 .ct tr.unk .nt{color:var(--idle)}
 .ct tr.neg td.cv{color:var(--idle)}
 .ct tr.cr.hi td:first-child{box-shadow:inset .22rem 0 0 var(--line)}

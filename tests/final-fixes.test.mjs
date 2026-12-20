@@ -136,3 +136,25 @@ test('a money market fund with no fee record is unknown in the costs, never zero
   assert.equal(c.unknown.count, 1);
   assert.ok(c.yearly > 0 && Math.abs(c.yearly - 100000 * 0.0003) < 1e-9, 'the average leaves it out');
 });
+
+// ----- 10 to 12: header name, panel scroll, unknown cost colour -----
+test('the tool name is sentence case everywhere, with a gold rule and Newsreader 300, on screen and in print', async () => {
+  const [cfg, html, site, print] = await Promise.all(['js/config.js', 'index.html', 'css/site.css', 'css/print.css'].map(f => readFile(join(root, f), 'utf8')));
+  assert.match(cfg, /TOOL_NAME = 'Portfolio look-through'/);
+  assert.match(html, /<title>Portfolio look-through · A\.A\.I\. Research Intelligence<\/title>/);
+  assert.match(html, /id="tool-name">Portfolio look-through</);
+  for (const css of [site, print]) {
+    const rule = css.match(/\.(?:pp-)?brand em\{[^}]*\}/)[0];
+    assert.match(rule, /font:normal 300 1\.\d+rem\/1 var\(--serif\)/, rule);
+    assert.match(rule, /border-left:1px solid var\(--gold\)/, rule);
+  }
+  assert.match(site.match(/\.brand em\{[^}]*\}/)[0], /1\.25rem/);
+});
+test('the figures panel scrolls when it is too short, and unknown costs read in the idle grey', async () => {
+  const site = await readFile(join(root, 'css/site.css'), 'utf8');
+  const panel = site.match(/\n\.panel\{[^}]*\}/)[0];
+  assert.doesNotMatch(panel, /overflow:hidden/);
+  assert.match(panel, /overflow-y:auto/);
+  assert.doesNotMatch(site, /#9b958a\}\s*\n?\.ct|\.ct tr\.unk td[^{]*\{color:#9b958a/);
+  assert.match(site, /\.ct tr\.unk td,\.ct tr\.unk td b,\.ct tr\.unk td span\{color:var\(--idle\)\}/);
+});

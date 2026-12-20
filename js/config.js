@@ -1,5 +1,5 @@
 // Site settings in one place.
-export const TOOL_NAME = 'Portfolio Look-Through';
+export const TOOL_NAME = 'Portfolio look-through';
 export const LIB = 'https://devanaire02.github.io/fund-library/';
 export const LOOKUPS = '';   // set when the lookup service is deployed
 export const TI = 'https://tickerinside.com/api/v1/fund/';

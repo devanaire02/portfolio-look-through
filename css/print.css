@@ -18,7 +18,7 @@
 .pp-brand{display:flex;align-items:center;gap:.7rem;font-size:.78rem;font-stretch:122%;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);white-space:nowrap}
 .pp-brand b{font-weight:500;color:var(--ink)}
 .pp-brand svg{width:1.8rem;height:1.8rem;overflow:visible}.pp-brand svg path{fill:none;stroke:var(--gold);stroke-width:.9;vector-effect:non-scaling-stroke}
-.pp-brand em{font:italic 300 1.15rem/1 var(--serif);letter-spacing:0;text-transform:none;color:var(--ink);margin-left:.5rem;padding-left:.9rem;border-left:1px solid var(--hair)}
+.pp-brand em{font:normal 300 1.15rem/1 var(--serif);letter-spacing:0;text-transform:none;color:var(--ink);margin-left:.5rem;padding-left:.9rem;border-left:1px solid var(--gold)}
 .pp-where{display:flex;align-items:baseline;gap:1.2rem;font-size:.85rem;color:var(--mute);white-space:nowrap}
 .pp-label{font:300 1.1rem/1 var(--serif);color:var(--ink)}
 .pp-foot{padding-top:.5rem;margin-top:.7rem;border-top:1px solid var(--faint);font-size:.72rem;line-height:1.42;color:var(--mute)}

@@ -1046,7 +1046,7 @@ try {
     assert.deepEqual(info.chrome, ['none', 'none', 'none', 'none'], 'the screen chrome is not printed');
     assert.deepEqual(info.parts, ['a', 'b', 'c', 'costs']);
     info.heads.forEach(h => assert.match(h, /A\.A\.I\.\s*Research Intelligence/i));
-    info.heads.forEach(h => assert.match(h, /Portfolio Look-Through/));
+    info.heads.forEach(h => assert.match(h, /Portfolio look-through/));
     info.foots.forEach(f => assert.ok(f.includes(`Educational illustration · Not tax or investment advice · ${info.year}`), f));
     assert.match(info.foots[0], /Holdings from each fund's latest filing/);
     assert.match(info.foots[3], /Fees from fund prospectuses/);
@@ -1308,6 +1308,58 @@ try {
   });
   await step('the mosaic contrast step: a partner mostly outside the big fund says so', async () => {
     await swapStep(splitPath, /^Swap in SPLTX: only 12% of their weight is in common, and most of SPLTX's stock is in companies BIGX does not hold\.$/);
+  });
+
+  await step('the header carries the tool name in Newsreader 300, sentence case, behind a thin gold rule', async () => {
+    const H = await open({ viewport: { width: 1720, height: 1440 } });
+    const p = H.page;
+    await p.locator('.brand em').waitFor();
+    const info = await p.evaluate(() => {
+      const e = document.querySelector('.brand em'), c = getComputedStyle(e), b = document.querySelector('.brand');
+      return { text: e.textContent, family: c.fontFamily, weight: c.fontWeight, style: c.fontStyle, size: parseFloat(c.fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize),
+        tt: c.textTransform, rule: c.borderLeftWidth, ruleStyle: c.borderLeftStyle, ruleColor: c.borderLeftColor, gold: getComputedStyle(b).color, title: document.title };
+    });
+    assert.equal(info.text, 'Portfolio look-through');
+    assert.match(info.family, /Newsreader/);
+    assert.equal(info.weight, '300'); assert.equal(info.style, 'normal'); assert.equal(info.tt, 'none');
+    assert.ok(info.size >= 1.2 && info.size <= 1.3, `about 1.2 to 1.3rem: ${info.size}`);
+    assert.equal(info.ruleStyle, 'solid'); assert.ok(parseFloat(info.rule) <= 1.5, `thin: ${info.rule}`);
+    assert.equal(info.ruleColor, info.gold, 'the rule is the wordmark gold');
+    assert.equal(info.title, 'Portfolio look-through · A.A.I. Research Intelligence');
+    await p.locator('.top').screenshot({ path: join(SHOTS_DIR, 'final-fix-header.png') });
+    assert.deepEqual(H.log.errors, []);
+    await H.ctx.close();
+  });
+
+  await step('the figures panel scrolls at 911x512 so its last rows and source line can be read, on Part 1 and Costs', async () => {
+    const S = await open({ viewport: { width: 911, height: 512 } });
+    const p = S.page;
+    await looked(p);
+    const check = async (name, shot) => {
+      await p.waitForTimeout(600);
+      const r = await p.evaluate(async () => {
+        const el = document.getElementById('panel'), kids = [...el.children].filter(k => k.getBoundingClientRect().height > 0);
+        const oy = getComputedStyle(el).overflowY, over = el.scrollHeight > el.clientHeight + 1;
+        el.scrollTop = el.scrollHeight;
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const box = el.getBoundingClientRect(), last = kids[kids.length - 1]?.getBoundingClientRect();
+        return { oy, over, lastBottom: last ? last.bottom : 0, panelBottom: box.bottom, n: kids.length };
+      });
+      assert.ok(r.n > 0, `${name}: panel has content`);
+      if (r.over) {
+        assert.ok(['auto', 'scroll'].includes(r.oy), `${name}: overflowing panel must scroll (${r.oy})`);
+      }
+      assert.ok(r.lastBottom <= r.panelBottom + 1, `${name}: the last row ends inside the panel (${r.lastBottom} vs ${r.panelBottom})`);
+      await p.screenshot({ path: join(SHOTS_DIR, shot) });
+      await p.evaluate(() => { document.getElementById('panel').scrollTop = 0; });
+    };
+    await goPart(p, 'a');
+    await check('Part 1', 'final-fix-panel-part1-911x512.png');
+    await p.locator('#tab-costs').click();
+    await costsUp(p);
+    await check('Costs', 'final-fix-panel-costs-911x512.png');
+    assert.deepEqual(S.log.errors, []);
+    await S.ctx.close();
   });
 
   await step('with reduced motion every step is instant', async () => {

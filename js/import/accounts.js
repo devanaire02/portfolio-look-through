@@ -1,8 +1,11 @@
 // Account names, types and the household they end up in. Account numbers are never kept.
 
-// A run of 4 or more digits, optionally led by X, x, * or #, is an account number.
+// A run of 4 or more digits, optionally led by X, x, * or #, is an account number. The masking
+// characters left in front of one ("****4821", "XXXX4821") go too: any asterisks, a run of #,
+// or a lone # or XX… standing as its own word ("Trust #2" and "XXL" stay).
 export function cleanName(name) {
-  return String(name ?? '').replace(/[Xx*#]?\d{4,}/g, '').replace(/\(\s*\)/g, '')
+  return String(name ?? '').replace(/[Xx*#]?\d{4,}/g, '')
+    .replace(/\*+|#{2,}|(?<![A-Za-z0-9])(?:#|[Xx]{2,})(?![A-Za-z0-9])/g, '').replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ').replace(/[\s\-–,:]+$/, '').trim();
 }
 

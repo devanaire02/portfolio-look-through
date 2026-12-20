@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('..', import.meta.url).pathname.replace(/%20/g, ' ');
+const root = fileURLToPath(new URL('..', import.meta.url));
 const text = f => readFileSync(join(root, f), 'utf8');
 const walk = d => existsSync(join(root, d)) ? readdirSync(join(root, d)).flatMap(f => statSync(join(root, d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]) : [];
 const files = ['index.html', ...walk('js'), 'css/site.css', ...(existsSync(join(root, 'css/print.css')) ? ['css/print.css'] : [])];

@@ -87,6 +87,22 @@ test('account numbers are cut from names', () => {
   assert.equal(cleanName('IRA *4821'), 'IRA'); assert.equal(cleanName('Joint #123456 TOD'), 'Joint TOD');
 });
 
+test('masking characters left by a masked number are cut too', () => {
+  assert.equal(cleanName('IRA ****4821'), 'IRA');
+  assert.equal(cleanName('IRA XXXX4821'), 'IRA');
+  assert.equal(cleanName('Roth IRA (****1234)'), 'Roth IRA');
+  assert.equal(cleanName('Joint ## TOD'), 'Joint TOD');
+  assert.equal(cleanName('Trust #2'), 'Trust #2');
+  assert.equal(cleanName('XXL Family Trust'), 'XXL Family Trust');
+  assert.equal(cleanName('Max Fund'), 'Max Fund');
+});
+
+test('a spreadsheet the reader cannot open gives a plain message', async () => {
+  const msg = "Couldn't open that spreadsheet here. Save it as .csv and try again.";
+  await assert.rejects(readSheet(new Uint8Array([1, 2, 3]), { read() { throw new Error('Unsupported file 0'); } }), { message: msg });
+  await assert.rejects(readSheet(new Uint8Array([1, 2, 3]), {}), { message: msg });
+});
+
 test('an xlsx sheet reads as text', async () => {
   const ws = XLSX.utils.aoa_to_sheet([['Symbol', 'Description', 'Current Value'], ['012345', 'TEXT CELL', '$1,000.00'], ['VOO', 'ETF', '$2,000.00']]);
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Positions');

@@ -2,7 +2,7 @@
 // A line ending in ":" starts a new account.
 import { makeBook, newHousehold } from './accounts.js';
 
-const PAIR = /([A-Za-z][A-Za-z.\-]{0,9})\s*[:=]?\s*\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?([kKmM%])?(?![A-Za-z])/g;
+const PAIR = /([A-Za-z][A-Za-z.\-]{0,9})\s*[:=]?\s*\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?[ \t]*([kKmM%])?(?![A-Za-z])/g;
 const SCALE = { k: 1e3, m: 1e6 };
 const trim = n => String(Math.round(n * 10) / 10);
 

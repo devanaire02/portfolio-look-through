@@ -120,3 +120,11 @@ test('typed amounts: a suffix must touch the number', () => {
   const r = parseTyped('VOO 100000 MSFT 50000');
   assert.deepEqual(r.household.holdings.map(h => [h.sym, h.value]), [['VOO', 100000], ['MSFT', 50000]]);
 });
+
+test('typed amounts: a space before the suffix still counts, a new line does not', () => {
+  const p = parseTyped('VOO 60 %\nBND 40 %', 500000);
+  assert.deepEqual(p.household.holdings.map(h => h.value), [300000, 200000]);
+  assert.equal(parseTyped('VOO 100 k').household.holdings[0].value, 100000);
+  const two = parseTyped('VOO 100\nM 50');
+  assert.deepEqual(two.household.holdings.map(h => [h.sym, h.value]), [['VOO', 100], ['M', 50]]);
+});

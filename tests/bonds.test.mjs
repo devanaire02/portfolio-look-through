@@ -29,6 +29,7 @@ test('words', () => {
   assert.equal(byWords('APPLE INC NOTE 3.25000% 02/23/2026'), 'corporate'); assert.equal(byWords('XYZ VARIABLE ANNUITY'), 'annuity');
   assert.equal(byWords('MARKET LINKED NOTE S&P 500'), 'structured'); assert.equal(byWords('SOMETHING ELSE'), null);
   assert.equal(byWords('FEDERAL HOME LN BKS CONS BD'), 'agency'); assert.equal(byWords('US TREASURY BILL'), 'treasury');
+  assert.equal(byWords('FEDERAL AGRICULTURAL MTG CORP NOTE'), 'agency'); assert.equal(byWords('TENNESSEE VALLEY AUTH PWR BD'), 'agency');
   assert.equal(byWords('EXAMPLE BANK AUTOCALLABLE NOTE'), 'structured'); assert.equal(byWords('XYZ PRIVATE CREDIT INTERVAL FUND'), 'private');
   assert.equal(byWords('CALIFORNIA ST GO BDS'), 'muni'); assert.equal(byWords(''), null); assert.equal(byWords(null), null);
 });
@@ -62,6 +63,12 @@ test('lookup rows (service shape: sector, type, type2, name, ticker)', () => {
   assert.equal(r('Govt', 'US GOVERNMENT', 'Note', 'FANNIE MAE', 'FNMA'), 'agency');
   assert.equal(r('Govt', 'DOMESTIC MTN', 'MTN', 'FREDDIE MAC', 'FHLMC'), 'agency');
   assert.equal(r('Govt', 'US DOMESTIC', 'Bond', 'SOMETHING', 'XYZ'), 'agency');
+  assert.equal(r('Govt', 'DOMESTIC', 'Bond', 'REPUBLIC OF ITALY', 'ITALY'), null);
+  assert.equal(r('Govt', 'DOMESTIC MTN', 'MTN', 'REPUBLIC OF ITALY', 'ITALY'), null);
+  assert.equal(r('Govt', 'US GOVERNMENT', 'Bond', 'TENNESSEE VALLEY AUTHORITY', 'TVA'), 'agency');
+  assert.equal(r('Govt', 'US GOVERNMENT', 'Note', 'US TREASURY N/B', 'T'), 'treasury');
+  assert.equal(r('Govt', 'US GOVERNMENT', 'Note', 'SOME OTHER ISSUER', 'XYZ'), null);
+  assert.equal(r('Govt', 'US GOVERNMENT', 'Bond', 'FEDERAL AGRICULTURAL MTG CORP', 'FAMC'), 'agency');
   assert.equal(r('Govt', 'SOMETHING ELSE', 'Bond', 'X', 'X'), null);
   assert.equal(r('Mtge', 'FNMA', 'Pool', 'FN AB1234', 'FN'), 'agency');
   assert.equal(r('Corp', 'CD', 'CD', 'CAPITAL ONE', 'COF'), 'cd');

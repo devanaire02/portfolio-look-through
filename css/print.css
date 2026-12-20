@@ -1,0 +1,75 @@
+/* The print pages (js/print.js builds them into #pp). Light paper, ink and gold, no onyx, no motion, no controls.
+   A page is 72 by 52 rem and print's root is 13px (936 by 676 px), which fits inside a landscape Letter or A4 sheet
+   with half-inch margins. The same sizes apply while the pages are built, so what the views measure is what prints. */
+@page{size:landscape;margin:.5in}
+
+/* on screen: laid out at page size, off to the side, never seen */
+#pp{position:absolute;left:-200vw;top:0;width:72rem;visibility:hidden;pointer-events:none;
+  --ink:#171717;--soft:#2a2824;--mute:#5a554c;--idle:#6b665c;--gold:#80591a;--line:#b98f42;--hair:rgba(110,80,20,.42);--faint:rgba(60,48,20,.16);--grey:#cfc9bd;--grey2:#e7e2d6;--paper:#fff;
+  color:var(--ink);font:400 1rem/1.45 var(--sans);background:#fff}
+#pp *{transition:none!important;animation:none!important}
+.pp-sec{width:72rem;break-after:page;page-break-after:always}
+.pp-sec:last-child{break-after:auto;page-break-after:auto}
+.pp-t{width:100%;border-collapse:collapse;table-layout:fixed}
+.pp-t td{padding:0;vertical-align:top}
+
+/* each page's header and footer */
+.pp-head{display:flex;justify-content:space-between;align-items:center;gap:2rem;padding-bottom:.55rem;margin-bottom:.9rem;border-bottom:1px solid var(--line)}
+.pp-brand{display:flex;align-items:center;gap:.7rem;font-size:.78rem;font-stretch:122%;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);white-space:nowrap}
+.pp-brand b{font-weight:500;color:var(--ink)}
+.pp-brand svg{width:1.8rem;height:1.8rem;overflow:visible}.pp-brand svg path{fill:none;stroke:var(--gold);stroke-width:.9;vector-effect:non-scaling-stroke}
+.pp-brand em{font:italic 300 1.15rem/1 var(--serif);letter-spacing:0;text-transform:none;color:var(--ink);margin-left:.5rem;padding-left:.9rem;border-left:1px solid var(--hair)}
+.pp-where{display:flex;align-items:baseline;gap:1.2rem;font-size:.85rem;color:var(--mute);white-space:nowrap}
+.pp-label{font:300 1.1rem/1 var(--serif);color:var(--ink)}
+.pp-foot{padding-top:.5rem;margin-top:.7rem;border-top:1px solid var(--faint);font-size:.72rem;line-height:1.42;color:var(--mute)}
+.pp-foot p+p{margin-top:.15rem}
+
+/* the body: the picture, then its figures */
+.pp-body{display:grid;grid-template-columns:minmax(0,1fr) 17rem;column-gap:1.8rem;height:43rem;grid-template-rows:minmax(0,1fr)}
+.pp-pic{min-width:0;min-height:0;container-type:size}
+.pp-view.pv{position:static;height:100%;padding:0;overflow:hidden}
+.pp-panel.panel{height:100%;padding:.2rem 0 0 1.5rem;border-left:1px solid var(--faint);overflow:hidden}
+.pp-panel .src{color:var(--idle)}
+.pp-pic .vc{grid-template-columns:12.5rem minmax(0,1fr)}
+.pp-pic .picks{pointer-events:none}
+.pp-pic .pk:hover{border-color:transparent}.pp-pic .pk[aria-pressed=true]:hover{border-color:var(--hair)}
+.pp-pic .pk:disabled{color:var(--idle)}
+.pp-pic .pk[aria-pressed=true]{background:#fff;border-color:var(--hair)}
+.pp-pic .gs button{display:none}
+
+/* Costs: the table runs on from page to page when it is long; its header and each page's header and footer repeat */
+.pp-sec.flow .pp-body{height:auto;grid-template-rows:auto;min-height:43rem}
+.pp-sec.flow .pp-pic{container-type:inline-size}
+.pp-sec.flow .pp-view.pv{height:auto;overflow:visible}
+.pp-sec.flow .pp-panel.panel{height:41rem;align-self:start}
+.pp-sec.flow .cst{min-height:0}
+.pp-sec.flow .cst h2{font-size:2.4rem}
+.pp-sec.flow .cst .lead{font-size:1.05rem}
+.pp-sec.flow .ct tr{break-inside:avoid}
+.pp-sec.flow .ct thead{display:table-header-group}
+.pp-sec.flow .cst-bars{break-inside:avoid}
+.pp-sec.flow .track{height:6rem}
+
+@media print{
+  html{font-size:13px!important;background:#fff}
+  *,*::before,*::after{print-color-adjust:exact;-webkit-print-color-adjust:exact;animation:none!important;transition:none!important}
+  /* the pages stand alone: the screen's frame, tabs, panel and drawers are left out */
+  body.report{display:block;height:auto;overflow:visible;background:#fff;color:#171717}
+  body.report>*:not(#pp){display:none!important}
+  body.report #pp{position:static;visibility:visible;pointer-events:auto;width:auto}
+}
+
+/* print sizes: the figures panel and the Costs page are set tighter so each fits its page */
+.pp-panel .big,.pp-panel .big.sm{font-size:3.2rem;margin:.1rem 0}
+.pp-panel .big.xs{font-size:2.2rem}
+.pp-panel .say{font-size:1.15rem}
+.pp-panel h3{margin-top:.6rem;padding-top:.4rem}
+.pp-panel .rows div{padding:.05rem 0;line-height:1.25}
+.pp-panel .rows dd{font-size:1.1rem}
+.pp-sec.flow .cst{gap:.8rem}
+.pp-sec.flow .ct td{padding-top:.12rem;padding-bottom:.12rem}
+.pp-sec.flow .ct tr.acct th,.pp-sec.flow .ct tr.acct td{padding-top:.45rem;padding-bottom:.15rem}
+.pp-sec.flow .track{height:3.6rem}
+.pp-sec.flow .cst .blk h3{margin-bottom:.4rem}
+.pp-sec.flow .pp-body{min-height:0}
+.pp-sec.flow .pp-panel.panel{height:38rem}

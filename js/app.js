@@ -8,6 +8,7 @@ import { mountHoldings } from './views/holdings.js';
 import { lookThrough } from './engine/lookthrough.js';
 import { stockGroups } from './engine/overlap.js';
 import { createPresenter } from './present.js';
+import { buildPrint, clearPrint } from './print.js';
 import { footLine, costsFootLine, openSources, closeSources, sourcesOpen } from './views/sources.js';
 import { costsOf } from './views/panel.js';
 import { esc } from './format.js';
@@ -42,7 +43,6 @@ function setFoot(line) {
   $('foot').innerHTML = `${line ? `<span class="srcline">${esc(line)}<button type="button" class="line" id="sources" aria-haspopup="dialog">Sources</button></span>` : ''}<span class="legal">${esc(LEGAL)}</span>`;
 }
 setFoot('');
-$('print').addEventListener('click', () => window.print());
 
 // The library: { saved, built, version }, or a rejection with a plain message the holdings screen shows.
 const lib = new Library({ base: libBase() });
@@ -92,6 +92,7 @@ function show(name) {
   mark($('tab-costs'), name === 'costs');
   $('parts').hidden = name !== 'look';
   $('present').hidden = !((name === 'look' && state.look) || (name === 'costs' && state.costs));
+  $('print').hidden = !(onTab() && state.look);
   syncTabs();
   if (name === 'holdings') { setFoot(''); holdings.shown(); }
   else if (state.look) {
@@ -230,6 +231,30 @@ function redraw() {
 }
 new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 120); }).observe($('view-main'));
 
+// ----- Print -----
+// The pages are built into #pp from fresh views (js/print.js) and left there, so the browser's own Print command
+// finds them as well. They are built when Print is clicked and again just before any print, so they match the
+// screen's household and growth rate. #costs prints the Costs page alone.
+const quiet = () => {};
+function preparePrint() {
+  if (!onTab() || !state.look || !state.costs) { clearPrint($('pp')); return false; }
+  if (presenter.presenting) present(false);   // Present's quiet blocks and notes are not for paper
+  const { ctx } = state.look, { lt, docs } = ctx, { setGrowth: _, ...cctx } = state.costs.ctx;
+  const parts = costsOnly ? [] : PARTS.map(p => ({ key: p.id, tag: `${p.n} of 3 · ${p.name}`, foot: footLine(lt, lib, docs), view: p.view, ctx: { ...ctx, setPanel: quiet } }));
+  buildPrint($('pp'), {
+    tool: TOOL_NAME, label: String(state.looked?.household?.label ?? '').trim(), seal: $('seal').innerHTML, legal: LEGAL,
+    sections: [...parts, { key: 'costs', tag: 'Costs', flow: true, foot: costsFootLine(lt, lib, docs, costsOf(ctx)), view: costsView, ctx: { ...cctx, setPanel: quiet } }],
+  });
+  return true;
+}
+let printing = false;
+$('print').addEventListener('click', () => {
+  if (!preparePrint()) return;
+  printing = true;   // print() fires beforeprint, which would build the same pages again
+  try { window.print(); } finally { printing = false; }
+});
+window.addEventListener('beforeprint', () => { if (!printing) preparePrint(); });
+
 // Start over: nothing of the last household stays, here or in the views drawn from it.
 function forget() {
   presenter.setBeats([]);
@@ -240,6 +265,8 @@ function forget() {
   $('view-costs').replaceChildren();
   $('parts').replaceChildren();
   $('present').hidden = true;
+  $('print').hidden = true;
+  clearPrint($('pp'));
   setFoot('');
   setLabel(null);
   syncTabs();

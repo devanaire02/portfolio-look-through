@@ -977,6 +977,119 @@ try {
     assert.deepEqual(A.log.outside, []); assert.deepEqual(A.log.errors, []); assert.deepEqual(A.log.bad, []);
   });
 
+  // ----- print -----
+  const SHOTS = join(root, '.superpowers/sdd/2026-12-20-portfolio-look-through-site-plan/shots');
+  const stubPrint = () => { window.__printed = 0; window.print = () => { window.__printed++; }; };
+  const pdfPages = buf => (buf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
+  // What the part and the panel show on screen, to see they come back unchanged after printing.
+  const liveState = page => page.evaluate(() => ({
+    part: document.querySelector('#parts [aria-current="true"]')?.dataset.part, tab: document.querySelector('.tabs [aria-current]')?.id,
+    panel: document.getElementById('panel').innerHTML, view: document.querySelector('#view-main .pv:not([hidden])').innerHTML.length,
+    scroll: document.documentElement.scrollWidth <= innerWidth, present: document.body.classList.contains('presenting') }));
+
+  await step('Print: a button on the tabs only; it builds one light page for each part and for Costs, and the screen stays as it was', async () => {
+    const P = await open({ query: '?lib=/tests/fixtures/lib/', init: stubPrint });
+    const page = P.page;
+    await page.locator('[data-act="sample"]').click();
+    assert.equal(await page.locator('#print').isVisible(), false, 'no Print before a look-through');
+    await until(async () => await page.locator('[data-act="look"]').isEnabled(), 'the button');
+    await page.locator('[data-act="look"]').click();
+    await looked(page);
+    assert.equal(await page.locator('#print').isVisible(), true);
+    const box = await page.locator('#print').boundingBox();
+    assert.equal(await page.locator('#print').evaluate(b => getComputedStyle(b).borderRadius), '0px');
+    assert.ok(box.x < (await page.locator('#present').boundingBox()).x, 'Print sits beside Present');
+    await goPart(page, 'b');
+    await page.waitForTimeout(500);   // the panel's fade ends
+    const before = await liveState(page);
+    await page.locator('#print').click();
+    assert.equal(await page.evaluate(() => window.__printed), 1, 'the browser print dialog is asked for once');
+    assert.equal(await page.locator('#pp > section').count(), 4, 'three parts and Costs');
+    assert.deepEqual(await liveState(page), before, 'the screen is exactly as it was');
+    assert.equal(await page.locator('#pp').isVisible(), false, 'nothing of the print pages shows on screen');
+    await page.locator('#print').click();   // a second Print rebuilds, it does not add
+    assert.equal(await page.locator('#pp > section').count(), 4);
+    assert.deepEqual(await liveState(page), before);
+
+    await page.emulateMedia({ media: 'print' });
+    await page.waitForTimeout(150);
+    const info = await page.evaluate(() => {
+      const secs = [...document.querySelectorAll('#pp > section')], onyx = 'rgb(23, 23, 23)', bad = [];
+      for (const el of [document.documentElement, document.body, document.getElementById('pp'), ...document.querySelectorAll('#pp *')]) {
+        const cs = getComputedStyle(el);
+        if (cs.backgroundColor === onyx && !el.matches('.seg-p, dt > i')) bad.push(el.className || el.tagName);   // dollars paid (a bar and its key) is the one ink-colored mark
+        if (el.closest('#pp') && (cs.animationName !== 'none' || parseFloat(cs.transitionDuration) > 0)) bad.push(`motion on ${el.className || el.tagName}`);
+      }
+      const year = new Date().getFullYear();
+      return {
+        shown: secs.map(s => { const r = s.getBoundingClientRect(); return r.width > 300 && r.height > 300 && getComputedStyle(s).visibility === 'visible'; }),
+        bad, bg: [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector('#pp .panel')).backgroundColor],
+        running: document.getAnimations().filter(a => a.playState === 'running').length,
+        chrome: ['.top', '.tabs', 'main', 'footer'].map(q => getComputedStyle(document.querySelector(q)).display),
+        heads: secs.map(s => s.querySelector('thead').innerText), foots: secs.map(s => s.querySelector('tfoot').innerText),
+        year, panels: secs.map(s => s.querySelector('.panel').innerText.length),
+        parts: secs.map(s => s.dataset.sec), hasTiles: secs[2].querySelectorAll('rect.tile').length, grid: secs[1].querySelectorAll('.own tbody tr:not([hidden])').length,
+        lines: secs[0].querySelectorAll('path.th').length, ct: secs[3].querySelectorAll('tr.cr').length, bars: secs[3].querySelectorAll('.cbar i').length,
+        buttons: [...document.querySelectorAll('#pp button')].filter(b => !b.classList.contains('pk') && getComputedStyle(b).display !== 'none').length,
+      };
+    });
+    assert.deepEqual(info.shown, [true, true, true, true], 'four sections visible');
+    assert.deepEqual(info.bad, [], 'no onyx and no motion');
+    assert.ok(info.bg.every(c => c !== 'rgb(23, 23, 23)'), `light paper ${info.bg}`);
+    assert.equal(info.running, 0, 'no animation running');
+    assert.deepEqual(info.chrome, ['none', 'none', 'none', 'none'], 'the screen chrome is not printed');
+    assert.deepEqual(info.parts, ['a', 'b', 'c', 'costs']);
+    info.heads.forEach(h => assert.match(h, /A\.A\.I\.\s*Research Intelligence/i));
+    info.heads.forEach(h => assert.match(h, /Portfolio Look-Through/));
+    info.foots.forEach(f => assert.ok(f.includes(`Educational illustration · Not tax or investment advice · ${info.year}`), f));
+    assert.match(info.foots[0], /Holdings from each fund's latest filing/);
+    assert.match(info.foots[3], /Fees from fund prospectuses/);
+    info.panels.forEach(l => assert.ok(l > 40, 'each page carries its figures'));
+    assert.ok(info.lines > 100 && info.hasTiles > 0 && info.grid >= 1 && info.ct === SAMPLE.holdings.length && info.bars > 0, JSON.stringify(info));
+    assert.equal(info.buttons, 0, 'no controls print (the growth stepper prints as its value)');
+    const sec3 = await page.locator('#pp section[data-sec="c"]').evaluate(s => ({
+      fills: [...s.querySelectorAll('rect.tile')].map(r => getComputedStyle(r).fill), picked: [...s.querySelectorAll('.pk[aria-pressed="true"]')].length }));
+    assert.ok(sec3.fills.every(f => MOS.map(rgbOf).includes(f)), 'the mosaic keeps its overlap colors');
+    assert.ok(sec3.picked >= 1, 'the funds picked are listed');
+    assert.match(await page.locator('#pp section[data-sec="costs"] .gs').innerText(), /5\.0%/, 'the growth rate prints as its value');
+
+    const pdf = await page.pdf({ landscape: true, preferCSSPageSize: true });
+    const { mkdir, writeFile: wf } = await import('node:fs/promises');
+    await mkdir(SHOTS, { recursive: true });
+    await wf(join(SHOTS, 'task15-print.pdf'), pdf);
+    assert.ok(pdfPages(pdf) >= 4, `${pdfPages(pdf)} pages`);
+    await page.emulateMedia({ media: null });
+    assert.deepEqual(await liveState(page), before, 'back on screen, nothing changed');
+    assert.equal(await page.locator('#pp').isVisible(), false);
+    assert.deepEqual(P.log.errors, []); assert.deepEqual(P.log.outside, []);
+
+    // Start over takes the pages and the button away.
+    await page.locator('#holdings').click();
+    assert.equal(await page.locator('#print').isVisible(), false, 'no Print on the holdings screen');
+    await page.locator('[data-act="restart"]').click();
+    assert.equal(await page.locator('#print').isVisible(), false);
+    assert.equal(await page.locator('#pp').evaluate(e => e.innerHTML.trim()), '');
+    assert.equal(await page.evaluate(() => document.body.classList.contains('report')), false);
+    await P.ctx.close();
+  });
+
+  await step('Print on #costs: only the Costs page; Print from the browser menu builds the same pages', async () => {
+    const K = await open({ query: '?lib=/tests/fixtures/lib/&sample=1#costs', init: stubPrint });
+    await costsUp(K.page);
+    await K.page.locator('#print').click();
+    assert.equal(await K.page.locator('#pp > section').count(), 1);
+    assert.equal(await K.page.locator('#pp section[data-sec="costs"] table.ct').count(), 1);
+    await K.page.emulateMedia({ media: 'print' });
+    const pdf = await K.page.pdf({ landscape: true, preferCSSPageSize: true });
+    assert.ok(pdfPages(pdf) >= 1);
+    await K.page.emulateMedia({ media: null });
+    await K.page.locator('#alltabs').click();
+    await K.page.evaluate(() => dispatchEvent(new Event('beforeprint')));   // Ctrl+P and the browser menu fire this
+    assert.equal(await K.page.locator('#pp > section').count(), 4, 'with all tabs back, the menu prints every page');
+    assert.deepEqual(K.log.errors, []); assert.deepEqual(K.log.outside, []);
+    await K.ctx.close();
+  });
+
   await step('names with markup and quotes show as plain text', async () => {
     await page.locator('#holdings').click();
     await page.locator('[data-act="restart"]').click();

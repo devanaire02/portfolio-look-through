@@ -127,6 +127,8 @@ svg text{font-family:var(--sans)}
 /* a narrow window: the rail's step names shorten rather than widen the page, and Present's buttons keep their room */
 .rail{grid-auto-columns:minmax(0,1fr)}.rail button{min-width:0}.rail button span{overflow:hidden;text-overflow:ellipsis}
 @media (max-width:1100px){.presenting #label{display:none}}
+/* the top bar has room for Print beside Present in the smallest window */
+@media (max-width:1100px){.top{padding:0 1.6rem;gap:1rem}.tools{gap:.5rem}.tools .line,.tools .solid{padding:.6rem .8rem}}
 .notes{font-size:clamp(1.15rem,2.6vh,1.45rem);padding:clamp(.45rem,1.4vh,.75rem) 1.2rem}
 .threads text,.threads .bar-f,.threads .bar-c,.threads .bar-r,.threads .th{pointer-events:none}
 .threads.tall{overflow:hidden auto}.threads.tall svg{position:relative;display:block}

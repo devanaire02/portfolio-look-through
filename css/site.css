@@ -75,7 +75,7 @@ svg text{font-family:var(--sans)}
 .ovc b{display:block;font:300 4.6rem/1 var(--serif);letter-spacing:-.03em;color:var(--gold);font-variant-numeric:lining-nums}
 .ovc span{display:block;font-weight:500;font-size:1.05rem;margin:.45rem 0 .55rem}
 .ovc i{display:block;height:.5rem;background:var(--grey2)}.ovc s{display:block;height:100%;background:var(--gold)}
-.own{min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.own{min-height:0;overflow:hidden;overflow-x:auto;display:flex;flex-direction:column}   /* a narrow sheet scrolls the grid sideways instead of cutting its right-hand columns off */
 .own table{width:100%;border-collapse:collapse;font-size:1.02rem}
 .own th{font-weight:500;font-size:.82rem;color:var(--mute);text-align:left;padding:0 0 .5rem;white-space:nowrap}.own th.r{text-align:right;padding-right:1rem}.own th.dt{text-align:center;font-size:.72rem;letter-spacing:.01em;color:var(--soft);min-width:2.8rem}
 .own td{border-top:1px solid var(--faint);padding:.34rem 0;vertical-align:middle;white-space:nowrap}

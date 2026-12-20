@@ -14,6 +14,8 @@ const ALIASES = {
   qty: ['quantity', 'shares', 'qty'],
   value: ['current value', 'market value', 'value', 'total value'],
   basis: ['cost basis total', 'cost basis', 'total cost basis'],
+  // Not a column to map by hand: only read for a Pending Activity line, which some downloads fill in here instead of Current Value.
+  chg: ['last price change'],
 };
 const LOOKUP = new Map(Object.entries(ALIASES).flatMap(([f, list]) => list.map(a => [norm(a), f])));
 
@@ -90,9 +92,9 @@ export function parsePositions(rows, map, headerRow) {
     const symCell = at(r, 'sym'), desc0 = at(r, 'desc'), acctNo = at(r, 'acctNo'), acctName = at(r, 'acct');
     // A total line has no symbol. A line with a value but no symbol or description is a subtotal.
     if (!symCell && (isTotal([acctNo, acctName, desc0]) || !desc0)) { skipped++; continue; }
-    const value = money(at(r, 'value'));
-    const ident = identify(symCell.replace(/\*+$/, ''));
     const pending = /pending activity/i.test(symCell) || /pending activity/i.test(desc0);
+    const value = money(at(r, 'value')) ?? (pending ? money(at(r, 'chg')) : null);
+    const ident = identify(symCell.replace(/\*+$/, ''));
     if (value == null) {
       // Never stored as $0. A ticker or CUSIP with no value is reported; any other line is just skipped.
       if (symCell && (ident.cusip || looksLikeId(ident.sym || ''))) noValue.push({ acct: cleanName(acctName), sym: ident.sym, desc: desc0 });

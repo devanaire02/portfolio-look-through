@@ -1,0 +1,23 @@
+﻿Account Number,Account Name,Symbol,Description,Quantity,Last Price,Last Price Change,Current Value,Today's Gain/Loss Dollar,Today's Gain/Loss Percent,Total Gain/Loss Dollar,Total Gain/Loss Percent,Percent Of Account,Cost Basis Total,Average Cost Basis,Type
+Z00000002,Individual - TOD,SPAXX**,HELD IN MONEY MARKET,n/a,$1.00,$0.00,"$12,500.00",n/a,n/a,n/a,n/a,10.00%,n/a,n/a,Cash
+Z00000002,Individual - TOD,VOO,SAMPLE S&P 500 ETF,100,$620.00,+$2.50,"$62,000.00",+$250.00,+0.40%,"+$12,000.00",+24.00%,49.60%,"$50,000.00",$500.00,Cash
+Z00000002,Individual - TOD,VOO,SAMPLE S&P 500 ETF,50,$620.00,+$2.50,"$31,000.00",+$125.00,+0.40%,"+$6,000.00",+24.00%,24.80%,"$25,000.00",$500.00,Margin
+Z00000002,Individual - TOD,AAPL,APPLE INC,100,$250.00,-$2.97,"$25,000.00",-$297.00,-1.17%,"+$13,000.00",+108.33%,20.00%,"$12,000.00",$120.00,Cash
+Z00000002,Individual - TOD, -AAPL250117C150,CALL (AAPL) APPLE INC JAN 17 27 $150 (100 SHS),-2,$5.00,$0.00,"-$1,000.00",n/a,n/a,n/a,n/a,-0.80%,n/a,n/a,Margin
+Z00000002,Individual - TOD,Pending Activity,,,,,"-$1,200.00",,,,,,,,
+Z00000003,ROTH IRA,QQQ,SAMPLE NASDAQ-100 TRUST,200,$600.00,-$8.88,"$120,000.00","-$1,776.00",-1.48%,"+$40,000.00",+50.00%,99.79%,"$80,000.00",$400.00,Cash
+Z00000003,ROTH IRA,FCASH**,CASH,n/a,$1.00,n/a,$250.00,n/a,n/a,n/a,n/a,0.21%,n/a,n/a,Cash
+900000004,Brokeragelink - His 401K,BND,SAMPLE TOTAL BOND MARKET ETF,2800,$74.99,+$0.12,"$209,960.00",+$336.00,+0.16%,n/a,n/a,63.19%,n/a,n/a,Cash
+900000004,Brokeragelink - His 401K,912810FS2,UNITED STATES TREASURY NOTE 0.62500% 05/15/2030,100000,$97.50,+$0.05,"$97,500.00",+$50.00,+0.05%,n/a,n/a,29.34%,n/a,n/a,Cash
+900000004,Brokeragelink - His 401K,31657FAF4,EXAMPLE BANK NA CD 4.15000% 03/15/2027 FDIC INS,25000,$100.30,--,"$25,075.00",--,--,--,--,7.55%,n/a,n/a,Cash
+Z00000005,Health Savings Account,VTI,SAMPLE TOTAL STOCK MARKET ETF,130,$307.70,+$1.10,"$40,001.00",+$143.00,+0.36%,n/a,n/a,99.38%,n/a,n/a,Cash
+Z00000005,Health Savings Account,FDRXX**,HELD IN MONEY MARKET,250,$1.00,$0.00,$250.00,n/a,n/a,n/a,n/a,0.62%,n/a,n/a,Cash
+
+
+"Data and information are provided for informational purposes only and are not intended for trading purposes. Neither the data providers nor their affiliates are liable for any errors or delays in the content, or for any actions taken in reliance on it. Figures in this made-up file are for illustration only and may not match any statement."
+
+"Brokerage services are provided by the broker-dealer named on your account statement, a member of the major exchanges and of the investor-protection corporation. Custody and clearing are carried out by an affiliated clearing firm. Mutual fund and ETF investing involves risk, including possible loss of principal, and a fund's prospectus should be read before investing."
+
+"Cash held in a core position may be swept to a money market fund or a deposit program, depending on the account. Money market funds are not insured and do not guarantee a stable value. Certificates of deposit are insured up to the applicable limits."
+
+"Date downloaded Dec-20-2026 10:15 a.m ET"

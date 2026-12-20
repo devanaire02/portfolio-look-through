@@ -313,6 +313,21 @@ try {
     await until(async () => (await page.locator('#view-holdings tr.hrow').count()) === 13, '13 rows from the xlsx');
   });
 
+  await step('a standard positions download (BOM, 16 columns, footer) lists accounts and holdings and nothing from the footer', async () => {
+    await restart(page);
+    await page.locator('input[data-in="positions"]').setInputFiles(fixture('positions-standard.csv'));
+    await until(async () => (await page.locator('#view-holdings tr.hrow').count()) === 13, '13 holding rows');
+    const names = await page.locator('#view-holdings input[data-act="name"]').evaluateAll(els => els.map(e => e.value));
+    assert.deepEqual(names, ['Individual - TOD', 'ROTH IRA', 'Brokeragelink - His 401K', 'Health Savings Account']);
+    const body = await page.locator('body').innerText();
+    assert.ok(!/Z0000000|900000004/.test(body), 'no account number on screen');
+    assert.ok(!/Brokerage services|Date downloaded|informational purposes|Left out/.test(body), 'nothing from the footer, nothing left out');
+    await text(rowOf(page, '912810FS2').locator('.st'), /Treasuries/);
+    await text(rowOf(page, '31657FAF4').locator('.st'), /CDs/);
+    await text(rowOf(page, 'AAPL250117C150').locator('.st'), /Not yet sorted/);
+    assert.equal(await rowOf(page, 'VOO').count(), 2);
+  });
+
   await step('the sample household asks for each shared fund file once', async () => {
     // A fresh page: fund files already fetched are kept for the rest of a visit, so the count only means something from a clean start.
     await page.reload();

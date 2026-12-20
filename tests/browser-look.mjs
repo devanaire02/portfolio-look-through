@@ -12,7 +12,7 @@ import { Library } from '../js/library.js';
 import { resolveAll } from '../js/resolve.js';
 import { collectDocs } from '../js/views/holdings.js';
 import { lookThrough, lineUnit } from '../js/engine/lookthrough.js';
-import { stockGroups, pairs, grid, shared, dotRem } from '../js/engine/overlap.js';
+import { stockGroups, pairs, grid, shared, dotRem, overlapOf, contrast } from '../js/engine/overlap.js';
 import { costs } from '../js/engine/costs.js';
 import { SAMPLE } from '../js/sample.js';
 import { usd, kd, pct } from '../js/format.js';
@@ -185,6 +185,40 @@ const gridInfo = page => page.evaluate(() => {
   };
 });
 
+// ----- part 3, Pick and compare -----
+const MOS = ['#ebe6da', '#e2cc98', '#b58c3e', '#6e4f1a'];   // not picked, one, two, three or more
+const rgbOf = hex => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
+const BIGG = GROUPS[0];
+const PARTNER = GROUPS.slice(1).map(g => ({ g, v: overlapOf(BIGG, g) })).reduce((m, x) => (x.v > m.v ? x : m)).g;
+const CON = contrast(GROUPS, GROUPS);
+const largestName = n => (n >= 10 ? 'The ten largest' : n === 1 ? 'The largest' : `The ${['', '', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][n]} largest`);
+const MOSAIC_BEATS = ['Everything', largestName(Math.min(10, LT.companies.length)), BIGG.label, `Add ${PARTNER.label}`, ...(CON && CON.b !== PARTNER ? [`${BIGG.label} and ${CON.b.label}`] : [])];
+const LAST = CON && CON.b !== PARTNER ? [BIGG, CON.b] : [BIGG, PARTNER];
+const countIn = (k, ids) => GROUPS.filter(g => ids.includes(g.id) && g.pos.get(k) > 0).length;
+const LIST700 = LT.companies.filter(c => c.usd > 0).slice(0, 700);
+const tiles = page => page.evaluate(() => [...document.querySelectorAll('#view-c rect.tile')].map(r => ({ k: r.dataset.k, n: +r.dataset.n, fill: getComputedStyle(r).fill, gr: r.classList.contains('gr') })));
+const pressed = page => page.evaluate(() => [...document.querySelectorAll('#view-c .pk[aria-pressed="true"]')].map(b => b.dataset.s));
+const pick = (page, id) => page.locator(`#view-c .pk[data-s="${id}"]`).click();
+// every tile has the color its count asks for, once the fades have ended
+const painted = (page, ids) => until(async () => (await tiles(page)).every(t => t.fill === rgbOf(MOS[Math.min(3, countIn(t.k, ids))]) && t.n === Math.min(3, countIn(t.k, ids))), `tiles colored for ${ids.length} picked`);
+// a label never leaves its tile
+const labelFit = page => page.evaluate(() => {
+  const rects = new Map([...document.querySelectorAll('#view-c rect.tile')].map(r => [r.dataset.k, r])), bad = [];
+  let n = 0;
+  for (const t of document.querySelectorAll('#view-c text.tl')) {
+    n++;
+    const r = rects.get(t.dataset.k), b = t.getBBox();
+    if (!r) { bad.push(`no tile for ${t.textContent}`); continue; }
+    const x = +r.getAttribute('x'), y = +r.getAttribute('y'), w = +r.getAttribute('width'), h = +r.getAttribute('height');
+    if (b.x < x - 0.5 || b.y < y - 0.5 || b.x + b.width > x + w + 0.5 || b.y + b.height > y + h + 0.5) bad.push(`${t.textContent}: ${b.width.toFixed(1)}x${b.height.toFixed(1)} in ${w.toFixed(1)}x${h.toFixed(1)}`);
+  }
+  return { n, bad };
+});
+const mosaicBox = page => page.evaluate(() => {
+  const s = document.getElementById('sheet').getBoundingClientRect(), m = document.querySelector('#view-c .mosaic').getBoundingClientRect();
+  return { inside: m.left >= s.left - 0.5 && m.right <= s.right + 0.5, w: m.width, h: m.height };
+});
+
 try {
   const A = await open();
   const { page } = A;
@@ -194,7 +228,7 @@ try {
     assert.equal(await page.locator('#view-holdings').isVisible(), false);
     assert.equal(await page.locator('#present').isVisible(), true);
     assert.equal(await page.locator('#full').isVisible(), false);
-    assert.equal(await page.locator('#parts button').count(), 2);
+    assert.equal(await page.locator('#parts button').count(), 3);
     assert.equal(await page.locator('#parts button[data-part="a"]').getAttribute('aria-current'), 'true');
     const unit = lineUnit(LT.positiveTotal);
     await text(page.locator('#view-a .key'), new RegExp(`\\${usd(unit)} in one of these five companies`));
@@ -238,11 +272,11 @@ try {
     await page.locator('#view-a h2').click();
   });
 
-  await step('Present: seven steps, PageDown and PageUp step, one step settles before the next', async () => {
+  await step('Present: every step, PageDown and PageUp step, one step settles before the next', async () => {
     await page.locator('#present').click();
-    await until(async () => (await page.locator('#rail button').count()) === 7, 'seven steps on the rail');
+    await until(async () => (await page.locator('#rail button').count()) === 7 + MOSAIC_BEATS.length, 'every step on the rail');
     assert.deepEqual(await page.locator('#rail button').allInnerTexts(),
-      ['The funds', 'Opened up', nice(BIG.n), `${TOP.a.label} and ${TOP.b.label}`, 'The whole picture', 'Overlap', 'Fund by fund']);
+      ['The funds', 'Opened up', nice(BIG.n), `${TOP.a.label} and ${TOP.b.label}`, 'The whole picture', 'Overlap', 'Fund by fund', ...MOSAIC_BEATS]);
     assert.equal(await current(page), 0);
     assert.ok(await page.evaluate(() => document.body.classList.contains('presenting')));
     assert.equal(await page.locator('#notes').isVisible(), true);
@@ -442,6 +476,174 @@ try {
     await W.ctx.close();
   });
 
+  await step('part 3: the default view is the last step, two funds picked, tiles colored by how many picked funds hold them', async () => {
+    await goPart(page, 'c');
+    await until(async () => (await page.locator('#view-c rect.tile').count()) > 0, 'tiles');
+    const nTiles = await page.locator('#view-c rect.tile').count();
+    assert.ok(nTiles > 0 && nTiles <= 700, `${nTiles} tiles`);
+    assert.deepEqual((await pressed(page)).sort(), LAST.map(g => g.id).sort());
+    await painted(page, LAST.map(g => g.id));
+    const t = await tiles(page);
+    assert.ok(t.some(x => x.n >= 2) && t.some(x => x.n === 1), 'deeper golds where two picked funds meet');
+    assert.equal(t.length, LIST700.length, 'one tile or grain slice for each of the largest companies');
+    assert.deepEqual(t.map(x => x.k).sort(), LIST700.map(c => c.k).sort());
+    const key = await text(page.locator('#view-c .ckey'), /In one picked fund/);
+    assert.match(key, /In one picked fund[\s\S]*In two[\s\S]*Not in the funds picked/);
+    const box = await mosaicBox(page);
+    assert.ok(box.inside && box.w > 300 && box.h > 200, JSON.stringify(box));
+    assert.deepEqual(A.log.errors, []);
+  });
+
+  await step('part 3: picking one, two, then three funds colors the tiles; the panel counts are not zero', async () => {
+    for (const id of await pressed(page)) await pick(page, id);   // clear the default picks, with real clicks
+    assert.deepEqual(await pressed(page), []);
+    await painted(page, []);
+    assert.ok((await tiles(page)).every(x => x.fill === rgbOf(MOS[0])), 'nothing picked: every tile is the neutral fill');
+    await text(page.locator('#panel'), /Pick one or more funds/);
+    assert.doesNotMatch(await page.locator('#panel').innerText(), /\$0\b|\b0 compan/);
+
+    const ids = [GROUPS[0].id, GROUPS[1].id, GROUPS[2].id];
+    await pick(page, ids[0]);
+    await painted(page, ids.slice(0, 1));
+    let tl = await tiles(page);
+    assert.ok(tl.some(x => x.n === 1) && !tl.some(x => x.n >= 2), 'one picked fund: only the lightest gold');
+    const landed = k => LIST700.filter(c => countIn(c.k, ids.slice(0, k)) >= 1).length;
+    let panel = await text(page.locator('#panel'), /Lands on/);
+    assert.match(panel, new RegExp(`Lands on\\s*${landed(1)} of the`));
+    assert.ok(landed(1) > 0);
+    assert.match(panel, new RegExp(kd(GROUPS[0].usd).replace('$', '\\$')));
+    assert.match(panel, /Where the money lands/);
+    assert.doesNotMatch(panel, /hold the same companies/i, 'the overlap figure waits for exactly two');
+
+    await pick(page, ids[1]);
+    await painted(page, ids.slice(0, 2));
+    tl = await tiles(page);
+    assert.ok(tl.some(x => x.n === 2), 'a second pick: companies both hold turn the middle gold');
+    const ov = overlapOf(GROUPS[0], GROUPS[1]);
+    panel = await text(page.locator('#panel'), new RegExp(`${landed(2)} of the`));
+    assert.match(panel, /Hold the same companies/);
+    assert.match(panel, new RegExp(`${pct(ov, 0)}`));
+    assert.ok(tl.filter(x => x.n === 2).length > 0);
+
+    await pick(page, ids[2]);
+    await painted(page, ids);
+    tl = await tiles(page);
+    assert.ok(tl.some(x => x.n >= 3 && x.fill === rgbOf(MOS[3])), 'a third pick: the deepest gold');
+    panel = await text(page.locator('#panel'), new RegExp(`${landed(3)} of the`));
+    assert.doesNotMatch(panel, /Hold the same companies/, 'the overlap figure is for exactly two');
+    for (const [label, tier] of [['In one picked fund', 1], ['In two', 2], ['In three or more', 3]]) {
+      const n = LIST700.filter(c => Math.min(3, countIn(c.k, ids)) === tier).length;
+      if (n) assert.match(panel, new RegExp(`${label}\\s*${n}\\b`)); else assert.doesNotMatch(panel, new RegExp(label), 'a color with no companies has no row');
+    }
+    assert.ok(LIST700.some(c => countIn(c.k, ids) >= 3), 'the sample has companies in three picked funds');
+    await pick(page, ids[1]);   // and a pick can be taken back
+    await painted(page, [ids[0], ids[2]]);
+    assert.deepEqual(A.log.errors, []);
+  });
+
+  await step('part 3: no label leaves its tile, at every window size', async () => {
+    for (const viewport of [{ width: 1720, height: 1440 }, { width: 1920, height: 1080 }, { width: 1366, height: 768 }, { width: 1147, height: 960 }, { width: 911, height: 512 }]) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(450);
+      const f = await labelFit(page);
+      assert.deepEqual(f.bad, [], `${JSON.stringify(viewport)}`);
+      assert.ok(f.n > 0, `${JSON.stringify(viewport)}: some tiles are labeled`);
+      const box = await mosaicBox(page);
+      assert.ok(box.inside, `${JSON.stringify(viewport)}: the picture stays on the sheet`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 0.5), true, 'page no wider than the window');
+    }
+    await page.setViewportSize({ width: 1720, height: 1440 });
+    await page.waitForTimeout(450);
+    assert.deepEqual(A.log.errors, []);
+  });
+
+  await step('part 3 in Present: the steps, rings on the ten largest, the funds picked at each step, Full view lands on the last', async () => {
+    await page.locator('#present').click();   // from part 3, Present starts at its first step
+    const first = 7;
+    await until(async () => (await current(page)) === first, 'its first step');
+    assert.equal(await page.locator('#view-c').isVisible(), true);
+    assert.deepEqual(await page.locator('#rail button').allInnerTexts(), ['The funds', 'Opened up', nice(BIG.n), `${TOP.a.label} and ${TOP.b.label}`, 'The whole picture', 'Overlap', 'Fund by fund', ...MOSAIC_BEATS]);
+    assert.deepEqual(await pressed(page), []);
+    await painted(page, []);
+    assert.equal(await page.locator('#view-c svg.rings-on').count(), 0);
+    await text(page.locator('#notes'), /one tile per company|Everything the household owns/);
+    await until(() => settled(page), 'settled');
+    await page.keyboard.press('PageDown');
+    assert.equal(await current(page), first + 1);
+    await page.keyboard.press('PageDown');
+    assert.equal(await current(page), first + 1, 'a second key while the step settles is ignored');
+    await until(() => settled(page), 'settled');
+    assert.equal(await page.locator('#view-c svg.rings-on').count(), 1, 'rings on the ten largest');
+    const rings = await page.locator('#view-c rect.ring').count();
+    assert.equal(rings, Math.min(10, LIST700.length));
+    assert.ok((await tiles(page)).every(x => x.fill === rgbOf(MOS[0])), 'rings do not change the fills');
+    await page.keyboard.press('PageDown');
+    await until(() => settled(page), 'settled');
+    assert.equal(await current(page), first + 2);
+    assert.deepEqual(await pressed(page), [BIGG.id]);
+    await painted(page, [BIGG.id]);
+    assert.equal(await page.locator('#view-c svg.rings-on').count(), 0);
+    await text(page.locator('#panel'), new RegExp(kd(BIGG.usd).replace('$', '\\$')));
+    await page.keyboard.press('PageDown');
+    await until(() => settled(page), 'settled');
+    assert.equal(await current(page), first + 3);
+    assert.deepEqual((await pressed(page)).sort(), [BIGG.id, PARTNER.id].sort());
+    await painted(page, [BIGG.id, PARTNER.id]);
+    await text(page.locator('#notes'), new RegExp(`${pct(overlapOf(BIGG, PARTNER), 0)} of their weight`));
+    await text(page.locator('#panel'), /Hold the same companies/);
+    if (MOSAIC_BEATS.length === 5) {
+      await page.keyboard.press('PageDown');
+      await until(() => settled(page), 'settled');
+      assert.equal(await current(page), first + 4);
+      assert.deepEqual((await pressed(page)).sort(), [BIGG.id, CON.b.id].sort());
+      await painted(page, [BIGG.id, CON.b.id]);
+      await text(page.locator('#notes'), new RegExp(`only ${pct(CON.v, 0)} in common`));
+    }
+    await page.keyboard.press('PageUp');
+    await until(() => settled(page), 'settled');
+    await page.keyboard.press('f');   // Full view: the last step, at once
+    assert.equal(await current(page), first + MOSAIC_BEATS.length - 1);
+    assert.equal(await settled(page), true);
+    await painted(page, LAST.map(g => g.id));
+    assert.deepEqual((await labelFit(page)).bad, []);
+    // picks do not change while presenting
+    const before = await pressed(page);
+    await page.locator(`#view-c .pk[data-s="${GROUPS[GROUPS.length - 1].id}"]`).click({ force: true }).catch(() => {});
+    assert.deepEqual(await pressed(page), before, 'a click on a picker does not change the step while presenting');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#view-c').isVisible(), true, 'stopping leaves the part on screen');
+    assert.deepEqual((await pressed(page)).sort(), LAST.map(g => g.id).sort(), 'stopping shows the whole part');
+    assert.deepEqual(A.log.errors, []);
+  });
+
+  await step('part 3 with 28 companies in a small window: smaller companies become grain, labels still fit, the picture is not rebuilt for a pick', async () => {
+    const W = await open({ query: '?lib=/tests/fixtures/lib-wide/', viewport: { width: 911, height: 512 } });
+    const wp = W.page;
+    await wp.locator('input[data-in="saved"]').setInputFiles(widePath);
+    await until(async () => (await wp.locator('#view-holdings tr.hrow').count()) === 2, 'two rows');
+    await wp.locator('[data-act="look"]').click();
+    await looked(wp);
+    await goPart(wp, 'c');
+    await until(async () => (await wp.locator('#view-c rect.tile').count()) > 0, 'tiles');
+    const all = await tiles(wp);
+    assert.ok(all.some(t => t.gr), 'the small companies at the end of each sector are one band of grain');
+    assert.ok(all.some(t => !t.gr), 'the larger ones are tiles');
+    assert.deepEqual((await labelFit(wp)).bad, []);
+    // sectors: each is a band with its name (unknown sectors fall in Other)
+    const sectors = await wp.locator('#view-c text.slab').allInnerTexts();
+    assert.ok(sectors.length >= 1, 'sectors are named');
+    await wp.evaluate(() => { document.querySelector('#view-c rect.tile').dataset.mark = '1'; });
+    await wp.locator('#view-c .pk').first().click();
+    assert.equal(await wp.evaluate(() => document.querySelector('#view-c rect.tile').dataset.mark), '1', 'a pick repaints the colors; it does not rebuild the tiles');
+    await wp.setViewportSize({ width: 1720, height: 1440 });
+    await wp.waitForTimeout(500);
+    assert.deepEqual((await labelFit(wp)).bad, []);
+    const big = await tiles(wp);
+    assert.ok(big.filter(t => !t.gr).length >= all.filter(t => !t.gr).length, 'a larger window makes more tiles');
+    assert.deepEqual(W.log.errors, []); assert.deepEqual(W.log.outside, []);
+    await W.ctx.close();
+  });
+
   await step('Holdings goes back to the review, and Present hides there', async () => {
     await page.locator('#holdings').click();
     await page.locator('#view-holdings').waitFor();
@@ -489,14 +691,19 @@ try {
     assert.deepEqual(A.log.errors, []);
   });
   await step('no stock funds: part 2 keeps its place and says so; Present skips it', async () => {
-    assert.equal(await page.locator('#parts button').count(), 2);
+    assert.equal(await page.locator('#parts button').count(), 3);
     await goPart(page, 'b');
     await text(page.locator('#view-b h2'), /No stock funds, so nothing overlaps/);
     assert.equal(await page.locator('#view-b .ovc').count(), 0);
     assert.equal(await page.locator('#view-b table').count(), 0);
+    await goPart(page, 'c');
+    await text(page.locator('#view-c h2'), /No stocks underneath to map/);
+    assert.equal(await page.locator('#view-c rect.tile').count(), 0);
+    assert.equal(await page.locator('#view-c .pk').count(), 0);
     await page.locator('#present').click();
     assert.deepEqual(await page.locator('#rail button').allInnerTexts(), ['The fund', 'The whole picture']);
     await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#parts button[data-part="c"]').count(), 1, 'part 3 keeps its place in the list');
     assert.deepEqual(A.log.errors, []);
   });
   await step('one stock fund: the empty state names it', async () => {
@@ -511,7 +718,12 @@ try {
     await text(page.locator('#view-b .lead'), /VOO/);
     await page.locator('#present').click();
     assert.ok(!(await page.locator('#rail button').allInnerTexts()).some(t => /Overlap|Fund by fund/.test(t)), 'Present skips part 2');
+    assert.deepEqual((await page.locator('#rail button').allInnerTexts()).slice(-3), ['Everything', largestName(5), 'VOO'], 'one fund: three steps in part 3');
     await page.keyboard.press('Escape');
+    await goPart(page, 'c');
+    await until(async () => (await page.locator('#view-c rect.tile').count()) > 0, 'tiles');
+    assert.deepEqual(await pressed(page), [(await page.locator('#view-c .pk').first().getAttribute('data-s'))], 'the only fund is picked in the whole view');
+    assert.deepEqual((await labelFit(page)).bad, []);
     assert.deepEqual(A.log.errors, []);
   });
   await step('VTSAX and VTI held together show one column, VTSAX · VTI', async () => {

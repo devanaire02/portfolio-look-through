@@ -11,12 +11,14 @@ import { footLine, openSources, closeSources, sourcesOpen } from './views/source
 import { esc } from './format.js';
 import * as threads from './views/threads.js';
 import * as overlap from './views/overlap.js';
+import * as mosaic from './views/mosaic.js';
 
 const $ = id => document.getElementById(id);
 const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // The parts of the Look-through tab, in order.
-const PARTS = [{ id: 'a', n: 1, name: 'Follow the money', view: threads }, { id: 'b', n: 2, name: 'Where funds overlap', view: overlap }];
+const PARTS = [{ id: 'a', n: 1, name: 'Follow the money', view: threads }, { id: 'b', n: 2, name: 'Where funds overlap', view: overlap },
+  { id: 'c', n: 3, name: 'Pick and compare', view: mosaic }];
 
 document.title = `${TOOL_NAME} · A.A.I. Research Intelligence`;
 $('tool-name').textContent = TOOL_NAME;

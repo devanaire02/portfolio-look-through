@@ -1,6 +1,6 @@
 /* The frame is onyx; the sheet is off-white. Gold is the household's money; neutral grey is everything else.
    Token names follow Estate Plan, Connected so the two read as one family. */
-:root{--bg:#171717;--bg2:#2b2a28;--ink:#fffdf8;--soft:#fff;--mute:#dcd6c8;--idle:#bfbab0;--gold:#dcbc7c;--hair:rgba(220,188,124,.38);--faint:rgba(220,188,124,.2);--on:#151515;
+:root{--n0:#ebe6da;--n1:#e2cc98;--n2:#b58c3e;--n3:#6e4f1a;--bg:#171717;--bg2:#2b2a28;--ink:#fffdf8;--soft:#fff;--mute:#dcd6c8;--idle:#bfbab0;--gold:#dcbc7c;--hair:rgba(220,188,124,.38);--faint:rgba(220,188,124,.2);--on:#151515;
   --serif:'Newsreader',Georgia,serif;--sans:'Archivo',system-ui,sans-serif;--ease:cubic-bezier(.4,0,.2,1);--slow:cubic-bezier(.3,0,.15,1)}
 .sheet{--ink:#151515;--soft:#2a2824;--mute:#5a554c;--idle:#6b665c;--gold:#80591a;--line:#b98f42;--hair:rgba(110,80,20,.42);--faint:rgba(60,48,20,.16);--grey:#cfc9bd;--grey2:#e7e2d6;--paper:#fffdf8;color:var(--ink)}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -84,24 +84,34 @@ svg text{font-family:var(--sans)}
 .own td.dt{text-align:center;min-width:2.6rem}.own td.dt i{display:inline-block;width:var(--d);height:var(--d);border-radius:50%;background:var(--line);vertical-align:middle}
 .own .nf{text-align:right;padding-right:1rem;font:300 1.3rem/1 var(--serif);color:var(--gold);width:4rem}
 
-/* C: mosaic */
-.vc{display:grid;grid-template-columns:15.5rem minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:1.2rem 2rem}
+/* C: mosaic. Tiles take one of four solid colors for how many picked funds hold the company. */
+.vc{height:100%;min-height:24rem;display:grid;grid-template-columns:15.5rem minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:1.2rem 2rem}
 .vc>header{grid-column:1/-1}
-.picks{display:flex;flex-direction:column;gap:.15rem;overflow:hidden}
+.picks{display:flex;flex-direction:column;gap:.15rem;overflow:hidden auto;scrollbar-width:thin;min-height:0}
 .picks h4{font-size:.86rem;font-weight:500;color:var(--mute);margin:.7rem 0 .15rem}.picks h4:first-child{margin-top:0}
-.pk{display:grid;grid-template-columns:1rem 3.6rem 1fr;align-items:center;gap:.55rem;padding:.3rem .4rem;border:1px solid transparent;font-size:.95rem;transition:border-color .25s,background .25s}
-.pk i{width:.85rem;height:.85rem;border:1px solid var(--hair)}.pk b{font-weight:600}.pk span{font:300 1.1rem/1 var(--serif);text-align:right;color:var(--mute)}
-.pk:hover{border-color:var(--hair)}.pk[aria-pressed=true]{background:#fff;border-color:var(--hair)}.pk[aria-pressed=true] i{border-color:transparent}.pk:disabled{color:var(--idle)}.pk:disabled i{border-style:dashed}
+.picks .note{margin-top:0}
+.pk{display:grid;grid-template-columns:.85rem minmax(0,1fr) auto;align-items:center;gap:.55rem;padding:.3rem .4rem;border:1px solid transparent;font-size:.95rem;transition:border-color .25s,background .25s}
+.pk i{width:.85rem;height:.85rem;border:1px solid var(--hair);transition:background .35s var(--ease)}.pk b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pk span{font:300 1.1rem/1 var(--serif);text-align:right;color:var(--mute)}
+.pk:hover{border-color:var(--hair)}.pk[aria-pressed=true]{background:#fff;border-color:var(--hair)}.pk[aria-pressed=true] i{border-color:transparent;background:var(--n2)}.pk:disabled{color:var(--idle)}.pk:disabled i{border-style:dashed}
+.presenting .picks{pointer-events:none}
 .mosaic{position:relative;min-height:0}.mosaic svg{position:absolute;inset:0;width:100%;height:100%}
-.tile{stroke:#fffdf8;stroke-width:1;transition:fill .5s var(--ease)}
-.slab{font:300 17px var(--serif);fill:var(--ink)}.slab tspan{font:400 12px var(--sans);fill:var(--mute)}
-.tl{font-size:11.5px;font-weight:600;fill:#2a2722;pointer-events:none;paint-order:stroke;stroke:rgba(255,253,248,.82);stroke-width:3px;stroke-linejoin:round}.tl.on{fill:#fffdf8;stroke:rgba(60,42,12,.55)}
-.grain{fill:url(#grain)}
-.ring{fill:none;stroke:var(--ink);stroke-width:1.6}
+.tile{fill:var(--n0);stroke:#fffdf8;stroke-width:1;transition:fill .5s var(--ease)}
+.tile.gr{stroke-width:.5}
+.tile[data-n="1"]{fill:var(--n1)}.tile[data-n="2"]{fill:var(--n2)}.tile[data-n="3"]{fill:var(--n3)}
+.mosaic svg.snap .tile{transition:none}
+.ckey i[data-n],.sw[data-n]{background:var(--n0)}
+.ckey i[data-n="1"],.sw[data-n="1"]{background:var(--n1)}.ckey i[data-n="2"],.sw[data-n="2"]{background:var(--n2)}.ckey i[data-n="3"],.sw[data-n="3"]{background:var(--n3)}
+.slab{font:300 var(--sfs,17px) var(--serif);fill:var(--ink);pointer-events:none}.slab-p{font:400 var(--fs,12px) var(--sans);fill:var(--mute);pointer-events:none}
+.tl{font-size:var(--fs,11.5px);font-weight:600;fill:#2a2722;pointer-events:none;paint-order:stroke;stroke:rgba(255,253,248,.82);stroke-width:3px;stroke-linejoin:round;transition:fill .5s var(--ease)}.tl.v{font-weight:400}.tl.on{fill:#fffdf8;stroke:rgba(60,42,12,.55)}
+.rings{opacity:0;transition:opacity .5s var(--ease)}.rings-on .rings{opacity:1}.mosaic svg.snap .rings{transition:none}
+.ring{fill:none;stroke:var(--ink);stroke-width:1.5;pointer-events:none}
 .crow{display:flex;justify-content:space-between;align-items:center;gap:2rem;margin-top:.8rem}
+.crow .note{margin:0}
 .ckey{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;font-size:.95rem;color:var(--soft)}.ckey span{display:flex;gap:.5rem;align-items:center}.ckey i{width:1.1rem;height:1.1rem;box-shadow:inset 0 0 0 1px rgba(60,48,20,.18)}
+.sw{display:inline-block;width:.8rem;height:.8rem;margin-right:.55rem;vertical-align:-.05rem;box-shadow:inset 0 0 0 1px rgba(60,48,20,.18)}
+.rows dt small{display:block}
+
 .seg.sm button{padding:.4rem .8rem;font-size:.88rem;color:var(--idle)}.seg.sm button:hover{color:var(--ink)}.seg.sm [aria-pressed=true]{background:rgba(185,143,66,.16);color:var(--ink)}
-.sw{display:inline-block;width:.8rem;height:.8rem;margin-right:.55rem;vertical-align:-.05rem;box-shadow:inset 0 0 0 1px rgba(255,253,248,.25)}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 @media print{body{height:auto;overflow:visible}.tools,.notes,.rail,.drawer{display:none}}

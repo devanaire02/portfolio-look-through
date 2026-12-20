@@ -3,8 +3,9 @@
 import { LOOKUPS, TI } from './config.js';
 import { BOND_TYPES, isCusip, fixCusip, byPrefix, byWords, fromFigi, couponMaturity } from './import/bonds.js';
 
-const TICKER = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/;      // what /wanted accepts
-const TI_SYMBOL = /^[A-Za-z0-9][A-Za-z0-9.\-]{0,9}$/;
+// A ticker never has a run of five or more digits; an account number does, so those never go out as a ticker.
+const TICKER = /^(?!.*\d{5})[A-Z0-9][A-Z0-9.\-]{0,9}$/;      // what /wanted accepts
+const TI_SYMBOL = /^(?!.*\d{5})[A-Za-z0-9][A-Za-z0-9.\-]{0,9}$/;
 const WEEK = 7 * 24 * 3600 * 1000;
 const KINDS = ['fund', 'stock', 'bond', 'cash', 'other'];
 const NO_BOND = "Couldn't tell what kind of bond this is.";
@@ -119,7 +120,10 @@ async function getJson(doFetch, { url, init }, ms) {
   } finally { clearTimeout(timer); }
 }
 
-export async function resolveAll(h, lib, { lookups = LOOKUPS, ti = TI, fetchImpl, onUpdate, storage, timeoutMs = 6000, now = Date.now } = {}) {
+// Tickers already put on the wanted list during this page run, so each goes once however often a household is looked at.
+const SENT = new Set();
+
+export async function resolveAll(h, lib, { lookups = LOOKUPS, ti = TI, fetchImpl, onUpdate, storage, timeoutMs = 6000, now = Date.now, wanted = SENT } = {}) {
   const doFetch = fetchImpl || ((...a) => globalThis.fetch(...a));
   const store = saver(storage || defaultStorage(), now);
   const out = new Map();
@@ -167,7 +171,7 @@ export async function resolveAll(h, lib, { lookups = LOOKUPS, ti = TI, fetchImpl
       needLive.get(sym).push(hold);
       continue;
     }
-    set(hold, { kind: 'other', by: 'none', reason: sym ? NOT_FOUND : NO_ID });
+    set(hold, { kind: 'other', by: 'none', reason: NO_ID });   // no usable ticker or CUSIP (an account number is not one)
   }
 
   // Bonds: saved answers first, then batched requests for the rest, then the description's words.
@@ -203,10 +207,9 @@ export async function resolveAll(h, lib, { lookups = LOOKUPS, ti = TI, fetchImpl
 
   // Funds that aren't in the library: ask TickerInside once per ticker.
   // A 200 with holdings and a 404 are answers and are saved; a network error, timeout or server error is not.
-  const asked = [];   // tickers it answered live this run
   const liveWork = async sym => {
     const key = 'lt:ti:' + sym;
-    let data = null, fresh = false;
+    let data = null;
     const hit = store.get(key);
     if (hit) data = hit.v.none ? null : hit.v;
     else {
@@ -215,7 +218,7 @@ export async function resolveAll(h, lib, { lookups = LOOKUPS, ti = TI, fetchImpl
         if (r.status === 404) store.set(key, { none: true });
         else if (r.ok) {
           const j = r.json;
-          if (j && j.holdings && typeof j.holdings === 'object' && Object.keys(j.holdings).length) { data = trimTi(j); fresh = true; store.set(key, data); }
+          if (j && j.holdings && typeof j.holdings === 'object' && Object.keys(j.holdings).length) { data = trimTi(j); store.set(key, data); }
           else store.set(key, { none: true });
         }
       } catch { /* not an answer, so nothing is saved */ }
@@ -226,16 +229,19 @@ export async function resolveAll(h, lib, { lookups = LOOKUPS, ti = TI, fetchImpl
       const er = typeof data.expense_ratio === 'number' ? data.expense_ratio / 100 : null;
       set(hold, { kind: 'fund', series: doc.s, cls: null, by: 'live', doc, er, ...(doc.partial ? { reason: doc.reason || PARTIAL } : {}) });
     }
-    if (fresh) asked.push(sym);
   };
 
   await Promise.all([bondWork(), ...[...needLive.keys()].map(liveWork)]);
 
-  // Tell the library's keeper which tickers it was missing. Fire and forget, once per ticker.
+  // Tell the library's keeper which tickers it was missing: every ticker that was not in the library and went on
+  // to the live steps, whatever they answered (the funds it has no answer for matter most). Bare tickers only,
+  // fire and forget, once per ticker per page run.
   if (lookups) {
-    for (let i = 0; i < asked.length; i += 50) {
+    const missing = [...needLive.keys()].filter(t => !wanted.has(t));
+    missing.forEach(t => wanted.add(t));
+    for (let i = 0; i < missing.length; i += 50) {
       try {
-        const { url, init } = outbound('wanted', { tickers: asked.slice(i, i + 50) }, opts);
+        const { url, init } = outbound('wanted', { tickers: missing.slice(i, i + 50) }, opts);
         Promise.resolve(doFetch(url, init)).catch(() => {});
       } catch { /* a ticker the service wouldn't take is skipped */ }
     }

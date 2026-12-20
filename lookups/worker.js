@@ -10,7 +10,7 @@ const MAX_IDS = 100;
 const MAX_TICKERS = 50;
 const FIGI_TTL = 30 * 86400;
 const WANTED_TTL = 90 * 86400;
-const TICKER_RE = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/;
+const TICKER_RE = /^(?!.*\d{5})[A-Z0-9][A-Z0-9.\-]{0,9}$/;   // no run of five digits: that is an account number
 const CUSIP_RE = /^[0-9A-Z*@#]{8}[0-9]$/;
 
 // Standard CUSIP check digit over the first 8 characters.

@@ -100,3 +100,14 @@ test('contrast caption: when neither claim is firm it only gives the overlap', (
   assert.match(contrastSay(big, { a: big, b: p, v: .2 }), /most of P's stock is in companies B does not hold/);
   assert.equal(contrastSay(big, { a: big, b: half, v: .5 }), 'Swap in H: only 50% of their weight is in common.');   // exactly half: no claim either way
 });
+
+// ----- 8 and 9: the Worker's tests run with the rest, and it allows the address the serve tool uses -----
+test('npm test also runs the Worker tests', async () => {
+  const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  assert.match(pkg.scripts.test, /\btests\/\s+lookups\//);
+});
+test('the Worker allows the local page on 127.0.0.1 as well as localhost', async () => {
+  const toml = await readFile(join(root, 'lookups/wrangler.toml'), 'utf8');
+  const list = /ALLOWED_ORIGINS\s*=\s*"([^"]*)"/.exec(toml)[1].split(',');
+  assert.ok(list.includes('http://127.0.0.1:8137') && list.includes('http://localhost:8137') && list.includes('https://devanaire02.github.io'));
+});

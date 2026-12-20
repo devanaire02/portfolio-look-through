@@ -7,7 +7,7 @@ binding = "LOOKUPS"
 id = "TO_FILL"
 
 [vars]
-ALLOWED_ORIGINS = "https://devanaire02.github.io,http://localhost:8137"
+ALLOWED_ORIGINS = "https://devanaire02.github.io,http://localhost:8137,http://127.0.0.1:8137"
 
 [observability]
 enabled = false

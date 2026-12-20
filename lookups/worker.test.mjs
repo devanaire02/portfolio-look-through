@@ -308,3 +308,17 @@ test('any unexpected throw is a 500 JSON with CORS and no exception text', async
   const text = await r2.text();
   assert.equal(text, JSON.stringify({ error: 'lookup failed' }));
 });
+
+test('validTickers refuses anything with a run of five or more digits (an account number)', () => {
+  assert.equal(validTickers(['Z12345678']), null);
+  assert.equal(validTickers(['VOO', '123-456789']), null);
+  assert.equal(validTickers(['12345']), null);
+  assert.deepEqual(validTickers(['voo', 'BRK.B', '2800', 'A1234']), ['VOO', 'BRK.B', '2800', 'A1234']);
+});
+
+test('/wanted turns away an account-number-like ticker and stores nothing', async () => {
+  const env = mkEnv();
+  const res = await worker.fetch(post('/wanted', { tickers: ['Z12345678'] }), env);
+  assert.equal(res.status, 400);
+  assert.equal(env.LOOKUPS.puts.length, 0);
+});

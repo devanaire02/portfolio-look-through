@@ -69,3 +69,25 @@ test('grid: top funds as columns, companies held by them as rows', () => {
   assert.deepEqual(g.cols.map(c => c.id), ['A', 'B']);
   assert.deepEqual(g.rows.map(r => [r.company.k, r.cells]), [['K1', [300, 150]], ['K2', [300, 0]]]);
 });
+
+test('contrast: the brief values (.88, .18, .05 gives .18)', () => {
+  const { groups } = build([
+    ['L', 900, doc('L', 1, [['K1', .88], ['K2', .12]])],
+    ['X', 300, doc('X', 1, [['K1', .88], ['K5', .12]])],
+    ['Y', 200, doc('Y', 1, [['K2', .12], ['K3', .06], ['K6', .82]])],
+    ['W', 100, doc('W', 1, [['K1', .05], ['K7', .95]])]]);
+  const l = groups.find(g => g.id === 'L');
+  l.pos = new Map([['K1', .88], ['K2', .12], ['K3', 0.06]]);
+  const c = contrast(groups, groups);
+  assert.ok(near(c.v, .18)); assert.equal(c.b.id, 'Y');
+  assert.ok(near(overlapOf(l, groups.find(g => g.id === 'X')), .88)); assert.ok(near(overlapOf(l, groups.find(g => g.id === 'W')), .05));
+});
+
+test('contrast: lowest of two modest partners; boundaries count', () => {
+  let { groups } = build([['L', 900, doc('L', 1, [['K1', .25], ['K2', .15], ['K3', .6]])], ['X', 300, doc('X', 1, [['K1', .25], ['K9', .75]])], ['Y', 200, doc('Y', 1, [['K2', .15], ['K8', .85]])]]);
+  assert.equal(contrast(groups, groups).b.id, 'Y');
+  for (const edge of [.10, .30]) {
+    ({ groups } = build([['L', 900, doc('L', 1, [['K1', edge], ['K3', 1 - edge]])], ['X', 300, doc('X', 1, [['K1', edge], ['K9', 1 - edge]])]]));
+    assert.equal(contrast(groups, groups).b.id, 'X');
+  }
+});

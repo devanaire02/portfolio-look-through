@@ -84,7 +84,54 @@ test('an empty household has no NaN', () => {
   const lt = lookThrough(house([]), new Map(), new Map());
   assert.equal(lt.total, 0); assert.equal(lt.coverage, 0); assert.equal(lt.alloc.net.cash, 0);
   assert.deepEqual(lt.companies, []); assert.equal(lt.bonds.dur, null);
-  assert.ok(!JSON.stringify(lt).includes('null,null,NaN') && !JSON.stringify(lt).includes('NaN'));
+  finite(lt);
+});
+
+function finite(v, path = 'lt') {
+  if (typeof v === 'number') assert.ok(Number.isFinite(v), `${path} is ${v}`);
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) finite(x, `${path}.${k}`);
+}
+
+test('an all-negative household has no NaN or Infinity', () => {
+  const h = house([hold('H1', 'a1', 'CASH', -100, { cash: true }), hold('H2', 'a1', 'BBB', -50)]);
+  const res = new Map([['H1', { kind: 'cash', by: 'rule' }], ['H2', fundRes('B')]]);
+  finite(lookThrough(h, res, new Map([['B', B]])));
+});
+
+test('a fund with no asset mix is unknown, not zero', () => {
+  const h = house([hold('H1', 'a1', 'NOMIX', 100)]);
+  const lt = lookThrough(h, new Map([['H1', fundRes('N')]]), new Map([['N', { pos: [], cov: 1 }]]));
+  assert.equal(lt.alloc.net.not_classified, 1);
+  assert.deepEqual(lt.unknown, [{ id: 'H1', reason: "This fund's holdings file has no asset mix." }]);
+});
+
+test('a small rounding remainder is not flagged; a big shortfall is topped up; excess is kept', () => {
+  const run = long => {
+    const h = house([hold('H1', 'a1', 'AAA', 1000)]);
+    return lookThrough(h, new Map([['H1', fundRes('R')]]), new Map([['R', doc('R', long, [])]]));
+  };
+  let lt = run({ us_stock: .998 });
+  assert.deepEqual(lt.unknown, []);
+  lt = run({ us_stock: .8 });
+  assert.ok(near(lt.alloc.net.not_classified, .2)); assert.ok(near(lt.alloc.long.not_classified, .2)); assert.equal(lt.unknown.length, 1);
+  lt = run({ us_stock: 1.02 });
+  assert.ok(near(lt.alloc.net.us_stock, 1.02)); assert.equal(lt.alloc.net.not_classified, 0); assert.deepEqual(lt.unknown, []);
+});
+
+test('a stock with no country is listed as unknown', () => {
+  const h = house([hold('H1', 'a1', 'XYZ', 100)]);
+  const lt = lookThrough(h, new Map([['H1', { kind: 'stock', k: 'K', name: 'X', c: null, by: 'library' }]]), new Map());
+  assert.equal(lt.alloc.net.not_classified, 1);
+  assert.deepEqual(lt.unknown, [{ id: 'H1', reason: 'Country not available.' }]);
+});
+
+test('a missing document always says so, and unknown coverage stays null', () => {
+  const h = house([hold('H1', 'a1', 'DROPX', 100), hold('H2', 'a1', 'LIVE', 100)]);
+  const res = new Map([['H1', fundRes('D', { reason: 'earlier reason' })], ['H2', fundRes('live:LIVE', { by: 'live' })]]);
+  const lt = lookThrough(h, res, new Map([['D', null], ['live:LIVE', { ...A, s: 'live:LIVE', cov: null }]]));
+  assert.deepEqual(lt.unknown, [{ id: 'H1', reason: 'Holdings file not available.' }]);
+  assert.equal(lt.rows[1].cov, null); assert.equal(lt.rows[0].cov, null); assert.equal(lt.rows[1].live, true);
+  assert.equal(lt.coverage, 0);
 });
 
 test('individual bonds count by type and years to maturity', () => {

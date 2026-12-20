@@ -6,6 +6,10 @@
 const KEYS = ['cash', 'us_stock', 'intl_stock', 'bond', 'other', 'not_classified'];
 const SIDES = ['long', 'short', 'net'];
 const NO_DOC = 'Holdings file not available.';
+const NO_MIX = "This fund's holdings file has no asset mix.";
+const NO_PART = "Part of this fund's asset mix is not sorted.";
+const NO_COUNTRY = 'Country not available.';
+const SHORTFALL = 0.005;   // a rounding hair: not worth flagging
 const DAY = 86400000;
 
 const zeroSide = () => Object.fromEntries(KEYS.map(k => [k, 0]));
@@ -56,6 +60,12 @@ export function lookThrough(h, res, docs, { today = new Date() } = {}) {
     if (kind === 'fund' && doc) {
       for (const s of SIDES) for (const key of KEYS) sums[s][key] += value * num(doc.x?.alloc?.[s]?.[key]);
       if (KEYS.some(key => num(doc.x?.alloc?.short?.[key]) !== 0)) hasShort = true;
+      const mixed = KEYS.reduce((n, key) => n + num(doc.x?.alloc?.net?.[key]), 0);
+      if (1 - mixed > SHORTFALL) {   // part of the fund has no asset mix: unknown, never zero
+        const gap = value * (1 - mixed);
+        addAll(gap, 'not_classified');
+        unknown.push({ id: hold.id, reason: doc.x?.alloc ? NO_PART : NO_MIX });
+      }
       foldedUsd += value * num(doc.other);
       for (const p of doc.pos || []) {
         if (p.a === 'stock' && p.p > 0) addCompany(hold, p, value * p.p);
@@ -67,8 +77,7 @@ export function lookThrough(h, res, docs, { today = new Date() } = {}) {
       covNum += Math.max(0, value) * num(doc.cov);
     } else if (kind === 'fund') {
       addAll(value, 'not_classified');
-      reason ||= NO_DOC;
-      unknown.push({ id: hold.id, reason });
+      unknown.push({ id: hold.id, reason: NO_DOC });
     } else if (kind === 'trust') {
       addAll(value, 'other');
       const asset = r.asset || 'other';
@@ -77,6 +86,7 @@ export function lookThrough(h, res, docs, { today = new Date() } = {}) {
     } else if (kind === 'stock') {
       const c = r.c;
       addAll(value, c === 'US' ? 'us_stock' : c ? 'intl_stock' : 'not_classified');
+      if (!c) unknown.push({ id: hold.id, reason: NO_COUNTRY });
       addCompany(hold, { k: r.k, n: r.name, t: hold.sym, c }, value);
       covNum += Math.max(0, value);
     } else if (kind === 'bond') {
@@ -102,7 +112,7 @@ export function lookThrough(h, res, docs, { today = new Date() } = {}) {
       id: hold.id, sym: hold.sym ?? null, name: r?.name || doc?.n || hold.desc || hold.sym || '',
       acct: acctName.get(hold.acct) ?? '', value, kind,
       asof: doc?.asof ?? null, src: doc?.src ?? null, url: doc?.url ?? null,
-      partial: !!doc?.partial, stale: !!doc?.stale, cov: doc ? num(doc.cov) : null, live: r?.by === 'live',
+      partial: !!doc?.partial, stale: !!doc?.stale, cov: doc?.cov ?? null, live: r?.by === 'live',
     });
   }
 

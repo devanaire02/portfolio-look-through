@@ -48,7 +48,7 @@ function cells(r, ctx) {
     const why = res?.reason || ctx.lt.unknown.find(u => u.id === r.id)?.reason || '';
     return [DASH, `Not yet sorted${why ? `<small>${esc(why)}</small>` : ''}`, DASH, ''];
   }
-  const what = { trust: `Counts as ${esc(res.asset || 'other')}`, stock: 'Held directly', bond: 'Individual bond', cash: 'Cash' }[kind];
+  const what = { trust: `Counts as ${esc(res.asset || 'other')}`, stock: 'Held directly', bond: 'Individual bond', cash: res.mmf ? 'Money market fund, counts as cash' : 'Cash' }[kind];
   return [DASH, what, DASH, ''];
 }
 

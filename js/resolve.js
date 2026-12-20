@@ -153,9 +153,11 @@ export async function resolveAll(h, lib, { lookups = LOOKUPS, ti = TI, fetchImpl
     }
     if (hold.cash) { set(hold, { kind: 'cash', by: 'rule' }); continue; }
     if (entry) {
+      // A money market fund has no holdings file in the library: it counts as cash, and keeps its fee record (cls).
       set(hold, entry.asset
         ? { kind: 'trust', series: entry.s, cls: entry.c, asset: entry.asset, by: 'library' }
-        : { kind: 'fund', series: entry.s, cls: entry.c, by: 'library' });
+        : entry.k === 'mmf' ? { kind: 'cash', cls: entry.c, mmf: true, by: 'library' }
+          : { kind: 'fund', series: entry.s, cls: entry.c, by: 'library' });
       continue;
     }
     const cusip = hold.cusip ? fixCusip(hold.cusip) : null;

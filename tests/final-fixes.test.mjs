@@ -111,3 +111,28 @@ test('the Worker allows the local page on 127.0.0.1 as well as localhost', async
   const list = /ALLOWED_ORIGINS\s*=\s*"([^"]*)"/.exec(toml)[1].split(',');
   assert.ok(list.includes('http://127.0.0.1:8137') && list.includes('http://localhost:8137') && list.includes('https://devanaire02.github.io'));
 });
+
+// ----- 7: money market funds count as cash, and still carry their fee -----
+import { costs } from '../js/engine/costs.js';
+test('a money market fund in the library counts as cash in the look-through, and its fee is counted in the costs', async () => {
+  const ctx = await ctxFor([['MMFX', 100000], ['BIGX', 100000]]);
+  assert.deepEqual(ctx.res.get('h1'), { kind: 'cash', cls: 'CP6', mmf: true, by: 'library' });
+  assert.equal(ctx.res.get('h2').kind, 'fund');
+  assert.equal(ctx.lt.alloc.net.cash > 0.5, true, 'the money market fund is cash');
+  assert.deepEqual(ctx.lt.unknown, [], 'nothing about it is unknown or unsorted');
+  const row = ctx.lt.rows.find(r => r.id === 'h1');
+  assert.deepEqual(row.split, { stock: 0, unsorted: 0, other: 100000 });
+  const c = costs(ctx.h, ctx.res, ctx.lib);
+  const r = c.rows.find(x => x.id === 'h1');
+  assert.equal(r.net, 0.0042); assert.ok(Math.abs(r.yearly - 420) < 1e-9);
+  assert.equal(c.unknown.count, 0);
+});
+test('a money market fund with no fee record is unknown in the costs, never zero', async () => {
+  const ctx = await ctxFor([['MMFX', 100000], ['BIGX', 100000]]);
+  const bare = { fee: cls => (cls === 'CP6' ? null : ctx.lib.fee(cls)) };
+  const c = costs(ctx.h, ctx.res, bare);
+  const r = c.rows.find(x => x.id === 'h1');
+  assert.equal(r.net, null); assert.equal(r.why, 'No fee data for this fund yet.');
+  assert.equal(c.unknown.count, 1);
+  assert.ok(c.yearly > 0 && Math.abs(c.yearly - 100000 * 0.0003) < 1e-9, 'the average leaves it out');
+});

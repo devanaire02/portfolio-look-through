@@ -232,6 +232,7 @@ export function fundPanel(r, ctx) {
     if (date(res.maturity)) rows.push(row('Matures', date(res.maturity)));
   } else if (kind === 'cash') {
     rows.push(row('Counts as', 'cash'));
+    if (res.mmf) rows.push(row('Net expense ratio', cost?.net != null ? pct(cost.net, 2) : 'unknown'));
   }
   if (unsorted) {
     rows.push(row('What it is', 'Not yet sorted'));

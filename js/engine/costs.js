@@ -8,9 +8,9 @@ const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 // { ratio: number|null, why: string|null, rec: fee record|null, url, d }
 function rateFor(r, lib) {
   if (!r || (r.kind === 'other' && r.by === 'none')) return { ratio: null, why: NOT_FOUND };   // the page could not identify it: say so, never imply its costs are unpublished
-  if (r.kind === 'stock' || r.kind === 'cash') return { ratio: 0, why: null };
+  if (r.kind === 'stock' || (r.kind === 'cash' && r.cls == null)) return { ratio: 0, why: null };   // cash with a fee record is a money market fund
   if (r.kind === 'bond') return UNPUBLISHED_BONDS.includes(r.bondType) ? { ratio: null, why: NOT_STANDARD } : { ratio: 0, why: null };
-  if (r.kind === 'fund' || r.kind === 'trust') {
+  if (r.kind === 'fund' || r.kind === 'trust' || r.kind === 'cash') {
     if (r.by === 'live' || (r.cls == null && r.er !== undefined)) {
       const er = num(r.er);
       return er === null ? { ratio: null, why: NO_FEE } : { ratio: er, why: null, url: r.doc?.url ?? null, d: r.doc?.asof ?? null };

@@ -38,6 +38,7 @@ export function statusOf(hold, r, doc) {
   }
   if (r.kind === 'stock') return { text: `Stock: ${r.name || hold?.desc || hold?.sym || ''}`.trim(), tone: 'ok' };
   if (r.kind === 'bond') return { text: `${BOND_LABELS[r.bondType] || BOND_LABELS.other}, ${HOW[r.by] || 'sorted'}`, tone: 'ok' };
+  if (r.kind === 'cash' && r.mmf) return { text: 'In the fund library · counts as cash', tone: 'ok' };
   if (r.kind === 'cash') return { text: !hold?.sym && /pending/i.test(hold?.desc || '') ? 'Pending activity, counted as cash' : 'Cash', tone: 'ok' };
   return { text: 'Other', tone: 'ok' };
 }

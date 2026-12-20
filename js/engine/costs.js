@@ -1,12 +1,13 @@
 // What the funds cost each year, and what that costs over 10, 20 and 30 years. Pure: no fetching, no DOM.
 const NO_FEE = 'No fee data for this fund yet.';
+const NOT_FOUND = 'No fee data for this holding yet.';
 const NOT_STANDARD = "Costs for this kind of holding aren't published in a standard form.";
 const UNPUBLISHED_BONDS = ['annuity', 'structured', 'private'];
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 // { ratio: number|null, why: string|null, rec: fee record|null, url, d }
 function rateFor(r, lib) {
-  if (!r) return { ratio: null, why: NOT_STANDARD };
+  if (!r || (r.kind === 'other' && r.by === 'none')) return { ratio: null, why: NOT_FOUND };   // the page could not identify it: say so, never imply its costs are unpublished
   if (r.kind === 'stock' || r.kind === 'cash') return { ratio: 0, why: null };
   if (r.kind === 'bond') return UNPUBLISHED_BONDS.includes(r.bondType) ? { ratio: null, why: NOT_STANDARD } : { ratio: 0, why: null };
   if (r.kind === 'fund' || r.kind === 'trust') {

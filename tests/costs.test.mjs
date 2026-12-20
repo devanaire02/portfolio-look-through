@@ -86,3 +86,17 @@ test('nothing known: no ratio, not zero', () => {
   assert.deepEqual(costOverTime(c.base, c.ratio, 0.05), []);
   assert.deepEqual(costOverTime(0, 0, 0.05), []);
 });
+
+test('an unidentified holding never gets the "not published" reason', () => {
+  const NOT_STANDARD = "Costs for this kind of holding aren't published in a standard form.";
+  const [h, res] = mk([hold('h1', 'AGTHX', 1000), hold('h2', 'ZZZ', 2000), hold('h3', 'ANN', 3000), hold('h4', 'MINE', 4000)], {
+    h1: { kind: 'other', by: 'none', reason: 'fund library' },   // looked up, not found
+    h3: { kind: 'bond', bondType: 'annuity' },
+    h4: { kind: 'other', by: 'user' } });                       // h2 has no resolution at all
+  const by = s => costs(h, res, lib).rows.find(r => r.sym === s);
+  assert.equal(by('AGTHX').why, 'No fee data for this holding yet.');
+  assert.notEqual(by('AGTHX').why, NOT_STANDARD);
+  assert.equal(by('ZZZ').why, 'No fee data for this holding yet.');
+  assert.equal(by('ANN').why, NOT_STANDARD);
+  assert.equal(by('MINE').why, NOT_STANDARD);
+});

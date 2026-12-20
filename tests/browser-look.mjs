@@ -679,7 +679,9 @@ try {
       assert.equal(await tr.locator('.cv').innerText(), usd(r.value));
       assert.equal(await tr.evaluate(e => e.classList.contains('unk')), r.net === null);
     }
-    await text(page.locator('#view-costs tr.cr.unk').first(), /aren.t published in a standard form/);
+    const unkText = await page.locator('#view-costs tr.cr.unk').allInnerTexts();
+    assert.equal(unkText.length, 7);
+    assert.ok(unkText.every(t => /No fee data for this holding yet\./.test(t) && !/standard form/.test(t)), 'unidentified holdings never say their costs are unpublished');
     const co = COT(0.05);
     for (const c of co) {
       const b = await bar(page, c.years);

@@ -7,6 +7,7 @@
 // container sits off to the side, hidden but laid out, so the views can measure their boxes.
 import { esc } from './format.js';
 
+const made = [];   // the views behind the pages now in #pp
 export const PRINT_REM = 13;   // px: the root size css/print.css sets in print
 
 const sectionHtml = (s, o) => `
@@ -32,6 +33,7 @@ export function buildPrint(root, o) {
     root.innerHTML = o.sections.map(s => sectionHtml(s, o)).join('');
     root.querySelectorAll('.pp-sec').forEach((sec, i) => {
       const s = o.sections[i], v = s.view.create(sec.querySelector('.pp-view'), s.ctx);
+      made.push(v);
       v.render(s.ctx.lt);
       v.beat(Math.max(0, v.beats().length - 1), true);
       sec.querySelector('.pp-panel').innerHTML = v.panel();
@@ -50,6 +52,7 @@ export function buildPrint(root, o) {
 
 // body.report is what css/print.css prints from: the pages alone, with the screen's frame left out.
 export function clearPrint(root) {
+  for (const v of made.splice(0)) v.destroy?.();
   root.replaceChildren();
   document.body.classList.remove('report');
 }

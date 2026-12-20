@@ -1090,6 +1090,36 @@ try {
     await K.ctx.close();
   });
 
+  await step('Start over lets go of every view: the live observers do not grow across Look through, Print x3, Start over, Look through', async () => {
+    const counting = () => {
+      window.print = () => {};
+      const live = new Set(), obs = MutationObserver.prototype.observe, dis = MutationObserver.prototype.disconnect;
+      MutationObserver.prototype.observe = function (...a) { live.add(this); return obs.apply(this, a); };
+      MutationObserver.prototype.disconnect = function () { live.delete(this); return dis.call(this); };
+      window.__observers = () => live.size;
+    };
+    const O = await open({ query: '?lib=/tests/fixtures/lib/', init: counting });
+    const pg = O.page, count = () => pg.evaluate(() => window.__observers());
+    const lookAgain = async () => {
+      await pg.locator('[data-act="sample"]').click();
+      await until(async () => await pg.locator('[data-act="look"]').isEnabled(), 'the button');
+      await pg.locator('[data-act="look"]').click();
+      await looked(pg);
+    };
+    await lookAgain();
+    const base = await count();
+    for (let i = 0; i < 3; i++) await pg.locator('#print').click();
+    await pg.evaluate(() => dispatchEvent(new Event('beforeprint')));
+    assert.equal(await count(), base + 1, 'the print pages hold one observer (the overlap grid), however often they are rebuilt');
+    await pg.locator('#holdings').click();
+    await pg.locator('[data-act="restart"]').click();
+    assert.equal(await count(), 0, 'Start over lets go of the live views and the print pages');
+    await lookAgain();
+    assert.equal(await count(), base, 'back to one household\'s level');
+    assert.deepEqual(O.log.errors, []);
+    await O.ctx.close();
+  });
+
   await step('names with markup and quotes show as plain text', async () => {
     await page.locator('#holdings').click();
     await page.locator('[data-act="restart"]').click();

@@ -211,6 +211,7 @@ export function create(el, ctx) {
   }
 
   return {
+    destroy: () => clearTimeout(timer),
     render() {},
     beats: () => steps().map(({ name, say }) => ({ name, say })),
     panel,

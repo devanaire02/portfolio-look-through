@@ -186,7 +186,13 @@ function wholeCosts() {
   setPanel(v.panel());
 }
 
+function dropViews() {
+  for (const v of Object.values(state.look?.views || {})) v.destroy?.();
+  state.costs?.view.destroy?.();
+}
+
 function mountLook(household, res, docs) {
+  dropViews();
   const lt = lookThrough(household, res, docs);
   const ctx = { h: household, res, docs, lt, groups: stockGroups(household, res, docs), lib, setPanel };
   $('parts').innerHTML = PARTS.map(p => `<button type="button" data-part="${p.id}"><span>${p.n}</span>${esc(p.name)}</button>`).join('');
@@ -259,6 +265,7 @@ window.addEventListener('beforeprint', () => { if (!printing) preparePrint(); })
 function forget() {
   presenter.setBeats([]);
   closeSources();
+  dropViews();
   state.looked = null; state.look = null;
   state.costs = null;
   $('view-main').replaceChildren();

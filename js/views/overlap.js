@@ -79,6 +79,7 @@ export function create(el, ctx) {
   // visible edge of the part is one too (the step keys do not scroll). At least the top row always shows.
   const KEEP = 1;
   function trim() {
+    if (!el.isConnected) { watch.disconnect(); return; }   // the view was dropped: stop watching
     const sec = el.querySelector('.own'), rows = [...sec.querySelectorAll('tbody tr')];
     rows.forEach(r => { r.hidden = false; });
     if (!sec.getBoundingClientRect().height) return;   // not on screen
@@ -88,10 +89,12 @@ export function create(el, ctx) {
     rows.forEach((r, i) => { if (i >= KEEP && r.getBoundingClientRect().bottom > bottom + 1) r.hidden = true; });
   }
   // Present starting or stopping changes the sheet's size and the rule; fonts change row heights.
-  new MutationObserver(trim).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  const watch = new MutationObserver(trim);
+  watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.fonts?.ready.then(trim);
 
   return {
+    destroy: () => watch.disconnect(),
     render: trim,
     beats: () => steps.map(({ name, say }) => ({ name, say })),
     panel,

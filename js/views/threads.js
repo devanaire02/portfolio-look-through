@@ -12,6 +12,8 @@
 //   - beat(i, instant): shows step i and sets the figures panel through ctx.setPanel. Returns a promise that
 //     settles when the step's motion has ended (the presenter waits on it), or nothing when instant.
 //   - panel(): the panel's html for the part shown whole.
+//   - destroy() (optional): releases anything the view hung on the document or body (observers, timers). Called
+//     whenever a view is dropped: Start over, a new look-through, and each print rebuild.
 //   While presenting (document.body has the class "presenting"), pointing and clicking don't change the step.
 import { usd, kd, pct, esc, fit } from '../format.js';
 import { pickUnit } from '../engine/lookthrough.js';

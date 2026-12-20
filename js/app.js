@@ -114,7 +114,8 @@ function present(on) {
 
 $('present').addEventListener('click', () => present(!presenter.presenting));
 $('full').addEventListener('click', () => presenter.full());
-$('rail').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) presenter.go(+b.dataset.i); });
+// A rail click is a jump, like Full view: instant, and taken even while a step settles.
+$('rail').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) presenter.go(+b.dataset.i, true); });
 window.addEventListener('keydown', e => {
   if (e.key === 'Escape' && sourcesOpen()) { closeSources(); e.preventDefault(); return; }
   if (state.screen !== 'look' || e.ctrlKey || e.metaKey || e.altKey) return;

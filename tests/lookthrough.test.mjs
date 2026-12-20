@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lookThrough, lineUnit } from '../js/engine/lookthrough.js';
+import { lookThrough, lineUnit, nextUnit, pickUnit, MAX_LINES } from '../js/engine/lookthrough.js';
 import { stockGroups } from '../js/engine/overlap.js';
 
 const near = (a, b, e = 1e-9) => Math.abs(a - b) < e;
@@ -159,4 +159,63 @@ test('the same series twice is one fund', () => {
   const g = stockGroups(h, res, docs);
   assert.equal(g.length, 1); assert.equal(g[0].label, 'VTSAX · VTI'); assert.equal(g[0].usd, 400);
   assert.deepEqual(g[0].holdings, ['H1', 'H2']);
+});
+
+// What the lines picture draws, per holding: stock to companies, not_classified to "Not yet sorted", the rest to
+// "Bonds, cash and other". It has to add up to the same figures as the mix.
+test('each holding splits into stock, not yet sorted and other, matching the mix', () => {
+  const { h, res, docs } = base();
+  docs.set('G', doc('G', { us_stock: .6, cash: .2 }, [stk('K1', .3), stk('K4', .2)]));   // an asset mix that sums to 0.8
+  h.holdings.push(hold('H3', 'a1', 'GAP', 100000), hold('H4', 'a1', 'DROPX', 500), hold('H5', 'a2', 'ZZZ', 300),
+    hold('H6', 'a1', 'GLD', 200), hold('H7', 'a1', 'AAPL', 700), hold('H8', 'a1', null, 50, { cash: true }));
+  res.set('H3', fundRes('G')); res.set('H4', fundRes('D')); docs.set('D', null);
+  res.set('H5', { kind: 'other', by: 'none', reason: 'Not found.' });
+  res.set('H6', { kind: 'trust', series: 'T', cls: null, asset: 'gold', by: 'library' });
+  res.set('H7', { kind: 'stock', k: 'K2', name: 'Name K2', c: null, by: 'library' });
+  res.set('H8', { kind: 'cash', by: 'rule' });
+  const lt = lookThrough(h, res, docs);
+  const row = id => Object.fromEntries(Object.entries(lt.rows.find(r => r.id === id).split).map(([k, x]) => [k, Math.round(x * 1e6) / 1e6]));
+  assert.deepEqual(row('H3'), { stock: 60000, unsorted: 20000, other: 20000 }, 'the 20% the asset mix leaves out is not yet sorted');
+  assert.deepEqual(row('H1'), { stock: 540, unsorted: 0, other: 60 });
+  assert.deepEqual(row('H4'), { stock: 0, unsorted: 500, other: 0 }, 'no holdings file');
+  assert.deepEqual(row('H5'), { stock: 0, unsorted: 300, other: 0 }, 'not identified');
+  assert.deepEqual(row('H6'), { stock: 0, unsorted: 0, other: 200 }, 'a trust counts as other');
+  assert.deepEqual(row('H7'), { stock: 700, unsorted: 0, other: 0 }, 'a stock held directly is a company');
+  assert.deepEqual(row('H8'), { stock: 0, unsorted: 0, other: 50 });
+  for (const r of lt.rows) assert.ok(near(r.split.stock + r.split.unsorted + r.split.other, Math.max(0, r.value)), r.id);
+  // Not yet sorted in the picture is the mix's not_classified, less a direct stock whose country is unknown
+  // (still a company in the picture, still unsorted by region in the mix).
+  const unsorted = lt.rows.reduce((t, r) => t + r.split.unsorted, 0);
+  assert.ok(near(unsorted, lt.alloc.net.not_classified * lt.total - 700, 1e-6));
+});
+
+test('a fund whose own file has unsorted weight sends it to not yet sorted', () => {
+  const { h, res, docs } = base();
+  docs.set('A', doc('A', { us_stock: .85, cash: .05, not_classified: .1 }, [stk('K1', .5), stk('K2', .3)]));
+  const lt = lookThrough(h, res, docs);
+  const r = lt.rows[0].split;
+  assert.ok(near(r.stock, 510, 1e-6) && near(r.unsorted, 60, 1e-6) && near(r.other, 30, 1e-6), JSON.stringify(r));
+});
+
+test('negative holdings draw nothing; the line size comes from what is drawn', () => {
+  const h = house([hold('H1', 'a1', 'AAA', 2300000), hold('H2', 'a1', null, -2000000, { cash: true })]);
+  const res = new Map([['H1', fundRes('A')], ['H2', { kind: 'cash', by: 'rule' }]]);
+  const lt = lookThrough(h, res, new Map([['A', A]]));
+  assert.equal(lt.total, 300000); assert.equal(lt.positiveTotal, 2300000);
+  assert.deepEqual(lt.rows[1].split, { stock: 0, unsorted: 0, other: 0 });
+  assert.equal(lineUnit(lt.positiveTotal), 2500, 'a margin debit does not shrink the line size');
+  const under = lookThrough(house([hold('H1', 'a1', 'AAA', 1000000), hold('H2', 'a1', null, -1500000, { cash: true })]),
+    new Map([['H1', fundRes('A')], ['H2', { kind: 'cash', by: 'rule' }]]), new Map([['A', A]]));
+  assert.ok(under.total < 0); assert.equal(lineUnit(under.positiveTotal), 1000, 'a total at or below zero still has a sane line size');
+});
+
+test('the line size steps up the same ladder until the lines are few enough', () => {
+  assert.deepEqual([1, 2, 2.5, 5, 10, 2500, 5000, 10000].map(nextUnit), [2, 2.5, 5, 10, 20, 5000, 10000, 20000]);
+  assert.equal(MAX_LINES, 1200);
+  assert.equal(pickUnit([1000000, 1300000], 2300000), 2500, 'few pieces: the plain line size');
+  const crumbs = Array(2000).fill(500);   // $1M in 2,000 pieces of half a line each: each rounds up to a line
+  const u = pickUnit(crumbs, 1000000);
+  assert.equal(u, 2000);
+  assert.ok(crumbs.reduce((n, v) => n + Math.round(v / u), 0) <= MAX_LINES);
+  assert.equal(pickUnit([], 0), 1); assert.equal(pickUnit([-5], 0), 1);
 });

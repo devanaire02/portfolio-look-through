@@ -15,7 +15,7 @@ import { lookThrough, lineUnit } from '../js/engine/lookthrough.js';
 import { stockGroups, pairs } from '../js/engine/overlap.js';
 import { costs } from '../js/engine/costs.js';
 import { SAMPLE } from '../js/sample.js';
-import { usd } from '../js/format.js';
+import { usd, kd, pct } from '../js/format.js';
 
 const PW = process.env.PW;
 if (!PW) { console.error('Set PW to a Playwright package folder.'); process.exit(2); }
@@ -49,6 +49,16 @@ const oddPath = await file('odd.json', { label: `O'Brien "family"`, accounts: [{
     { id: 'h2', acct: 'a2', sym: null, cusip: null, desc: `<script>window.__pwned=2</script> O'Neil "fund"`, value: 20000, qty: null, basis: null, cash: false, kind: 'other', bond: null },
   ] });
 
+// A margin household (a debit larger than most of it), one whose total is below zero, and one fund whose asset
+// mix covers only 80% of it (the library file is swapped for that test).
+const cashRow = (id, value) => ({ id, acct: 'a1', sym: null, cusip: null, desc: 'Margin debit', value, qty: null, basis: null, cash: true, kind: null, bond: null });
+const vooRow = value => ({ id: 'h1', acct: 'a1', sym: 'VOO', cusip: null, desc: 'VOO', value, qty: null, basis: null, cash: false, kind: null, bond: null });
+const marginPath = await file('margin.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [vooRow(2300000), cashRow('h2', -2000000)] });
+const underPath = await file('under.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [vooRow(1000000), cashRow('h2', -1500000)] });
+const gapPath = await file('gap.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [vooRow(100000)] });
+const S1gap = JSON.parse(await readFile(join(root, 'tests/fixtures/lib/h/S1.json'), 'utf8'));
+for (const side of ['long', 'net']) S1gap.x.alloc[side] = { cash: 0.2, us_stock: 0.6, intl_stock: 0, bond: 0, other: 0, not_classified: 0 };
+
 const server = spawn(process.execPath, ['tools/serve.mjs'], { cwd: root, env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
 const base = await new Promise((ok, no) => {
   server.stdout.on('data', d => { const m = String(d).match(/http:\/\/127\.0\.0\.1:\d+\//); if (m) ok(m[0]); });
@@ -57,7 +67,7 @@ const base = await new Promise((ok, no) => {
 });
 const browser = await chromium.launch();
 
-async function open({ viewport = { width: 1720, height: 1440 }, query = '?lib=/tests/fixtures/lib/&sample=1', reducedMotion = 'no-preference' } = {}) {
+async function open({ viewport = { width: 1720, height: 1440 }, query = '?lib=/tests/fixtures/lib/&sample=1', reducedMotion = 'no-preference', routes = [] } = {}) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion });
   const log = { outside: [], bad: [], errors: [] };
   await ctx.route('**/*', route => {
@@ -69,6 +79,7 @@ async function open({ viewport = { width: 1720, height: 1440 }, query = '?lib=/t
     log.outside.push(u.href);
     return route.abort();
   });
+  for (const [glob, fn] of routes) await ctx.route(glob, fn);   // registered last, so they answer first
   const page = await ctx.newPage();
   page.on('pageerror', e => log.errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) log.errors.push(m.text()); });
@@ -147,10 +158,10 @@ try {
     assert.equal(await page.locator('#full').isVisible(), false);
     assert.equal(await page.locator('#parts button').count(), 1);
     assert.equal(await page.locator('#parts button[data-part="a"]').getAttribute('aria-current'), 'true');
-    const unit = lineUnit(LT.total);
+    const unit = lineUnit(LT.positiveTotal);
     await text(page.locator('#view-a .key'), new RegExp(`\\${usd(unit)} in one of these five companies`));
     const lines = await page.locator('#view-a path.th').count();
-    assert.ok(lines > 0.9 * LT.total / unit && lines < 1.1 * LT.total / unit, `about one line per ${usd(unit)}: ${lines}`);
+    assert.ok(lines > 0.9 * LT.positiveTotal / unit && lines < 1.1 * LT.positiveTotal / unit, `about one line per ${usd(unit)}: ${lines}`);
     assert.ok(await page.locator('#view-a path.th.g').count() > 50, 'gold lines to the largest companies');
     await until(async () => (await page.locator('#view-a .cl').getAttribute('class')).includes('on'), 'the companies to show');
     await onSheet(page); await noOverlap(page);
@@ -232,13 +243,15 @@ try {
     await page.keyboard.press(' ');   // Space with the Present button still focused steps on; it does not press the button
     assert.equal(await current(page), 1);
     assert.equal(await page.evaluate(() => document.body.classList.contains('presenting')), true);
-    await until(() => settled(page), 'the step to settle');
-    await page.keyboard.press('f');
+    assert.equal(await settled(page), false, 'the lines are drawing');
+    await page.keyboard.press('f');   // Full view while the lines draw: a jump, taken at once
     assert.equal(await current(page), 4);
-    await until(() => settled(page), 'the step to settle');
-    await page.locator('#rail button').nth(1).click();
+    assert.equal(await settled(page), true, 'a jump is never left settling');
+    await page.keyboard.press('PageUp');
+    assert.equal(await current(page), 3);
+    await page.locator('#rail button').nth(1).click();   // a rail click while that step settles: also a jump
     assert.equal(await current(page), 1);
-    await until(() => settled(page), 'the step to settle');
+    assert.equal(await settled(page), true);
     await page.locator('#full').click();
     assert.equal(await current(page), 4);
     await until(() => settled(page), 'the step to settle');
@@ -330,7 +343,36 @@ try {
     await onSheet(page);
     assert.deepEqual(A.log.errors, []);
   });
+  await step('a margin debit does not shrink the lines, and a total below zero still draws', async () => {
+    for (const [path, unit] of [[marginPath, 2500], [underPath, 1000]]) {
+      await page.locator('#holdings').click();
+      await page.locator('[data-act="restart"]').click();
+      await page.locator('input[data-in="saved"]').setInputFiles(path);
+      await until(async () => (await page.locator('#view-holdings tr.hrow').count()) === 2, 'two rows');
+      await page.locator('[data-act="look"]').click();
+      await looked(page);
+      await text(page.locator('#view-a .key'), new RegExp(`\\${usd(unit)} in one of these five companies`));
+      const lines = await page.locator('#view-a path.th').count();
+      assert.ok(lines > 0 && lines <= 1200, `${lines} lines`);
+    }
+    assert.deepEqual(A.log.errors, []);
+  });
   await A.ctx.close();
+
+  await step('the part of a fund its asset mix leaves out lands in Not yet sorted, matching the panel', async () => {
+    const G = await open({ query: '?lib=/tests/fixtures/lib/', routes: [['**/tests/fixtures/lib/h/S1.json', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(S1gap) })]] });
+    await G.page.locator('input[data-in="saved"]').setInputFiles(gapPath);
+    await until(async () => (await G.page.locator('#view-holdings tr.hrow').count()) === 1, 'one row');
+    await G.page.locator('[data-act="look"]').click();
+    await looked(G.page);
+    assert.equal(await G.page.locator('#view-a [data-d="unsorted"] .cbig').textContent(), kd(20000));
+    assert.equal(await G.page.locator('#view-a [data-d="other"] .cbig').textContent(), kd(20000));
+    await text(G.page.locator('#panel'), new RegExp(`Not yet sorted\\s*${pct(0.2).replace('.', '\\.')}`));
+    const lines = await G.page.locator('#view-a path.th').count();   // $100 a line: about 1,000, with 200 to each of the two
+    assert.ok(lines > 980 && lines < 1020, `${lines} lines`);
+    assert.deepEqual(G.log.errors, []); assert.deepEqual(G.log.outside, []);
+    await G.ctx.close();
+  });
 
   await step('with reduced motion every step is instant', async () => {
     const R = await open({ reducedMotion: 'reduce', viewport: { width: 1366, height: 768 } });

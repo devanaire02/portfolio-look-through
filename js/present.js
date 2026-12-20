@@ -1,7 +1,9 @@
 // Present: the presenter sets the pace. Steps move only on a key or a click, never on a timer, and a step
 // settles before the next one is taken. No DOM of its own: the rail and notes are handed in (plain objects
 // in tests), and onShow draws each step. onShow returns a promise when the step animates; the presenter
-// stays busy until it settles. An instant step (a jump, the first step, reduced motion) is never busy.
+// stays busy until it settles. Only the step keys (→ Space PageDown, ← PageUp) wait for that. Jumps (Full view,
+// F, a rail click, a part's first step) are instant and taken at once, cutting a settling step short; each step
+// has a ticket, so a step cut short can never touch busy when its promise settles later.
 import { esc } from './format.js';
 
 const NEXT = new Set(['ArrowRight', ' ', 'Spacebar', 'PageDown']), BACK = new Set(['ArrowLeft', 'PageUp']);
@@ -44,7 +46,8 @@ export function createPresenter({ rail, notes, onShow, onStop, onBusy } = {}) {
     } else setBusy(false);
   }
 
-  // Go to step n (clamped). Ignored when not presenting, or while a step settles unless instant.
+  // Go to step n (clamped). Ignored when not presenting. An animated step waits for the last one to settle;
+  // an instant one (a jump) is always taken, and shows step n whole even when it is the step on screen.
   function go(n, instant = false) {
     if (!on || !list.length || (busy && !instant)) return false;
     n = Math.max(0, Math.min(list.length - 1, Math.round(Number(n) || 0)));
@@ -72,8 +75,8 @@ export function createPresenter({ rail, notes, onShow, onStop, onBusy } = {}) {
     return true;
   }
 
-  // The last step of a part: the part shown whole. Without a part, the part on screen.
-  const full = part => go(last(part ?? list[at]?.part));
+  // The last step of a part, at once: the part shown whole. Without a part, the part on screen.
+  const full = part => go(last(part ?? list[at]?.part), true);
 
   function setBeats(next) {
     if (on) stop();

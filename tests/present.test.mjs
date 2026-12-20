@@ -10,18 +10,19 @@ const BEATS = [
   { part: 'c', i: 0, name: 'Everything', say: 'c0' },
 ];
 
-// A fake rail and notes (plain objects) and a record of every beat shown.
+// A fake rail and notes (plain objects) and a record of every beat shown. With hold, each animated step
+// returns a promise that stays open until released (the latest by default, or any earlier one by number).
 function rig({ hold = false } = {}) {
   const rail = { innerHTML: '', hidden: true }, notes = { textContent: '', hidden: true };
-  const shown = [], stops = [];
-  let release = null;
+  const shown = [], stops = [], pending = [];
   const p = createPresenter({
     rail, notes,
-    onShow: (b, instant) => { shown.push({ ...b, instant }); if (hold && !instant) return new Promise(r => { release = r; }); },
+    onShow: (b, instant) => { shown.push({ ...b, instant }); if (hold && !instant) return new Promise(r => { pending.push(r); }); },
     onStop: part => stops.push(part),
   });
   p.setBeats(BEATS);
-  return { p, rail, notes, shown, stops, release: async () => { release?.(); await new Promise(r => setTimeout(r, 0)); } };
+  const release = async (k = pending.length - 1) => { pending[k]?.(); await new Promise(r => setTimeout(r, 0)); };
+  return { p, rail, notes, shown, stops, pending, release };
 }
 
 test('keys step forward and back across parts', () => {
@@ -63,18 +64,35 @@ test('no new step while one is settling', async () => {
   assert.equal(p.go(0, true), true, 'an instant jump is always taken');
 });
 
-test('full view jumps to the last beat of the part', async () => {
-  const { p, release } = rig({ hold: true });
+test('full view jumps to the last beat at once, even while a step settles', async () => {
+  const { p, shown, release } = rig({ hold: true });
   p.start('a');
   p.full(); assert.equal(p.index, 1, 'the last step of the part on screen');
-  await release();
-  p.go(3); assert.equal(p.part, 'c');
-  p.full('a'); assert.equal(p.index, 3, 'not while a step settles');
-  await release();
-  p.full('a'); assert.equal(p.index, 1, 'the last step of a named part');
-  await release();
-  p.go(2); await release();
-  p.full(); assert.equal(p.index, 2, 'part b has one step, already shown');
+  assert.equal(shown.at(-1).instant, true, 'a jump, not an animated step'); assert.equal(p.busy, false);
+  p.go(3); assert.equal(p.part, 'c'); assert.equal(p.busy, true);
+  p.full('a'); assert.equal(p.index, 1, 'taken while a step settles'); assert.equal(p.busy, false);
+  assert.equal(shown.at(-1).instant, true);
+  await release(); assert.equal(p.busy, false);
+  p.go(0); assert.equal(p.busy, true);
+  assert.equal(p.key('F'), true); assert.equal(p.index, 1, 'F during a settle lands on the last step at once');
+  assert.equal(p.busy, false);
+  p.go(2); assert.equal(p.busy, true);
+  const n = shown.length;
+  p.full(); assert.equal(p.index, 2, 'part b has one step, the one settling');
+  assert.equal(shown.length, n + 1, 'it is shown again, whole'); assert.equal(shown.at(-1).instant, true);
+  assert.equal(p.busy, false);
+});
+
+test('a rail click is a jump: taken while a step settles, and the old step cannot touch busy after', async () => {
+  const { p, release, pending } = rig({ hold: true });
+  p.start('a');
+  p.go(1); assert.equal(p.busy, true);
+  assert.equal(p.go(3, true), true); assert.equal(p.index, 3); assert.equal(p.busy, false);
+  p.go(2); assert.equal(p.busy, true, 'a new step, settling');
+  await release(0);   // the step the jump cut short settles late
+  assert.equal(p.busy, true, 'the stale step leaves the new one settling');
+  assert.equal(p.go(3), false, 'keys still wait');
+  await release(pending.length - 1);
   assert.equal(p.busy, false);
 });
 

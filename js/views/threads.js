@@ -1,6 +1,6 @@
 // Part 1, Follow the money: holdings on the left, grouped by account; companies on the right. Every line is
-// lineUnit(total) dollars of a company that comes to the household through one holding. Gold lines reach the
-// ten largest companies; grey lines reach everything else.
+// the same number of dollars (pickUnit: from the positive holdings, never the net total, and never more than
+// about 1,200 lines). Gold lines reach the ten largest companies; grey lines reach everything else.
 //
 // The view contract (every part of the Look-through tab follows it):
 //   create(el, ctx) -> { render(lt), beats() -> [{ name, say }], beat(i, instant), panel() -> html }
@@ -14,7 +14,7 @@
 //   - panel(): the panel's html for the part shown whole.
 //   While presenting (document.body has the class "presenting"), pointing and clicking don't change the step.
 import { usd, kd, pct, esc, fit } from '../format.js';
-import { lineUnit } from '../engine/lookthrough.js';
+import { pickUnit } from '../engine/lookthrough.js';
 import { homePanel, companyPanel, fundPanel, nice, word, Word, count, holdingName, holdingNoun, through, acctTitle, topPair } from './panel.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -29,33 +29,31 @@ const presenting = () => document.body.classList.contains('presenting');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // Where each holding's dollars go: the ten largest companies, other companies, bonds/cash/other, not yet sorted.
+// The engine splits each holding (row.split: stock, unsorted, other), so the picture adds up to the same figures
+// as the mix; here the stock part is only divided between the ten largest companies and the rest.
 function flows(ctx) {
-  const { lt, res, docs, h } = ctx;
+  const { lt, res, h } = ctx;
   const top = lt.companies.slice(0, 10);
-  const topVia = new Map(), allVia = new Map();
+  const topVia = new Map();
   top.forEach((c, i) => { for (const v of c.via) { if (!topVia.has(v.id)) topVia.set(v.id, new Map()); topVia.get(v.id).set(i, v.usd); } });
-  for (const c of lt.companies) for (const v of c.via) allVia.set(v.id, (allVia.get(v.id) || 0) + v.usd);
   const acctOf = new Map(h.holdings.map(x => [x.id, x.acct]));
   const rows = lt.rows.map(r => {
-    const value = Math.max(0, r.value), x = res.get(r.id);
-    const doc = x?.kind === 'fund' ? docs?.get(x.series) ?? x.doc ?? null : null;
-    const unsorted = !x || x.by === 'none' || x.kind === 'other' || (x.kind === 'fund' && !doc) ? value : 0;
-    const long = doc?.x?.alloc?.long || {};
-    const share = doc ? Math.min(1, Math.max(0, (long.us_stock || 0) + (long.intl_stock || 0))) : x?.kind === 'stock' ? 1 : 0;
-    const stock = unsorted ? 0 : Math.min(value, Math.max(value * share, allVia.get(r.id) || 0));
+    const s = r.split || { stock: 0, unsorted: 0, other: 0 };
     const toTop = topVia.get(r.id) || new Map();
-    const inTop = [...toTop.values()].reduce((s, v) => s + v, 0);
-    return { r, value, toTop, rest: Math.max(0, stock - inTop), other: Math.max(0, value - stock - unsorted), unsorted, acct: acctOf.get(r.id), series: x?.series || null };
+    const inTop = [...toTop.values()].reduce((t, v) => t + v, 0);
+    return { r, value: Math.max(0, r.value), toTop, rest: Math.max(0, s.stock - inTop), other: s.other, unsorted: s.unsorted, acct: acctOf.get(r.id), series: res.get(r.id)?.series || null };
   });
   const accts = h.accounts.map(a => ({ a, rows: rows.filter(f => f.acct === a.id) })).filter(g => g.rows.length);
-  const sum = k => rows.reduce((s, f) => s + f[k], 0);
-  return { top, rows, accts, rest: sum('rest'), other: sum('other'), unsorted: sum('unsorted') };
+  const sum = k => rows.reduce((t, f) => t + f[k], 0);
+  // every piece that becomes lines, for choosing the line size
+  const pieces = rows.flatMap(f => [...f.toTop.values(), f.rest, f.other, f.unsorted]);
+  return { top, rows, accts, pieces, rest: sum('rest'), other: sum('other'), unsorted: sum('unsorted') };
 }
 
 export function create(el, ctx) {
   const { lt } = ctx;
-  const unit = lineUnit(lt.total);
   const F = flows(ctx);
+  const unit = pickUnit(F.pieces, lt.positiveTotal);   // from what is drawn, capped near 1,200 lines
   const n = lt.companies.length, nHold = lt.rows.length, noun = holdingNoun(ctx, nHold);
   const top = F.top, tp = topPair(ctx);
   const big = top[0] || null;
@@ -162,7 +160,7 @@ export function create(el, ctx) {
         svgEl('rect', { x: x1 + 4, y: cy + hh * 0.14, width: 2, height: hh * 0.72 * d.c.usd / cmax + 2, class: 'bar-c' }, t);
       } else {
         const label = { rest: nOther > 0 ? `${count(nOther)} other ${nOther === 1 ? 'company' : 'companies'}` : 'Other stocks', other: 'Bonds, cash and other', unsorted: 'Not yet sorted' }[d.kind];
-        const sub = { rest: nOther > 0 && cap ? `each under ${pct(cap)} of the household` : 'inside the funds, not listed by name', other: 'no company underneath to follow', unsorted: 'no holdings file to open yet' }[d.kind];
+        const sub = { rest: nOther > 0 && cap ? `each under ${pct(cap)} of the household` : 'inside the funds, not listed by name', other: 'no company underneath to follow', unsorted: 'not matched to a company or asset type yet' }[d.kind];
         svgEl('text', { x: lx, y: cy + hh * 0.42, class: 'tk' }, t).textContent = fit(label, nameLen(d.usd));
         svgEl('text', { x: W, y: cy + hh * 0.46, class: 'cbig', 'text-anchor': 'end', style: bigSize }, t).textContent = kd(d.usd);
         svgEl('text', { x: lx, y: cy + hh * 0.72, class: 'cvia' }, t).textContent = fit(sub, subLen(d.usd, hh * (0.72 - 0.46)));

@@ -15,15 +15,36 @@ const DAY = 86400000;
 const zeroSide = () => Object.fromEntries(KEYS.map(k => [k, 0]));
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
+// Lines picture: each line is a unit of dollars. Pass the sum of positive holding values (what gets drawn),
+// never the net total, which a margin debit can shrink or push below zero.
+const LADDER = [1, 2, 2.5, 5];
+export const MAX_LINES = 1200;
+
 // Smallest of 1, 2, 2.5 or 5 x 10^n that keeps total / unit at 1000 or fewer.
 export function lineUnit(total) {
   if (!(total > 0)) return 1;
   for (let n = 0; ; n++) {
-    for (const m of [1, 2, 2.5, 5]) {
+    for (const m of LADDER) {
       const unit = m * 10 ** n;
       if (total / unit <= 1000) return unit;
     }
   }
+}
+
+// The next unit up the same ladder: 1, 2, 2.5, 5, 10, 20, 25, 50, 100...
+export function nextUnit(unit) {
+  const n = Math.floor(Math.log10(unit) + 1e-9), m = unit / 10 ** n;
+  const i = LADDER.findIndex(x => x > m + 1e-9);
+  return i < 0 ? 10 ** (n + 1) : LADDER[i] * 10 ** n;
+}
+
+// The unit for a picture whose lines are drawn from these dollar pieces (each rounds to whole lines):
+// lineUnit(positiveTotal), stepped up until no more than max lines are drawn.
+export function pickUnit(pieces, positiveTotal, max = MAX_LINES) {
+  const count = u => pieces.reduce((n, v) => n + (v > 0 ? Math.round(v / u) : 0), 0);
+  let unit = lineUnit(positiveTotal);
+  while (count(unit) > max) unit = nextUnit(unit);
+  return unit;
 }
 
 export function lookThrough(h, res, docs, { today = new Date() } = {}) {
@@ -34,7 +55,8 @@ export function lookThrough(h, res, docs, { today = new Date() } = {}) {
   const other = {};
   const rows = [], unknown = [];
   const bond = { fundUsd: 0, durUsd: 0, durSum: 0, igUsd: 0, igSum: 0, own: 0, byType: {}, matUsd: 0, matSum: 0 };
-  let total = 0, stockUsd = 0, foldedUsd = 0, covNum = 0, covDen = 0, hasShort = false;
+  let total = 0, positiveTotal = 0, stockUsd = 0, foldedUsd = 0, covNum = 0, covDen = 0, hasShort = false;
+  let rowCo = 0;   // company dollars found in the holding being read
 
   const addAll = (v, key) => { sums.long[key] += v; sums.net[key] += v; };
   const addCompany = (hold, c, usd) => {
@@ -42,15 +64,18 @@ export function lookThrough(h, res, docs, { today = new Date() } = {}) {
     let e = companies.get(c.k);
     if (!e) { e = { k: c.k, n: '', t: '', c: null, sec: null, usd: 0, via: [] }; companies.set(c.k, e); }
     e.n ||= c.n || ''; e.t ||= c.t || ''; e.c ||= c.c || null; e.sec ||= c.sec || null;
-    e.usd += usd; stockUsd += usd;
+    e.usd += usd; stockUsd += usd; rowCo += usd;
     const v = e.via.find(x => x.id === hold.id);
     if (v) v.usd += usd; else e.via.push({ id: hold.id, usd });
   };
 
   for (const hold of holdings) {
-    const value = num(hold.value);
+    const value = num(hold.value), v = Math.max(0, value);
     const r = res?.get(hold.id) || null;
-    total += value;
+    total += value; positiveTotal += v; rowCo = 0;
+    // What the lines picture draws for this holding: stock to companies, the not_classified part to
+    // "Not yet sorted", everything else (bonds, cash, other) to its own place. A negative holding draws nothing.
+    let split = { stock: 0, unsorted: 0, other: 0 };
     let kind = r?.kind || 'other';
     let doc = null;
     if (kind === 'fund') doc = docs?.get(r.series) ?? r.doc ?? null;
@@ -61,15 +86,19 @@ export function lookThrough(h, res, docs, { today = new Date() } = {}) {
       for (const s of SIDES) for (const key of KEYS) sums[s][key] += value * num(doc.x?.alloc?.[s]?.[key]);
       if (KEYS.some(key => num(doc.x?.alloc?.short?.[key]) !== 0)) hasShort = true;
       const mixed = KEYS.reduce((n, key) => n + num(doc.x?.alloc?.net?.[key]), 0);
-      if (1 - mixed > SHORTFALL) {   // part of the fund has no asset mix: unknown, never zero
-        const gap = value * (1 - mixed);
-        addAll(gap, 'not_classified');
+      const gapShare = 1 - mixed > SHORTFALL ? 1 - mixed : 0;
+      if (gapShare) {   // part of the fund has no asset mix: unknown, never zero
+        addAll(value * gapShare, 'not_classified');
         unknown.push({ id: hold.id, reason: doc.x?.alloc ? NO_PART : NO_MIX });
       }
       foldedUsd += value * num(doc.other);
       for (const p of doc.pos || []) {
         if (p.a === 'stock' && p.p > 0) addCompany(hold, p, value * p.p);
       }
+      const long = doc.x?.alloc?.long || {};
+      const unsorted = Math.min(v, v * Math.max(0, num(doc.x?.alloc?.net?.not_classified) + gapShare));
+      const stock = Math.min(v - unsorted, Math.max(v * (num(long.us_stock) + num(long.intl_stock)), rowCo));
+      split = { stock, unsorted, other: Math.max(0, v - stock - unsorted) };
       const bondUsd = value * num(doc.x?.alloc?.long?.bond);
       bond.fundUsd += bondUsd;
       if (doc.x?.bond?.dur != null) { bond.durUsd += bondUsd; bond.durSum += bondUsd * doc.x.bond.dur; }
@@ -78,17 +107,20 @@ export function lookThrough(h, res, docs, { today = new Date() } = {}) {
     } else if (kind === 'fund') {
       addAll(value, 'not_classified');
       unknown.push({ id: hold.id, reason: NO_DOC });
+      split.unsorted = v;
     } else if (kind === 'trust') {
       addAll(value, 'other');
       const asset = r.asset || 'other';
       other[asset] = (other[asset] || 0) + value;
       covNum += Math.max(0, value);
+      split.other = v;
     } else if (kind === 'stock') {
       const c = r.c;
       addAll(value, c === 'US' ? 'us_stock' : c ? 'intl_stock' : 'not_classified');
       if (!c) unknown.push({ id: hold.id, reason: NO_COUNTRY });
       addCompany(hold, { k: r.k, n: r.name, t: hold.sym, c }, value);
       covNum += Math.max(0, value);
+      split.stock = v;   // a company in the picture even when its country, and so its place in the mix, is unknown
     } else if (kind === 'bond') {
       addAll(value, 'bond');
       bond.own += value;
@@ -99,12 +131,15 @@ export function lookThrough(h, res, docs, { today = new Date() } = {}) {
         bond.matUsd += value; bond.matSum += value * Math.max(0, (t - today.getTime()) / (365.25 * DAY));
       }
       covNum += Math.max(0, value);
+      split.other = v;
     } else if (kind === 'cash') {
       addAll(value, 'cash');
       covNum += Math.max(0, value);
+      split.other = v;
     } else {
       addAll(value, 'not_classified');
       unknown.push({ id: hold.id, reason: reason || 'Not identified.' });
+      split.unsorted = v;
     }
     covDen += Math.max(0, value);
 
@@ -112,7 +147,7 @@ export function lookThrough(h, res, docs, { today = new Date() } = {}) {
       id: hold.id, sym: hold.sym ?? null, name: r?.name || doc?.n || hold.desc || hold.sym || '',
       acct: acctName.get(hold.acct) ?? '', value, kind,
       asof: doc?.asof ?? null, src: doc?.src ?? null, url: doc?.url ?? null,
-      partial: !!doc?.partial, stale: !!doc?.stale, cov: doc?.cov ?? null, live: r?.by === 'live',
+      partial: !!doc?.partial, stale: !!doc?.stale, cov: doc?.cov ?? null, live: r?.by === 'live', split,
     });
   }
 
@@ -121,7 +156,7 @@ export function lookThrough(h, res, docs, { today = new Date() } = {}) {
   const years = bond.matUsd ? bond.matSum / bond.matUsd : null;
 
   return {
-    total, alloc, hasShort,
+    total, positiveTotal, alloc, hasShort,
     companies: [...companies.values()].sort((a, b) => b.usd - a.usd || (a.k < b.k ? -1 : 1)),
     stockUsd, foldedUsd,
     coverage: covDen ? covNum / covDen : 0,

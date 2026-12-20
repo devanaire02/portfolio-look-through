@@ -1258,6 +1258,9 @@ try {
     assert.doesNotMatch(await p.locator('#view-b').innerText(), /much of the same stock/);
     await text(p.locator('#panel'), /different companies/);
     assert.doesNotMatch(await p.locator('#panel').innerText(), /same companies for/);
+    assert.doesNotMatch(await p.locator('#view-b').innerText(), /Funds that hold the same companies/, 'the card label is neutral');
+    assert.doesNotMatch(await p.locator('#panel').innerText(), /overlap most/, 'the panel label is neutral');
+    await text(p.locator('#panel'), /The two funds with the most in common/);
     assert.match(await p.locator('#view-b .ovc').first().innerText(), /^0%/, 'the cards still show the true 0%');
     await p.locator('#present').click();
     await until(async () => (await p.locator('#rail button').count()) > 0, 'rail');

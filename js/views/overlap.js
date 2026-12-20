@@ -63,7 +63,7 @@ export function create(el, ctx) {
     <div class="vb2">
       <header><h2>${words.heading}</h2>
         <p class="lead">${esc(words.lead)}</p></header>
-      <section class="blk" data-b="0"><h3>Funds that hold the same companies<span>share of their weight the two hold in common</span></h3><div class="ovs">${cards}</div>
+      <section class="blk" data-b="0"><h3>How much the funds hold in common<span>share of their weight the two hold in common</span></h3><div class="ovs">${cards}</div>
         ${classes ? '<p class="note">Share classes of one fund count as one fund, shown together, such as VTSAX · VTI.</p>' : ''}</section>
       <section class="blk own" data-b="1"><h3>The largest companies, and every fund each comes through<span>a dot for each fund, sized by the dollars it puts there</span></h3>
         <table><thead><tr><th></th><th>Company</th><th class="r">Household</th>${heads}<th class="r">Funds</th></tr></thead><tbody>${body}</tbody></table></section>
@@ -81,7 +81,7 @@ export function create(el, ctx) {
   const panel = () => {
     const share = lt.stockUsd > 0 && sh ? sh.usd / lt.stockUsd : null;
     return `
-    <p class="k">The two funds that overlap most</p>
+    <p class="k">${words.apart ? 'The two funds with the most in common' : 'The two funds that overlap most'}</p>
     <p class="big">${pct(twin.v, 0)}</p>
     <p class="say">${words.panel}</p>
     <h3>Companies that come through ${count(sh.k)} or more funds</h3>

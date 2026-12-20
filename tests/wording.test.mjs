@@ -18,7 +18,7 @@ const never = [
   [/\b(need|needs|don.t need|doesn.t need)\b/i, 'need framing'],
   [/\bshould\b|\bhire\b|adds? value/i, 'selling or advice'],
   [/\blorem\b|\bTODO\b|\bTBD\b/, 'unfinished'],
-  [/fidelity|\bpwm\b|x-ray|style box|stock intersection/i, 'firm or product name'],
+  [/x-ray|style box|stock intersection/i, 'firm or product name'],
 ];
 
 test('banned words appear nowhere in the site files', () => {

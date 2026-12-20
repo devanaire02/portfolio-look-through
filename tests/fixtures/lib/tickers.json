@@ -1,0 +1,63 @@
+{
+ "VOO": {
+  "s": "S1",
+  "c": "C1",
+  "k": "etf",
+  "n": "Sample 500 Index Fund — ETF Shares"
+ },
+ "VTSAX": {
+  "s": "S2",
+  "c": "C2",
+  "k": "mf",
+  "n": "Sample Total Market Index Fund — Admiral Shares"
+ },
+ "VTI": {
+  "s": "S2",
+  "c": "C2E",
+  "k": "etf",
+  "n": "Sample Total Market Index Fund — ETF Shares"
+ },
+ "QQQ": {
+  "s": "S3",
+  "c": "C3",
+  "k": "etf",
+  "n": "Sample Nasdaq-100 Trust"
+ },
+ "BND": {
+  "s": "S4",
+  "c": "C4",
+  "k": "etf",
+  "n": "Sample Total Bond Market ETF"
+ },
+ "VFIFX": {
+  "s": "S5",
+  "c": "C5",
+  "k": "mf",
+  "n": "Sample Target Retirement 2050 Fund"
+ },
+ "SPAXX": {
+  "s": "S6",
+  "c": "C6",
+  "k": "mmf",
+  "n": "Sample Government Money Market Fund"
+ },
+ "GLD": {
+  "s": "X:GLD",
+  "c": "X:GLD",
+  "k": "trust",
+  "n": "Sample Gold Trust",
+  "asset": "gold"
+ },
+ "DROPX": {
+  "s": "S9",
+  "c": "C9",
+  "k": "mf",
+  "n": "Sample Dropped Fund"
+ },
+ "NOFEE": {
+  "s": "S3",
+  "c": "C7",
+  "k": "mf",
+  "n": "Sample Fund With No Fee Record"
+ }
+}

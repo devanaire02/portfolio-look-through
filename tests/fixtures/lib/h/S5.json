@@ -1,0 +1,114 @@
+{
+ "s": "S5",
+ "n": "SAMPLE TARGET RETIREMENT 2050 FUND",
+ "asof": "2026-06-30",
+ "filed": "2026-08-28",
+ "src": "sec_nport",
+ "url": "https://example.org/S5",
+ "na": 100000000000,
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [
+  {
+   "s": "S2",
+   "w": 0.6,
+   "asof": "2026-06-30"
+  },
+  {
+   "s": "S4",
+   "w": 0.4,
+   "asof": "2026-06-30"
+  }
+ ],
+ "other": 0,
+ "alt": null,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0.002,
+    "us_stock": 0.598,
+    "intl_stock": 0,
+    "bond": 0.4,
+    "other": 0,
+    "not_classified": 0
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0.002,
+    "us_stock": 0.598,
+    "intl_stock": 0,
+    "bond": 0.4,
+    "other": 0,
+    "not_classified": 0
+   }
+  },
+  "sector": {
+   "technology": 0.5
+  },
+  "region": {
+   "us": 1
+  },
+  "ss": {},
+  "bondmix": {},
+  "bond": {
+   "dur": 5.8,
+   "ig": 0.92
+  }
+ },
+ "pos": [
+  {
+   "k": "K-NVDA",
+   "n": "NVIDIA Corp",
+   "t": "NVDA",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.039,
+   "via": "S2"
+  },
+  {
+   "k": "K-AAPL",
+   "n": "Apple Inc",
+   "t": "AAPL",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.035,
+   "via": "S2"
+  },
+  {
+   "k": "K-MSFT",
+   "n": "Microsoft Corp",
+   "t": "MSFT",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.03,
+   "via": "S2"
+  },
+  {
+   "k": "B-UST1",
+   "n": "US Treasury Note 2.75% 2032",
+   "t": null,
+   "a": "bond",
+   "p": 0.008,
+   "c": "US",
+   "sec": null,
+   "via": "S4"
+  }
+ ]
+}

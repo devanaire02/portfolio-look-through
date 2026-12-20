@@ -1,0 +1,73 @@
+{
+ "s": "S4",
+ "n": "SAMPLE TOTAL BOND MARKET ETF",
+ "asof": "2026-06-30",
+ "filed": "2026-08-28",
+ "src": "sec_nport",
+ "url": "https://example.org/S4",
+ "na": 100000000000,
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [],
+ "other": 0,
+ "alt": null,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0.01,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0.99,
+    "other": 0,
+    "not_classified": 0
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0.01,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0.99,
+    "other": 0,
+    "not_classified": 0
+   }
+  },
+  "sector": {},
+  "region": {
+   "us": 1
+  },
+  "ss": {},
+  "bondmix": {},
+  "bond": {
+   "dur": 5.8,
+   "ig": 0.92
+  }
+ },
+ "pos": [
+  {
+   "k": "B-UST1",
+   "n": "US Treasury Note 2.75% 2032",
+   "t": null,
+   "a": "bond",
+   "p": 0.02,
+   "c": "US",
+   "sec": null
+  },
+  {
+   "k": "B-UST2",
+   "n": "US Treasury Note 4.0% 2030",
+   "t": null,
+   "a": "bond",
+   "p": 0.018,
+   "c": "US",
+   "sec": null
+  }
+ ]
+}

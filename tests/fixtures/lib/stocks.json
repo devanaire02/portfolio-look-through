@@ -1,0 +1,18 @@
+{
+ "AAPL": {
+  "k": "K-AAPL",
+  "n": "Apple Inc",
+  "c": "US",
+  "sec": "technology",
+  "sz": "L",
+  "ss": "LB"
+ },
+ "NVDA": {
+  "k": "K-NVDA",
+  "n": "NVIDIA Corp",
+  "c": "US",
+  "sec": "technology",
+  "sz": "L",
+  "ss": "LG"
+ }
+}

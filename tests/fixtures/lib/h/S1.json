@@ -1,0 +1,112 @@
+{
+ "s": "S1",
+ "n": "SAMPLE 500 INDEX FUND",
+ "asof": "2026-06-30",
+ "filed": "2026-08-28",
+ "src": "sec_nport",
+ "url": "https://example.org/S1",
+ "na": 100000000000,
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [],
+ "other": 0.0004,
+ "alt": null,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0.002,
+    "us_stock": 0.997,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0.001
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0.002,
+    "us_stock": 0.997,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0.001
+   }
+  },
+  "sector": {
+   "technology": 0.5
+  },
+  "region": {
+   "us": 1
+  },
+  "ss": {},
+  "bondmix": {},
+  "bond": {
+   "dur": null,
+   "ig": null
+  }
+ },
+ "pos": [
+  {
+   "k": "K-NVDA",
+   "n": "NVIDIA Corp",
+   "t": "NVDA",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.075
+  },
+  {
+   "k": "K-AAPL",
+   "n": "Apple Inc",
+   "t": "AAPL",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.065
+  },
+  {
+   "k": "K-MSFT",
+   "n": "Microsoft Corp",
+   "t": "MSFT",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.06
+  },
+  {
+   "k": "K-AMZN",
+   "n": "Amazon.com Inc",
+   "t": "AMZN",
+   "c": "US",
+   "sec": "consumer_cyclical",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-JPM",
+   "n": "JPMorgan Chase & Co",
+   "t": "JPM",
+   "c": "US",
+   "sec": "financial",
+   "sz": "L",
+   "ss": "LV",
+   "a": "stock",
+   "p": 0.015
+  }
+ ]
+}

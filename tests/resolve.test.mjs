@@ -253,8 +253,31 @@ test('tiDoc turns TickerInside percents into a library-style document', async ()
   assert.ok(Math.abs(a.us_stock - 0.98 * 0.9) < 1e-9 && Math.abs(a.intl_stock - 0.98 * 0.1) < 1e-9 && Math.abs(a.not_classified - 0.02) < 1e-9);
   assert.deepEqual(d.x.alloc.net, a); assert.equal(Object.values(d.x.alloc.short).reduce((x, y) => x + y, 0), 0);
   assert.equal(tiDoc({ ...NEWETF, unmapped_pct: 6 }, lib, 'NEWETF').partial, true);
-  const noCountries = tiDoc({ ...NEWETF, breakdown: undefined, abroad: [] }, lib, 'NEWETF');
-  assert.equal(noCountries.x.alloc.long.intl_stock, 0);
   assert.equal(tiDoc({ ...NEWETF, ticker: 'abc' }, lib).s, 'live:ABC');
   assert.ok(lib.usedTickerInside([d]));
+});
+
+test('tiDoc never turns unknown into a figure', async () => {
+  const lib = await library();
+  const sum = o => Object.values(o).reduce((x, y) => x + y, 0);
+  const voo = tiDoc({ ...NEWETF, stock_pct: 99.9, breakdown: { countries_pct: { US: 99.9 } } }, lib, 'VOO').x.alloc.long;
+  assert.ok(voo.us_stock > 0.998 && voo.intl_stock === 0);
+  const vxus = tiDoc({ ...NEWETF, stock_pct: 98.9, breakdown: { countries_pct: { JP: 15.2, GB: 8.4, TW: 8.1 } } }, lib, 'VXUS').x.alloc.long;
+  assert.equal(vxus.us_stock, 0); assert.ok(Math.abs(vxus.intl_stock - 0.989) < 1e-9);
+  for (const bd of [undefined, {}, { countries_pct: {} }, { countries_pct: [] }, { countries_pct: 'US' }]) {
+    const d = tiDoc({ ...NEWETF, stock_pct: 98, abroad: [], breakdown: bd }, lib, 'X');
+    assert.equal(d.x.alloc.long.us_stock, 0); assert.equal(d.x.alloc.long.intl_stock, 0);
+    assert.ok(Math.abs(d.x.alloc.long.not_classified - 1) < 1e-9);
+    assert.equal(d.partial, true); assert.match(d.reason, /US from international/);
+  }
+  const nc = tiDoc({ ...NEWETF, stock_pct: 100, unmapped_pct: 0, breakdown: { countries_pct: { US: 50, JP: 50 }, no_country_pct: 5 } }, lib, 'X');
+  assert.ok(Math.abs(nc.x.alloc.long.not_classified - 0.05) < 1e-9 && Math.abs(nc.x.alloc.long.us_stock - 0.475) < 1e-9);
+  assert.ok(Math.abs(sum(nc.x.alloc.long) - 1) < 1e-9);
+  const noStock = tiDoc({ ...NEWETF, stock_pct: undefined }, lib, 'X').x.alloc.long;
+  assert.equal(noStock.not_classified, 1);
+  const { unmapped_pct, ...noUnmapped } = NEWETF;
+  const u = tiDoc(noUnmapped, lib, 'X');
+  assert.equal(u.cov, null); assert.equal(u.partial, true); assert.match(u.reason, /how much of the fund it covers/);
+  assert.equal(tiDoc({ ...NEWETF, unmapped_pct: 'n/a' }, lib, 'X').cov, null);
+  assert.equal(tiDoc({ ...NEWETF, unmapped_pct: 0 }, lib, 'X').cov, 1);
 });

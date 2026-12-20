@@ -41,20 +41,34 @@ const norm = t => upper(t).replace(/[\/ ]/g, '.');
 // TickerInside's answer as a library-style holdings document. Its percents become fractions.
 export function tiDoc(json, lib, sym) {
   const ticker = upper(sym || json.ticker);
-  const stockPct = Number(json.stock_pct) || 0, unmapped = Number(json.unmapped_pct) || 0;
+  const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const stockPct = num(json.stock_pct), unmapped = num(json.unmapped_pct);
   const pos = Object.entries(json.holdings || {}).map(([t, pct]) => {
     const s = lib?.stock?.(t) || null;
     return { k: s?.k ?? 'T:' + t, n: s?.n ?? t, t, a: 'stock', p: pct / 100, c: s?.c ?? null, sec: s?.sec ?? null };
   });
-  // US or international: by the country split when it is there, else by whether it lists holdings abroad.
-  const cs = json.breakdown?.countries_pct, total = cs ? Object.values(cs).reduce((a, b) => a + b, 0) : 0;
-  const usShare = total > 0 ? (cs.US || 0) / total : (Array.isArray(json.abroad) && json.abroad.length ? 0 : 1);
-  const stock = Math.max(0, Math.min(1, stockPct / 100));
-  const long = { cash: 0, us_stock: stock * usShare, intl_stock: stock * (1 - usShare), bond: 0, other: 0, not_classified: 1 - stock };
+  // US or international comes from the country split only (ISO-2 code to percent). Without a usable
+  // split the stock share is left unsorted rather than guessed.
+  const cs = json.breakdown?.countries_pct;
+  const countries = cs && typeof cs === 'object' && !Array.isArray(cs) ? Object.values(cs).filter(v => num(v) !== null) : [];
+  const total = countries.reduce((a, b) => a + b, 0);
+  const stock = Math.max(0, Math.min(1, (stockPct ?? 0) / 100));
+  const noCountry = Math.max(0, Math.min(1, (num(json.breakdown?.no_country_pct) ?? 0) / 100));
+  const long = { cash: 0, us_stock: 0, intl_stock: 0, bond: 0, other: 0, not_classified: 1 - stock };
+  let reason = null;
+  if (total > 0) {
+    const us = (cs.US || 0) / total, sorted = stock * (1 - noCountry);
+    long.us_stock = sorted * us; long.intl_stock = sorted * (1 - us); long.not_classified += stock * noCountry;
+  } else {
+    long.not_classified += stock;
+    reason = "Couldn't tell US from international stock in the live data.";
+  }
+  if (unmapped === null) reason = reason || "Live data didn't say how much of the fund it covers.";
   const zero = { cash: 0, us_stock: 0, intl_stock: 0, bond: 0, other: 0, not_classified: 0 };
   return {
     s: 'live:' + ticker, n: json.name || ticker, asof: json.holdings_as_of ?? null, src: 'tickerinside', url: json.page_url ?? null,
-    cov: 1 - unmapped / 100, partial: unmapped > 5, stale: false, fof: [], other: 0,
+    cov: unmapped === null ? null : 1 - unmapped / 100, partial: unmapped === null || unmapped > 5 || total <= 0, ...(reason ? { reason } : {}),
+    stale: false, fof: [], other: 0,
     x: { alloc: { long, short: zero, net: { ...long } }, bond: { dur: null, ig: null } }, pos,
   };
 }
@@ -88,7 +102,7 @@ function trimTi(j) {
   return {
     ticker: j.ticker, name: j.name, page_url: j.page_url, holdings_as_of: j.holdings_as_of, stock_pct: j.stock_pct,
     unmapped_pct: j.unmapped_pct, abroad: j.abroad, expense_ratio: j.expense_ratio, holdings: j.holdings,
-    breakdown: j.breakdown?.countries_pct ? { countries_pct: j.breakdown.countries_pct } : undefined,
+    breakdown: j.breakdown?.countries_pct ? { countries_pct: j.breakdown.countries_pct, no_country_pct: j.breakdown.no_country_pct } : undefined,
   };
 }
 
@@ -210,7 +224,7 @@ export async function resolveAll(h, lib, { lookups = LOOKUPS, ti = TI, fetchImpl
       if (!data) { set(hold, { kind: 'other', by: 'none', reason: NOT_FOUND }); continue; }
       const doc = tiDoc(data, lib, sym);
       const er = typeof data.expense_ratio === 'number' ? data.expense_ratio / 100 : null;
-      set(hold, { kind: 'fund', series: doc.s, cls: null, by: 'live', doc, er, ...(doc.partial ? { reason: PARTIAL } : {}) });
+      set(hold, { kind: 'fund', series: doc.s, cls: null, by: 'live', doc, er, ...(doc.partial ? { reason: doc.reason || PARTIAL } : {}) });
     }
     if (fresh) asked.push(sym);
   };

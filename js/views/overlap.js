@@ -66,7 +66,7 @@ export function create(el, ctx) {
       <section class="blk" data-b="0"><h3>How much the funds hold in common<span>share of their weight the two hold in common</span></h3><div class="ovs">${cards}</div>
         ${classes ? '<p class="note">Share classes of one fund count as one fund, shown together, such as VTSAX · VTI.</p>' : ''}</section>
       <section class="blk own" data-b="1"><h3>The largest companies, and every fund each comes through<span>a dot for each fund, sized by the dollars it puts there</span></h3>
-        <table><thead><tr><th></th><th>Company</th><th class="r">Household</th>${heads}<th class="r">Funds</th></tr></thead><tbody>${body}</tbody></table></section>
+        <div class="ovg" tabindex="0" role="region" aria-label="The largest companies and the funds each comes through"><table><thead><tr><th></th><th>Company</th><th class="r">Household</th>${heads}<th class="r">Funds</th></tr></thead><tbody>${body}</tbody></table></div><div class="gfade" aria-hidden="true"></div></section>
     </div>`;
   const blocks = [...el.querySelectorAll('.blk')];
 
@@ -92,27 +92,18 @@ export function create(el, ctx) {
     <p class="src">Counted over the companies the household owns. Overlap is the share of weight both funds hold in the same companies.</p>`;
   };
 
-  // Show only the grid rows that fit whole. The section's own bottom is a fixed edge; while presenting, the
-  // visible edge of the part is one too (the step keys do not scroll). At least the top row always shows.
-  const KEEP = 1;
-  function trim() {
-    if (!el.isConnected) { watch.disconnect(); return; }   // the view was dropped: stop watching
-    const sec = el.querySelector('.own'), rows = [...sec.querySelectorAll('tbody tr')];
-    rows.forEach(r => { r.hidden = false; });
-    if (!sec.getBoundingClientRect().height) return;   // not on screen
-    const presenting = document.body.classList.contains('presenting');
-    if (presenting) el.scrollTop = 0;
-    const bottom = Math.min(sec.getBoundingClientRect().bottom, presenting ? el.getBoundingClientRect().bottom : Infinity);
-    rows.forEach((r, i) => { if (i >= KEEP && r.getBoundingClientRect().bottom > bottom + 1) r.hidden = true; });
-  }
-  // Present starting or stopping changes the sheet's size and the rule; fonts change row heights.
-  const watch = new MutationObserver(trim);
-  watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-  document.fonts?.ready.then(trim);
+  // Every row is in the grid, which scrolls inside its own box. While rows remain below the visible edge a short
+  // fade says so (section.more); it goes once the end is in view. The scroller's size changes with the window,
+  // Present and fonts, so a ResizeObserver keeps the cue true.
+  const sec = el.querySelector('.own'), gs = sec.querySelector('.ovg');
+  const cue = () => { sec.classList.toggle('more', gs.scrollHeight - gs.scrollTop - gs.clientHeight > 2); };
+  gs.addEventListener('scroll', cue, { passive: true });
+  const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(cue) : null;
+  watch?.observe(gs); watch?.observe(gs.querySelector('table'));
 
   return {
-    destroy: () => watch.disconnect(),
-    render: trim,
+    destroy() { watch?.disconnect(); gs.removeEventListener('scroll', cue); },
+    render: cue,
     beats: () => steps.map(({ name, say }) => ({ name, say })),
     panel,
     beat(i, instant) {
@@ -123,7 +114,7 @@ export function create(el, ctx) {
         if (instant) { void b.offsetHeight; b.style.transition = ''; }
       });
       el.querySelector('.vb2').classList.toggle('grid-only', k === 1);
-      trim();
+      cue();
       ctx.setPanel(panel());
       return instant ? undefined : wait(SETTLE);
     },

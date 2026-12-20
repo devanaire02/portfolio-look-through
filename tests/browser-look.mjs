@@ -181,19 +181,20 @@ async function noOverlap(page) {
 const GRID = grid(LT, GROUPS);
 const SHARED = shared(LT, GROUPS);
 const goPart = async (page, id) => { await page.locator(`#parts button[data-part="${id}"]`).click(); await until(async () => !(await page.locator(`#view-${id}`).getAttribute('hidden') !== null), `part ${id}`); };
-// Rows shown, how many are hidden, and whether any visible row ends below the scroller's visible edge.
+// The grid's rows, its scroller, whether the header row is still at the scroller's top edge, and the cue's state.
 const rowsInfo = page => page.evaluate(() => {
-  const rows = [...document.querySelectorAll('#view-b .own tbody tr')], view = document.getElementById('view-b').getBoundingClientRect(), sec = document.querySelector('#view-b .own').getBoundingClientRect();
-  const shown = rows.filter(r => !r.hidden);
-  return { shown: shown.length, hidden: rows.length - shown.length, belowScroller: shown.filter(r => r.getBoundingClientRect().bottom > view.bottom + 1).length, belowSection: shown.filter(r => r.getBoundingClientRect().bottom > sec.bottom + 1).length };
+  const gs = document.querySelector('#view-b .own .ovg'), box = gs.getBoundingClientRect(), th = gs.querySelector('thead th.dt').getBoundingClientRect();
+  return { rows: gs.querySelectorAll('tbody tr').length, hiddenRows: gs.querySelectorAll('tbody tr[hidden]').length, scrollable: gs.scrollHeight > gs.clientHeight + 1,
+    top: gs.scrollTop, atEnd: gs.scrollHeight - gs.scrollTop - gs.clientHeight <= 2, headerAtTop: Math.abs(th.top - box.top) <= 1.5 && th.bottom <= box.bottom,
+    more: document.querySelector('#view-b .own').classList.contains('more'), fade: +getComputedStyle(document.querySelector('#view-b .own .gfade')).opacity,
+    pageGrew: document.getElementById('view-b').scrollHeight > document.getElementById('view-b').clientHeight + 1 };
 });
 const gridInfo = page => page.evaluate(() => {
   const own = document.querySelector('#view-b .own'), box = own.getBoundingClientRect(), root = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const rows = [...own.querySelectorAll('tbody tr')].filter(r => !r.hidden);
+  const rows = [...own.querySelectorAll('tbody tr')];
   return {
     heads: [...own.querySelectorAll('thead th.dt')].map(t => t.innerText.trim()),
     rows: rows.length,
-    cut: rows.filter(r => r.getBoundingClientRect().bottom > box.bottom + 1).length,
     dots: rows.map(r => [...r.querySelectorAll('td.dt')].map(td => { const i = td.querySelector('i'); return i ? +(i.getBoundingClientRect().width / root).toFixed(3) : 0; })),
     funds: rows.map(r => +r.querySelector('.nf').textContent),
   };
@@ -400,14 +401,14 @@ try {
     assert.deepEqual(A.log.errors, []);
   });
 
-  await step('part 2: the grid shows at most 18 whole rows, one column per fund, dots sized by the formula, empty cells empty', async () => {
+  await step('part 2: the grid holds every company of the list, one column per fund, dots sized by the formula, empty cells empty', async () => {
     const g = await gridInfo(page);
+    assert.equal(g.rows, GRID.rows.length, 'every company of the list is a row');
     assert.ok(g.rows > 0 && g.rows <= 18, `${g.rows} rows`);
-    assert.equal(g.cut, 0, 'no row cut off');
     assert.deepEqual(g.heads, GRID.cols.map(c => c.label));
     assert.equal(g.heads.filter(h => h === 'VTSAX · VTI').length, 1, 'VTSAX and VTI share one column');
     assert.ok(!g.heads.includes('VTI') && !g.heads.includes('VTSAX'));
-    const vmax = Math.max(...GRID.rows.flatMap(r => r.cells));   // the view's rule: every cell of the grid, shown or not
+    const vmax = Math.max(...GRID.rows.flatMap(r => r.cells));   // the view's rule: every cell of the grid
     GRID.rows.slice(0, g.rows).forEach((r, i) => r.cells.forEach((v, j) => {
       assert.ok(Math.abs(g.dots[i][j] - dotRem(v, vmax)) < 0.02, `dot ${i},${j}: ${g.dots[i][j]} vs ${dotRem(v, vmax)}`);
       if (!v) assert.equal(g.dots[i][j], 0, 'a zero cell draws no dot');
@@ -439,13 +440,13 @@ try {
     assert.equal(await page.locator('#view-b .blk.wait').count(), 0);
   });
 
-  await step('part 2 fits at every window size and scrolls rather than cramming', async () => {
+  await step('part 2 holds every row at every window size and scrolls inside its box rather than cramming', async () => {
     for (const viewport of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }, { width: 1147, height: 960 }, { width: 1280, height: 720 }, { width: 911, height: 512 }, { width: 1720, height: 1440 }]) {
       await page.setViewportSize(viewport);
       await page.waitForTimeout(450);
       const g = await gridInfo(page);
-      assert.ok(g.rows >= 1 && g.rows <= 18, `${JSON.stringify(viewport)}: ${g.rows} rows`);
-      assert.equal(g.cut, 0, `${JSON.stringify(viewport)}: a row is cut off`);
+      assert.equal(g.rows, GRID.rows.length, `${JSON.stringify(viewport)}: ${g.rows} rows`);
+      assert.equal((await rowsInfo(page)).hiddenRows, 0, `${JSON.stringify(viewport)}: no row is hidden`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 0.5), true, 'page no wider than the window');
       await onSheetB(page);
     }
@@ -453,7 +454,7 @@ try {
     await goPart(page, 'a');
   });
 
-  await step('part 2 with 28 companies: rows hide so only whole ones show, in Present none pass the visible edge, and they return when the window grows', async () => {
+  await step('part 2 with 28 companies: all 18 rows are in the grid, it scrolls inside its box with the header held, the fade goes at the end, Present keys still step, print shows every row', async () => {
     const W = await open({ query: '?lib=/tests/fixtures/lib-wide/' });
     const wp = W.page;
     await wp.locator('input[data-in="saved"]').setInputFiles(widePath);
@@ -462,30 +463,82 @@ try {
     await looked(wp);
     await goPart(wp, 'b');
     const seen = {};
-    for (const [w, h] of [[1366, 768], [911, 512], [1720, 1440]]) {
+    for (const [w, h] of [[1720, 1440], [1366, 768], [911, 512]]) {
       await wp.setViewportSize({ width: w, height: h });
       await wp.waitForTimeout(450);
-      const plain = await rowsInfo(wp);
-      assert.ok(plain.shown >= 1 && plain.shown <= 18 && plain.belowSection === 0, `${w}x${h} not presenting: ${JSON.stringify(plain)}`);
+      { const b0 = await wp.locator('#view-b .own .ovg').boundingBox(); await wp.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2); await wp.mouse.wheel(0, -6000); await wp.mouse.move(2, 2); await until(async () => (await rowsInfo(wp)).top === 0, 'the grid back at its top'); await wp.waitForTimeout(450); }
+      const r = await rowsInfo(wp);
+      assert.equal(r.rows, 18, `${w}x${h}: all 18 rows are in the DOM`);
+      assert.equal(r.hiddenRows, 0, `${w}x${h}: none hidden`);
+      seen[w] = r;
+      if (w !== 1720) {
+        assert.ok(r.scrollable, `${w}x${h}: the grid scrolls (rows exceed the box): ${JSON.stringify(r)}`);
+        assert.equal(r.top, 0);
+        assert.ok(r.more && r.fade > 0.9, `${w}x${h}: the fade shows while rows are below: ${JSON.stringify(r)}`);
+        assert.equal(r.pageGrew, false, `${w}x${h}: the page itself does not grow: ${JSON.stringify(r)}`);
+        // a real wheel over the grid scrolls the grid, to its end, with the header row still at the top
+        const box = await wp.locator('#view-b .own .ovg').boundingBox();
+        await wp.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await wp.mouse.wheel(0, 6000);
+        await until(async () => (await rowsInfo(wp)).atEnd, 'the end of the grid');
+        await wp.waitForTimeout(450);
+        const e = await rowsInfo(wp);
+        assert.ok(e.top > 0 && e.headerAtTop, `${w}x${h}: header stays in view after scrolling: ${JSON.stringify(e)}`);
+        assert.equal(e.more, false, `${w}x${h}: the cue is gone at the end`);
+        assert.equal(e.fade, 0, `${w}x${h}: the fade is gone at the end`);
+        const solid = await wp.evaluate(() => getComputedStyle(document.querySelector('#view-b .own thead th.dt')).backgroundColor);
+        assert.ok(!/rgba\(.*, 0\)|transparent/.test(solid), `the sticky header is opaque (${solid})`);
+        // the last row is reachable and whole
+        const last = await wp.locator('#view-b .own tbody tr').last().evaluate(t => { const g = t.closest('.ovg').getBoundingClientRect(), b = t.getBoundingClientRect(); return b.bottom <= g.bottom + 1; });
+        assert.ok(last, 'the last row ends inside the box');
+        await wp.mouse.wheel(0, -6000);
+        await until(async () => (await rowsInfo(wp)).top === 0, 'back to the top');
+        await wp.mouse.move(2, 2);
+      }
+      // Present: the step keys still drive the steps; a wheel over the grid scrolls the grid, not the steps
       await wp.locator('#present').click();
-      await until(async () => (await current(wp)) === 0 || true, 'present');
+      await until(async () => (await current(wp)) >= 0, 'present');
+      const at = await current(wp);
+      await wp.keyboard.press('PageDown');
+      assert.equal(await current(wp), at + 1, `${w}x${h}: PageDown steps in Present`);
+      await until(() => settled(wp), 'settled');
+      await wp.keyboard.press('PageUp');
+      assert.equal(await current(wp), at, `${w}x${h}: PageUp steps back`);
+      await until(() => settled(wp), 'settled');
       await wp.keyboard.press('f');
       await until(() => settled(wp), 'settled');
-      await wp.waitForTimeout(450);
+      const fin = await current(wp);
+      const gbox = await wp.locator('#view-b .own .ovg').boundingBox();
+      await wp.mouse.move(gbox.x + gbox.width / 2, gbox.y + gbox.height / 2);
+      await wp.mouse.wheel(0, 400);
+      await wp.waitForTimeout(300);
+      assert.equal(await current(wp), fin, `${w}x${h}: a wheel over the grid does not advance Present`);
       const pr = await rowsInfo(wp);
-      assert.ok(pr.shown >= 1, `${w}x${h}: the top row always shows`);
-      assert.equal(pr.belowScroller, 0, `${w}x${h} in Present: ${JSON.stringify(pr)}`);
-      assert.equal(pr.belowSection, 0);
-      seen[`${w}`] = pr;
+      assert.equal(pr.rows, 18, `${w}x${h} in Present: all rows`);
+      assert.equal(pr.hiddenRows, 0);
+      await wp.mouse.move(2, 2);
       await wp.keyboard.press('Escape');
     }
-    assert.ok(seen[1366].hidden > 0, `rows are hidden at 1366x768 in Present: ${JSON.stringify(seen[1366])}`);
-    assert.ok(seen[911].hidden > 0, 'rows are hidden at 911x512 in Present');
-    assert.ok(seen[1720].shown > seen[1366].shown && seen[1366].shown >= seen[911].shown, `the rows return as the window grows: ${JSON.stringify(seen)}`);
+    assert.equal(seen[1720].rows, 18);
+    // print: every row on the page, no scroller, none clipped by the page's picture box
     await wp.setViewportSize({ width: 1720, height: 1440 });
-    await wp.waitForTimeout(450);
-    const big = await rowsInfo(wp);
-    assert.ok(big.shown > seen[1366].shown && big.shown <= 18 && big.belowSection === 0, `the rows return after Present stops: ${JSON.stringify(big)}`);
+    await wp.evaluate(() => { window.print = () => {}; dispatchEvent(new Event('beforeprint')); });
+    await wp.emulateMedia({ media: 'print' });
+    await wp.waitForTimeout(250);
+    const pp = await wp.evaluate(() => {
+      const sec = document.querySelector('#pp section[data-sec="b"]'), gs = sec.querySelector('.ovg'), box = sec.querySelector('.pp-view').getBoundingClientRect();
+      const rows = [...gs.querySelectorAll('table > tbody > tr')], cs = getComputedStyle(gs), th = getComputedStyle(gs.querySelector('thead th.dt'));
+      return { rows: rows.length, shown: rows.filter(r => r.getBoundingClientRect().height > 4).length, clipped: rows.filter(r => r.getBoundingClientRect().bottom > box.bottom + 0.5).length,
+        overflow: cs.overflowY, scrolls: gs.scrollHeight > gs.clientHeight + 1, sticky: th.position, fade: getComputedStyle(sec.querySelector('.gfade')).display };
+    });
+    assert.equal(pp.rows, 18, 'print: every row');
+    assert.equal(pp.shown, 18, 'print: every row has height');
+    assert.equal(pp.clipped, 0, `print: no row clipped by the page: ${JSON.stringify(pp)}`);
+    assert.equal(pp.overflow, 'visible', 'print: no scroller');
+    assert.equal(pp.scrolls, false);
+    assert.equal(pp.sticky, 'static');
+    assert.equal(pp.fade, 'none');
+    await wp.emulateMedia({ media: 'screen' });
     assert.deepEqual(W.log.errors, []); assert.deepEqual(W.log.outside, []);
     await W.ctx.close();
   });
@@ -1037,7 +1090,7 @@ try {
         chrome: ['.top', '.tabs', 'main', 'footer'].map(q => getComputedStyle(document.querySelector(q)).display),
         heads: secs.map(s => s.querySelector('thead').innerText), foots: secs.map(s => s.querySelector('tfoot').innerText),
         year, panels: secs.map(s => s.querySelector('.panel').innerText.length),
-        parts: secs.map(s => s.dataset.sec), hasTiles: secs[2].querySelectorAll('rect.tile').length, grid: secs[1].querySelectorAll('.own tbody tr:not([hidden])').length,
+        parts: secs.map(s => s.dataset.sec), hasTiles: secs[2].querySelectorAll('rect.tile').length, grid: secs[1].querySelectorAll('.own tbody tr').length,
         lines: secs[0].querySelectorAll('path.th').length, ct: secs[3].querySelectorAll('tr.cr').length, bars: secs[3].querySelectorAll('.cbar i').length,
         buttons: [...document.querySelectorAll('#pp button')].filter(b => !b.classList.contains('pk') && getComputedStyle(b).display !== 'none').length,
       };
@@ -1049,7 +1102,7 @@ try {
     assert.deepEqual(info.chrome, ['none', 'none', 'none', 'none'], 'the screen chrome is not printed');
     assert.deepEqual(info.parts, ['a', 'b', 'c', 'costs']);
     info.heads.forEach(h => assert.match(h, /A\.A\.I\.\s*Research Intelligence/i));
-    info.heads.forEach(h => assert.match(h, /Portfolio look-through/));
+    info.heads.forEach(h => assert.match(h, /Every dollar, traced/));
     info.foots.forEach(f => assert.ok(f.includes(`Educational illustration · Not tax or investment advice · ${info.year}`), f));
     assert.match(info.foots[0], /Holdings from each fund's latest filing/);
     assert.match(info.foots[3], /Fees from fund prospectuses/);
@@ -1119,7 +1172,7 @@ try {
     const base = await count();
     for (let i = 0; i < 3; i++) await pg.locator('#print').click();
     await pg.evaluate(() => dispatchEvent(new Event('beforeprint')));
-    assert.equal(await count(), base + 1, 'the print pages hold one observer (the overlap grid), however often they are rebuilt');
+    assert.equal(await count(), base, 'the print pages hold no observer of their own, however often they are rebuilt');
     await pg.locator('#holdings').click();
     await pg.locator('[data-act="restart"]').click();
     assert.equal(await count(), 0, 'Start over lets go of the live views and the print pages');
@@ -1325,13 +1378,13 @@ try {
       return { text: e.textContent, family: c.fontFamily, weight: c.fontWeight, style: c.fontStyle, size: parseFloat(c.fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize),
         tt: c.textTransform, rule: c.borderLeftWidth, ruleStyle: c.borderLeftStyle, ruleColor: c.borderLeftColor, gold: getComputedStyle(b).color, title: document.title };
     });
-    assert.equal(info.text, 'Portfolio look-through');
+    assert.equal(info.text, 'Every dollar, traced');
     assert.match(info.family, /Newsreader/);
     assert.equal(info.weight, '300'); assert.equal(info.style, 'normal'); assert.equal(info.tt, 'none');
     assert.ok(info.size >= 1.2 && info.size <= 1.3, `about 1.2 to 1.3rem: ${info.size}`);
     assert.equal(info.ruleStyle, 'solid'); assert.ok(parseFloat(info.rule) <= 1.5, `thin: ${info.rule}`);
     assert.equal(info.ruleColor, info.gold, 'the rule is the wordmark gold');
-    assert.equal(info.title, 'Portfolio look-through · A.A.I. Research Intelligence');
+    assert.equal(info.title, 'Every dollar, traced · A.A.I. Research Intelligence');
     await p.locator('.top').screenshot({ path: join(SHOTS_DIR, 'final-fix-header.png') });
     assert.deepEqual(H.log.errors, []);
     await H.ctx.close();

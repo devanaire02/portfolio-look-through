@@ -93,3 +93,30 @@ test('an xlsx sheet reads as text', async () => {
   const rows = await readSheet(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), XLSX);
   assert.deepEqual(rows[1], ['012345', 'TEXT CELL', '$1,000.00']); assert.equal(rows.length, 3);
 });
+
+test('rows without a readable value are never stored as zero', () => {
+  const head = ['Symbol', 'Description', 'Current Value'];
+  const r = parsePositions([head,
+    ['Data in this download is illustrative', '', ''],
+    ['VOO', 'ETF', '--'],
+    ['64971XAB4', 'SOME BOND', ''],
+    ['AAPL', 'APPLE', '$100.00']]);
+  assert.deepEqual(r.household.holdings.map(h => h.sym), ['AAPL']);
+  assert.deepEqual(r.noValue.map(n => n.sym), ['VOO', null]); assert.equal(r.skipped, 1);
+});
+
+test('"--" in a text column is empty', () => {
+  const r = parsePositions([['Symbol', 'Description', 'Current Value'], ['--', 'MYSTERY FUND', '$5.00']]);
+  assert.equal(r.household.holdings[0].sym, null); assert.equal(r.household.holdings[0].desc, 'MYSTERY FUND');
+});
+
+test('totals are only lines without a symbol', () => {
+  const r = parsePositions([['Symbol', 'Description', 'Current Value'],
+    ['TTD', 'TOTAL SE SPONSORED ADS', '$10.00'], ['', 'Grand Total', '$500.00'], ['', '', '$500.00']]);
+  assert.deepEqual(r.household.holdings.map(h => h.sym), ['TTD']); assert.equal(r.skipped, 2);
+});
+
+test('typed amounts: a suffix must touch the number', () => {
+  const r = parseTyped('VOO 100000 MSFT 50000');
+  assert.deepEqual(r.household.holdings.map(h => [h.sym, h.value]), [['VOO', 100000], ['MSFT', 50000]]);
+});

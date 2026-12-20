@@ -1,6 +1,6 @@
 // A brokerage positions download (rows of text) to a household. Account numbers are used only to
 // tell accounts apart while reading; they are never stored.
-import { makeBook, newHousehold } from './accounts.js';
+import { makeBook, newHousehold, cleanName } from './accounts.js';
 
 export const FIELDS = ['acctNo', 'acct', 'sym', 'desc', 'qty', 'value', 'basis'];
 
@@ -63,7 +63,8 @@ function identify(raw) {
   return { sym: s || null, cusip: null };
 }
 
-const isTotal = cells => cells.some(c => /^\s*(account\s+)?totals?\b/i.test(c));
+const isTotal = cells => cells.some(c => /^\s*(account\s+|grand\s+|household\s+|sub\s*)?totals?\b/i.test(c));
+const looksLikeId = s => /^[A-Z0-9][A-Z0-9.\/-]{0,11}$/.test(s);
 
 export function parsePositions(rows, map, headerRow) {
   let head = headerRow;
@@ -77,26 +78,35 @@ export function parsePositions(rows, map, headerRow) {
   }
   if (!usable(map)) return { needsMap: true, columns: rows[head] || [], headerRow: head ?? 0, guess: map };
 
-  const at = (r, f) => (map[f] == null ? '' : String(r[map[f]] ?? '').trim());
-  const book = makeBook(), holdings = [];
+  // "--" and blank cells read as empty.
+  const at = (r, f) => {
+    const t = map[f] == null ? '' : String(r[map[f]] ?? '').trim();
+    return /^-+$/.test(t) ? '' : t;
+  };
+  const book = makeBook(), holdings = [], noValue = [];
   let skipped = 0;
   for (const r of rows.slice((head ?? 0) + 1)) {
     if (r.every(c => !String(c).trim())) continue;
-    if (isTotal([at(r, 'acctNo'), at(r, 'acct'), at(r, 'sym'), at(r, 'desc')])) { skipped++; continue; }
-    const value = money(at(r, 'value')), symCell = at(r, 'sym');
-    if (value == null && !symCell) { skipped++; continue; }
-
-    let { sym, cusip } = identify(symCell.replace(/\*+$/, ''));
-    let desc = at(r, 'desc');
-    let cash = /\*\*$/.test(symCell);
-    if (/pending activity/i.test(symCell) || /pending activity/i.test(desc)) { cash = true; sym = null; desc = desc || symCell; }
-    const acctNo = at(r, 'acctNo'), acctName = at(r, 'acct');
+    const symCell = at(r, 'sym'), desc0 = at(r, 'desc'), acctNo = at(r, 'acctNo'), acctName = at(r, 'acct');
+    // A total line has no symbol. A line with a value but no symbol or description is a subtotal.
+    if (!symCell && (isTotal([acctNo, acctName, desc0]) || !desc0)) { skipped++; continue; }
+    const value = money(at(r, 'value'));
+    const ident = identify(symCell.replace(/\*+$/, ''));
+    const pending = /pending activity/i.test(symCell) || /pending activity/i.test(desc0);
+    if (value == null) {
+      // Never stored as $0. A ticker or CUSIP with no value is reported; any other line is just skipped.
+      if (symCell && (ident.cusip || looksLikeId(ident.sym || ''))) noValue.push({ acct: cleanName(acctName), sym: ident.sym, desc: desc0 });
+      else skipped++;
+      continue;
+    }
+    let { sym, cusip } = ident, desc = desc0, cash = /\*\*$/.test(symCell);
+    if (pending) { cash = true; sym = null; desc = desc || symCell; }
     const acct = book.get(acctNo || acctName, acctName);
     holdings.push({
       id: `h${holdings.length + 1}`, acct: acct.id, sym, cusip, desc: desc || sym || cusip || '',
-      value: value ?? 0, qty: money(at(r, 'qty')), basis: money(at(r, 'basis')),
+      value, qty: money(at(r, 'qty')), basis: money(at(r, 'basis')),
       cash, kind: null, bond: null,
     });
   }
-  return { household: newHousehold(book.accounts, holdings), skipped };
+  return { household: newHousehold(book.accounts, holdings), skipped, noValue };
 }

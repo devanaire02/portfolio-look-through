@@ -138,8 +138,14 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
   const canLook = () => st.screen === 'review' && !!st.h?.holdings.length && libReady();
   const notify = () => { try { onChange?.({ household: st.h, ready: canLook() }); } catch { /* the frame's mistake is its own */ } };
 
+  // A fund file that came back is kept. One that didn't (a timeout, a 404) is not: the row keeps saying it was
+  // not available, but the next look asks for it again, so one bad moment never loses the household.
   const docFor = s => {
-    if (!asking.has(s)) asking.set(s, Promise.resolve().then(() => lib.doc(s)).catch(() => null).then(d => { known.set(s, d); return d; }));
+    if (!asking.has(s)) asking.set(s, Promise.resolve().then(() => lib.doc(s)).catch(() => null).then(d => {
+      known.set(s, d);
+      if (!d) asking.delete(s);
+      return d;
+    }));
     return asking.get(s);
   };
   const $ = sel => el.querySelector(sel);

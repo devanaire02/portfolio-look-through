@@ -41,14 +41,18 @@ const browser = await chromium.launch();
 
 async function open({ viewport = { width: 1720, height: 1440 } } = {}) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, acceptDownloads: true });
-  const block = { lib: false, xlsx: false };
+  const block = { lib: false, xlsx: false, once: new Set() };   // once: fund files to refuse the first time they are asked for
   const log = { outside: [], ti: [], docs: [], bad: [], errors: [] };
   await ctx.route('**/*', route => {
     const u = new URL(route.request().url());
     if (u.hostname === '127.0.0.1') {
       if (block.lib && u.pathname.startsWith('/tests/fixtures/lib/')) return route.abort();
       if (block.xlsx && u.pathname.endsWith('/vendor/xlsx.mini.min.js')) return route.fulfill({ status: 200, contentType: 'text/javascript', body: '/* not the reader */' });
-      if (u.pathname.startsWith('/tests/fixtures/lib/h/')) log.docs.push(u.pathname.split('/').pop());
+      if (u.pathname.startsWith('/tests/fixtures/lib/h/')) {
+        const f = u.pathname.split('/').pop();
+        log.docs.push(f);
+        if (block.once.delete(f)) return route.abort();
+      }
       return route.continue();
     }
     if (u.hostname === 'tickerinside.com' || u.hostname.endsWith('.tickerinside.com')) {
@@ -336,6 +340,24 @@ try {
     assert.deepEqual(kept.dbs, []);
     assert.deepEqual(kept.caches, ['lt-lib-v1']);
     assert.ok(kept.cached.flat().every(p => p.startsWith('/tests/fixtures/lib/')), kept.cached.flat().join(', '));
+  });
+
+  await step('a fund file that fails once is asked for again on the next Look through', async () => {
+    const B = await open();
+    const p = B.page;
+    const one = join(tmp, 'one.json');
+    writeFileSync(one, JSON.stringify({ v: 1, label: '', settings: { growth: 0.05 }, accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }],
+      holdings: [{ id: 'h1', acct: 'a1', sym: 'VOO', cusip: null, desc: 'VOO', value: 100000, qty: null, basis: null, cash: false, kind: null, bond: null }] }));
+    B.block.once.add('S1.json');
+    await p.locator('input[data-in="saved"]').setInputFiles(one);
+    await until(async () => (await p.locator('#view-holdings tr.hrow').count()) === 1, 'one row');
+    await text(rowOf(p, 'VOO').locator('.st'), /holdings file not available/);
+    await p.locator('[data-act="look"]').click();
+    await until(async () => (await p.locator('#tab-look').getAttribute('aria-current')) === 'page' && (await p.locator('#view-a path.th').count()) > 0, 'the Look-through tab');
+    assert.equal(B.log.docs.filter(f => f === 'S1.json').length, 2, 'the failed file was asked for again');
+    await text(p.locator('#view-a .va-head .lead'), /open up into 5 companies/, 3000);   // its companies are there: the file arrived the second time
+    assert.deepEqual(B.log.errors, []); assert.deepEqual(B.log.outside, []);
+    await B.ctx.close();
   });
 
   await step('opened from a saved copy, the panel says so', async () => {

@@ -52,9 +52,19 @@ function show(name) {
   if (name === 'holdings') holdings.shown();
 }
 
+// Start over: nothing of the last household stays, here or in the views drawn from it. A later view that
+// mounts once and keeps its own drawing clears it here too.
+function forget() {
+  state.looked = null;
+  $('view-main').replaceChildren();
+  setLabel(null);
+  syncTabs();
+}
+
 const holdings = mountHoldings(screens.holdings, {
   lib, loaded,
   onChange: ({ household }) => { if (state.screen === 'holdings') { setLabel(household); syncTabs(); } },
+  onReset: forget,
   onDone: (household, res, docs) => { state.looked = { household, res, docs }; setLabel(household); show('look'); },
 });
 

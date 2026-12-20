@@ -89,6 +89,15 @@ export async function collectDocs(res, docFor) {
   return docs;
 }
 
+// Everything Start over forgets: the household and its edits, what was found, typed text and total, any
+// left-out note and a half-done column match. A newer gen drops answers still on their way. The fund
+// library, and fund files already fetched, stay: they're public data, not the client's.
+export function startOver(st) {
+  st.gen++; st.h = null; st.res = new Map(); st.stamp = new Map(); st.runs = new Set();
+  st.left = []; st.mapping = null; st.typed = ''; st.total = ''; st.screen = 'start';
+  return st;
+}
+
 // ---------- the screen ----------
 
 function pageStore() {
@@ -103,7 +112,7 @@ const plural = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n =
 
 const DROP_MARK = `<svg class="drop-mark" viewBox="0 0 40 48" aria-hidden="true"><path d="M6 2h20l8 8v36H6z"/><path d="M26 2v8h8"/><path d="M12 20h16M12 26h16M12 32h16M12 38h10"/></svg>`;
 
-export function mountHoldings(el, { lib, loaded, onDone, onChange, panel = document.getElementById('panel') } = {}) {
+export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, panel = document.getElementById('panel') } = {}) {
   const store = pageStore();
   const known = new Map();      // series -> holdings document, or null when it has none
   const sigs = new Map();       // holding id -> the pickers last drawn for it
@@ -191,9 +200,12 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, panel = docum
     try { load(await fromFile(file)); } catch (e) { msg(where, e?.message || "That file couldn't be opened."); }
   }
 
+  // Start over: the screen redraws from nothing (fresh file pickers, empty fields), and the frame is told
+  // so it can drop the last look-through too.
   function restart() {
-    st.gen++; st.h = null; st.res = new Map(); st.left = []; st.mapping = null; st.screen = 'start';
+    startOver(st);
     render(); notify();
+    try { onReset?.(); } catch { /* the frame's mistake is its own */ }
   }
 
   // ----- what each holding is -----

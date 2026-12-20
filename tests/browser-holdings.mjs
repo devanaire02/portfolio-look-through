@@ -216,6 +216,39 @@ try {
     await text(page.locator('#panel'), /\$500,000/);
   });
 
+  await step('Start over leaves nothing of the household behind', async () => {
+    // Picks up the typed household from the step before: VOO 60% and BND 40% of $500,000.
+    const label = page.locator('input[data-act="label"]');
+    await label.click(); await label.fill('Sample family');
+    await page.locator('[data-act="look"]').click();
+    await until(async () => (await page.locator('#tab-look').getAttribute('aria-current')) === 'page', 'the Look-through tab');
+    await page.locator('#holdings').click();
+    await until(async () => (await page.locator('#view-holdings tr.hrow').count()) === 2, 'the review again');
+    await restart(page);
+    const box = page.locator('textarea[data-in="typed"]'), total = page.locator('input[data-in="total"]');
+    assert.equal(await box.inputValue(), '');
+    assert.equal(await total.inputValue(), '');
+    assert.equal(await total.isVisible(), false);
+    assert.equal(await page.locator('#view-holdings tr.hrow').count(), 0);
+    assert.equal(await page.locator('#tab-look').isDisabled(), true);
+    assert.equal(await page.locator('#tab-look').getAttribute('aria-current'), null);
+    assert.equal(await page.locator('#label').isVisible(), false);
+    assert.equal(await page.locator('#label').textContent(), '');
+    assert.equal(await page.locator('#view-main').innerHTML(), '');
+    await text(page.locator('#panel'), /The household/);
+    const seen = await page.locator('main').innerText() + await page.locator('header').first().innerText();
+    assert.ok(!/500,000|Sample family|VOO|BND/.test(seen), 'no trace of the typed household');
+    // A left-out note goes too, and the same file can be picked again straight after.
+    const pick = page.locator('input[data-in="positions"]');
+    await pick.setInputFiles(join(tmp, 'novalue.csv'));
+    await text(page.locator('.hv-left'), /Left out/);
+    await restart(page);
+    assert.equal(await page.locator('.hv-left').count(), 0);
+    assert.equal(await page.locator('input[data-in="positions"]').inputValue(), '');
+    await page.locator('input[data-in="positions"]').setInputFiles(join(tmp, 'novalue.csv'));
+    await text(page.locator('.hv-left'), /Left out/);
+  });
+
   await step('a file with unknown columns asks which is which, and remembers', async () => {
     await restart(page);
     const drop = async () => {

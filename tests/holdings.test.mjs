@@ -1,7 +1,7 @@
 // The holdings screen's pure helpers: status lines, bond lines, column mappings, typed totals, fund files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { statusOf, bondLine, mapKey, loadMap, saveMap, isPercentEntry, parseTotal, maskDigits, collectDocs } from '../js/views/holdings.js';
+import { statusOf, bondLine, mapKey, loadMap, saveMap, isPercentEntry, parseTotal, maskDigits, collectDocs, startOver } from '../js/views/holdings.js';
 
 const hold = (o = {}) => ({ id: 'h1', acct: 'a1', sym: 'VOO', cusip: null, desc: 'SAMPLE', value: 1000, qty: null, basis: null, cash: false, kind: null, bond: null, ...o });
 const store = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
@@ -100,4 +100,23 @@ test('fund files are asked for once per series; live funds bring their own', asy
   assert.deepEqual(asked, ['S2', 'S9']);
   assert.deepEqual([...docs.keys()].sort(), ['S2', 'live:NEWX']);
   assert.deepEqual(docs.get('live:NEWX'), { s: 'live:NEWX' });
+});
+
+test('Start over forgets the household, what was found, typed text, the total and any left-out note', () => {
+  const st = {
+    screen: 'review', gen: 4, lib: { built: '2026-12-20' }, busy: false,
+    h: { label: 'Sample family', accounts: [{ id: 'a1', name: 'Joint' }], holdings: [{ id: 'h1', sym: 'VOO', value: 300000 }] },
+    res: new Map([['h1', { kind: 'fund', series: 'S1', by: 'library' }]]), stamp: new Map([['h1', 2]]), runs: new Set([Promise.resolve()]),
+    left: [{ sym: 'ABCD' }], mapping: { rows: [['Holder', 'Amount']], columns: ['Holder', 'Amount'], headerRow: 0, guess: {} },
+    typed: 'VOO 60%\nBND 40%', total: '500,000',
+  };
+  const back = startOver(st);
+  assert.equal(back, st);
+  assert.equal(st.screen, 'start');
+  assert.equal(st.gen, 5, 'answers still on their way are dropped');
+  for (const k of ['h', 'mapping']) assert.equal(st[k], null, k);
+  for (const k of ['typed', 'total']) assert.equal(st[k], '', k);
+  assert.deepEqual(st.left, []);
+  for (const k of ['res', 'stamp', 'runs']) assert.equal(st[k].size, 0, k);
+  assert.deepEqual(st.lib, { built: '2026-12-20' }, 'the fund library is not client data');
 });

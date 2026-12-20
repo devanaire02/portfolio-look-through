@@ -75,14 +75,21 @@ export function create(el, ctx) {
     <p class="src">Counted over the companies the household owns. Overlap is the share of weight both funds hold in the same companies.</p>`;
   };
 
-  // Show only the grid rows that fit whole; on a short window the part scrolls instead of cramming.
+  // Show only the grid rows that fit whole. The section's own bottom is a fixed edge; while presenting, the
+  // visible edge of the part is one too (the step keys do not scroll). At least the top row always shows.
+  const KEEP = 1;
   function trim() {
     const sec = el.querySelector('.own'), rows = [...sec.querySelectorAll('tbody tr')];
     rows.forEach(r => { r.hidden = false; });
-    const bottom = sec.getBoundingClientRect().bottom;
     if (!sec.getBoundingClientRect().height) return;   // not on screen
-    rows.forEach(r => { if (r.getBoundingClientRect().bottom > bottom + 1) r.hidden = true; });
+    const presenting = document.body.classList.contains('presenting');
+    if (presenting) el.scrollTop = 0;
+    const bottom = Math.min(sec.getBoundingClientRect().bottom, presenting ? el.getBoundingClientRect().bottom : Infinity);
+    rows.forEach((r, i) => { if (i >= KEEP && r.getBoundingClientRect().bottom > bottom + 1) r.hidden = true; });
   }
+  // Present starting or stopping changes the sheet's size and the rule; fonts change row heights.
+  new MutationObserver(trim).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  document.fonts?.ready.then(trim);
 
   return {
     render: trim,
@@ -95,6 +102,7 @@ export function create(el, ctx) {
         b.classList.toggle('wait', +b.dataset.b > k);
         if (instant) { void b.offsetHeight; b.style.transition = ''; }
       });
+      el.querySelector('.vb2').classList.toggle('grid-only', k === 1);
       trim();
       ctx.setPanel(panel());
       return instant ? undefined : wait(SETTLE);

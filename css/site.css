@@ -262,3 +262,15 @@ svg text{font-family:var(--sans)}
   .hv .acct-in input{flex-basis:100%}.acct-in .sub{font-size:1.15rem}
   .hv-doors{grid-template-columns:minmax(0,1fr)}
 }
+
+/* part 2 on a short sheet: the sentence, the note and the big figures give room so the grid's rows show whole */
+@container (max-height:560px){
+  .vb2{gap:.7rem}.vb2 .lead,.vb2 .note{display:none}
+  .ovc b{font-size:2.6rem}.ovc span{margin:.2rem 0 .3rem}.blk h3{margin-bottom:.3rem}
+  .vb2{grid-template-rows:auto auto minmax(14rem,1fr)}
+}
+/* in Present, on the grid's own step, a very short sheet lets the cards step aside so the rows have the room */
+@container (max-height:400px){
+  .presenting .vb2.grid-only .blk[data-b="0"]{display:none}
+  .presenting .vb2.grid-only{grid-template-rows:auto auto}
+}

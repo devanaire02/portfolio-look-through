@@ -1,0 +1,365 @@
+{
+ "s": "W1",
+ "n": "SAMPLE WIDE FUND W1",
+ "asof": "2026-06-30",
+ "filed": "2026-08-28",
+ "src": "sec_nport",
+ "url": "https://example.org/W1",
+ "na": 100000000000,
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [],
+ "other": 0.0004,
+ "alt": null,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0.002,
+    "us_stock": 0.997,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0.001
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0.002,
+    "us_stock": 0.997,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0.001
+   }
+  },
+  "sector": {
+   "technology": 0.5
+  },
+  "region": {
+   "us": 1
+  },
+  "ss": {},
+  "bondmix": {},
+  "bond": {
+   "dur": null,
+   "ig": null
+  }
+ },
+ "pos": [
+  {
+   "k": "K-CO01",
+   "n": "Made Up Company 01 Inc",
+   "t": "CO01",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-CO02",
+   "n": "Made Up Company 02 Inc",
+   "t": "CO02",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0488
+  },
+  {
+   "k": "K-CO03",
+   "n": "Made Up Company 03 Inc",
+   "t": "CO03",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0476
+  },
+  {
+   "k": "K-CO04",
+   "n": "Made Up Company 04 Inc",
+   "t": "CO04",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0464
+  },
+  {
+   "k": "K-CO05",
+   "n": "Made Up Company 05 Inc",
+   "t": "CO05",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0452
+  },
+  {
+   "k": "K-CO06",
+   "n": "Made Up Company 06 Inc",
+   "t": "CO06",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.044
+  },
+  {
+   "k": "K-CO07",
+   "n": "Made Up Company 07 Inc",
+   "t": "CO07",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0428
+  },
+  {
+   "k": "K-CO08",
+   "n": "Made Up Company 08 Inc",
+   "t": "CO08",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0416
+  },
+  {
+   "k": "K-CO09",
+   "n": "Made Up Company 09 Inc",
+   "t": "CO09",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0404
+  },
+  {
+   "k": "K-CO10",
+   "n": "Made Up Company 10 Inc",
+   "t": "CO10",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0392
+  },
+  {
+   "k": "K-CO11",
+   "n": "Made Up Company 11 Inc",
+   "t": "CO11",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.038
+  },
+  {
+   "k": "K-CO12",
+   "n": "Made Up Company 12 Inc",
+   "t": "CO12",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0368
+  },
+  {
+   "k": "K-CO13",
+   "n": "Made Up Company 13 Inc",
+   "t": "CO13",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0356
+  },
+  {
+   "k": "K-CO14",
+   "n": "Made Up Company 14 Inc",
+   "t": "CO14",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0344
+  },
+  {
+   "k": "K-CO15",
+   "n": "Made Up Company 15 Inc",
+   "t": "CO15",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0332
+  },
+  {
+   "k": "K-CO16",
+   "n": "Made Up Company 16 Inc",
+   "t": "CO16",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.032
+  },
+  {
+   "k": "K-CO17",
+   "n": "Made Up Company 17 Inc",
+   "t": "CO17",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0308
+  },
+  {
+   "k": "K-CO18",
+   "n": "Made Up Company 18 Inc",
+   "t": "CO18",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0296
+  },
+  {
+   "k": "K-CO19",
+   "n": "Made Up Company 19 Inc",
+   "t": "CO19",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0284
+  },
+  {
+   "k": "K-CO20",
+   "n": "Made Up Company 20 Inc",
+   "t": "CO20",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0272
+  },
+  {
+   "k": "K-CO21",
+   "n": "Made Up Company 21 Inc",
+   "t": "CO21",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.026
+  },
+  {
+   "k": "K-CO22",
+   "n": "Made Up Company 22 Inc",
+   "t": "CO22",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0248
+  },
+  {
+   "k": "K-CO23",
+   "n": "Made Up Company 23 Inc",
+   "t": "CO23",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0236
+  },
+  {
+   "k": "K-CO24",
+   "n": "Made Up Company 24 Inc",
+   "t": "CO24",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0224
+  },
+  {
+   "k": "K-CO25",
+   "n": "Made Up Company 25 Inc",
+   "t": "CO25",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0212
+  },
+  {
+   "k": "K-CO26",
+   "n": "Made Up Company 26 Inc",
+   "t": "CO26",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.02
+  },
+  {
+   "k": "K-CO27",
+   "n": "Made Up Company 27 Inc",
+   "t": "CO27",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0188
+  },
+  {
+   "k": "K-CO28",
+   "n": "Made Up Company 28 Inc",
+   "t": "CO28",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LG",
+   "a": "stock",
+   "p": 0.0176
+  }
+ ]
+}

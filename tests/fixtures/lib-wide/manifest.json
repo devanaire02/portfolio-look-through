@@ -1,0 +1,21 @@
+{
+ "schema": 1,
+ "version": "2026-12-20.5",
+ "built": "2026-12-20T02:50:59Z",
+ "sources": {
+  "sec_nport": {
+   "ok": true
+  },
+  "tickerinside": {
+   "ok": true,
+   "attribution": "Some ETF holdings: TickerInside (tickerinside.com), CC BY 4.0"
+  }
+ },
+ "counts": {
+  "tickers": 2,
+  "funds": 2,
+  "fees": 7,
+  "securities": 0,
+  "dropped": 0
+ }
+}

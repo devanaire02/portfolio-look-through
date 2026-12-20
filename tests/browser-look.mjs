@@ -63,6 +63,8 @@ const holdRow = (id, sym, value) => ({ id, acct: 'a1', sym, cusip: null, desc: s
 const onePath = await file('one.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'VOO', 100000)] });
 const twinPath = await file('twin.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'VTSAX', 100000), holdRow('h2', 'VTI', 50000), holdRow('h3', 'VOO', 80000)] });
 
+const widePath = await file('wide.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'FUNDA', 600000), holdRow('h2', 'FUNDB', 400000)] });
+
 const server = spawn(process.execPath, ['tools/serve.mjs'], { cwd: root, env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
 const base = await new Promise((ok, no) => {
   server.stdout.on('data', d => { const m = String(d).match(/http:\/\/127\.0\.0\.1:\d+\//); if (m) ok(m[0]); });
@@ -165,6 +167,12 @@ async function noOverlap(page) {
 const GRID = grid(LT, GROUPS);
 const SHARED = shared(LT, GROUPS);
 const goPart = async (page, id) => { await page.locator(`#parts button[data-part="${id}"]`).click(); await until(async () => !(await page.locator(`#view-${id}`).getAttribute('hidden') !== null), `part ${id}`); };
+// Rows shown, how many are hidden, and whether any visible row ends below the scroller's visible edge.
+const rowsInfo = page => page.evaluate(() => {
+  const rows = [...document.querySelectorAll('#view-b .own tbody tr')], view = document.getElementById('view-b').getBoundingClientRect(), sec = document.querySelector('#view-b .own').getBoundingClientRect();
+  const shown = rows.filter(r => !r.hidden);
+  return { shown: shown.length, hidden: rows.length - shown.length, belowScroller: shown.filter(r => r.getBoundingClientRect().bottom > view.bottom + 1).length, belowSection: shown.filter(r => r.getBoundingClientRect().bottom > sec.bottom + 1).length };
+});
 const gridInfo = page => page.evaluate(() => {
   const own = document.querySelector('#view-b .own'), box = own.getBoundingClientRect(), root = parseFloat(getComputedStyle(document.documentElement).fontSize);
   const rows = [...own.querySelectorAll('tbody tr')].filter(r => !r.hidden);
@@ -351,7 +359,7 @@ try {
     assert.deepEqual(g.heads, GRID.cols.map(c => c.label));
     assert.equal(g.heads.filter(h => h === 'VTSAX · VTI').length, 1, 'VTSAX and VTI share one column');
     assert.ok(!g.heads.includes('VTI') && !g.heads.includes('VTSAX'));
-    const vmax = Math.max(...GRID.rows.slice(0, g.rows).flatMap(r => r.cells));
+    const vmax = Math.max(...GRID.rows.flatMap(r => r.cells));   // the view's rule: every cell of the grid, shown or not
     GRID.rows.slice(0, g.rows).forEach((r, i) => r.cells.forEach((v, j) => {
       assert.ok(Math.abs(g.dots[i][j] - dotRem(v, vmax)) < 0.02, `dot ${i},${j}: ${g.dots[i][j]} vs ${dotRem(v, vmax)}`);
       if (!v) assert.equal(g.dots[i][j], 0, 'a zero cell draws no dot');
@@ -395,6 +403,43 @@ try {
     }
     assert.deepEqual(A.log.errors, []);
     await goPart(page, 'a');
+  });
+
+  await step('part 2 with 28 companies: rows hide so only whole ones show, in Present none pass the visible edge, and they return when the window grows', async () => {
+    const W = await open({ query: '?lib=/tests/fixtures/lib-wide/' });
+    const wp = W.page;
+    await wp.locator('input[data-in="saved"]').setInputFiles(widePath);
+    await until(async () => (await wp.locator('#view-holdings tr.hrow').count()) === 2, 'two rows');
+    await wp.locator('[data-act="look"]').click();
+    await looked(wp);
+    await goPart(wp, 'b');
+    const seen = {};
+    for (const [w, h] of [[1366, 768], [911, 512], [1720, 1440]]) {
+      await wp.setViewportSize({ width: w, height: h });
+      await wp.waitForTimeout(450);
+      const plain = await rowsInfo(wp);
+      assert.ok(plain.shown >= 1 && plain.shown <= 18 && plain.belowSection === 0, `${w}x${h} not presenting: ${JSON.stringify(plain)}`);
+      await wp.locator('#present').click();
+      await until(async () => (await current(wp)) === 0 || true, 'present');
+      await wp.keyboard.press('f');
+      await until(() => settled(wp), 'settled');
+      await wp.waitForTimeout(450);
+      const pr = await rowsInfo(wp);
+      assert.ok(pr.shown >= 1, `${w}x${h}: the top row always shows`);
+      assert.equal(pr.belowScroller, 0, `${w}x${h} in Present: ${JSON.stringify(pr)}`);
+      assert.equal(pr.belowSection, 0);
+      seen[`${w}`] = pr;
+      await wp.keyboard.press('Escape');
+    }
+    assert.ok(seen[1366].hidden > 0, `rows are hidden at 1366x768 in Present: ${JSON.stringify(seen[1366])}`);
+    assert.ok(seen[911].hidden > 0, 'rows are hidden at 911x512 in Present');
+    assert.ok(seen[1720].shown > seen[1366].shown && seen[1366].shown >= seen[911].shown, `the rows return as the window grows: ${JSON.stringify(seen)}`);
+    await wp.setViewportSize({ width: 1720, height: 1440 });
+    await wp.waitForTimeout(450);
+    const big = await rowsInfo(wp);
+    assert.ok(big.shown > seen[1366].shown && big.shown <= 18 && big.belowSection === 0, `the rows return after Present stops: ${JSON.stringify(big)}`);
+    assert.deepEqual(W.log.errors, []); assert.deepEqual(W.log.outside, []);
+    await W.ctx.close();
   });
 
   await step('Holdings goes back to the review, and Present hides there', async () => {

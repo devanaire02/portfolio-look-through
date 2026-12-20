@@ -1,0 +1,14 @@
+{
+ "FUNDA": {
+  "s": "W1",
+  "c": "C1",
+  "k": "etf",
+  "n": "Sample Wide Fund A"
+ },
+ "FUNDB": {
+  "s": "W2",
+  "c": "C1",
+  "k": "etf",
+  "n": "Sample Wide Fund B"
+ }
+}

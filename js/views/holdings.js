@@ -112,7 +112,7 @@ const plural = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n =
 
 const DROP_MARK = `<svg class="drop-mark" viewBox="0 0 40 48" aria-hidden="true"><path d="M6 2h20l8 8v36H6z"/><path d="M26 2v8h8"/><path d="M12 20h16M12 26h16M12 32h16M12 38h10"/></svg>`;
 
-export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, panel = document.getElementById('panel') } = {}) {
+export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, lookLabel = () => 'Look through', panel = document.getElementById('panel') } = {}) {
   const store = pageStore();
   const known = new Map();      // series -> holdings document, or null when it has none
   const sigs = new Map();       // holding id -> the pickers last drawn for it
@@ -336,6 +336,7 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, pane
     const b = $('[data-act="look"]');
     if (!b) return;
     b.disabled = !canLook() || st.busy;
+    b.textContent = lookLabel();
     msg('look', st.busy ? 'Getting each fund’s holdings…' : '');
   }
 
@@ -442,7 +443,7 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, pane
         <div class="acts">
           <button class="line" data-act="restart">Start over</button>
           <button class="line" data-act="save">Save client file</button>
-          <button class="solid" data-act="look">Look through</button>
+          <button class="solid" data-act="look">${esc(lookLabel())}</button>
         </div>
       </div>
       <p class="msg" data-msg="save" role="status"></p>
@@ -526,6 +527,9 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, pane
     look,
     sample: () => load(structuredClone(SAMPLE)),
     shown: () => { paintPanel(); },
+    repaint: paintActs,
+    // The growth setting rides in the client file, so a saved file matches what the Costs tab shows.
+    setGrowth: g => { if (st.h) st.h.settings = { ...st.h.settings, growth: g }; },
     get ready() { return canLook(); },
     whenLib,
   };

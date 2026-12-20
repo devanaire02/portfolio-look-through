@@ -1,4 +1,5 @@
 // Entry point: draws the frame, loads the fund library, and moves between the holdings screen and the tabs.
+// There are two tabs: Look-through, made of parts, and Costs, one view with its own steps.
 // The Look-through tab is made of parts (PARTS below); each part is a view that follows the contract in
 // js/views/threads.js. Present steps through every part's beats; the presenter sets the pace.
 import { TOOL_NAME, libBase, sampleWanted } from './config.js';
@@ -7,11 +8,13 @@ import { mountHoldings } from './views/holdings.js';
 import { lookThrough } from './engine/lookthrough.js';
 import { stockGroups } from './engine/overlap.js';
 import { createPresenter } from './present.js';
-import { footLine, openSources, closeSources, sourcesOpen } from './views/sources.js';
+import { footLine, costsFootLine, openSources, closeSources, sourcesOpen } from './views/sources.js';
+import { costsOf } from './views/panel.js';
 import { esc } from './format.js';
 import * as threads from './views/threads.js';
 import * as overlap from './views/overlap.js';
 import * as mosaic from './views/mosaic.js';
+import * as costsView from './views/costs.js';
 
 const $ = id => document.getElementById(id);
 const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -48,8 +51,12 @@ loaded.catch(() => {});
 
 // looked: the household, resolutions and holdings documents from the last Look through.
 // look: what the Look-through tab draws from them ({ ctx, views, part }), or null.
-const state = { screen: null, looked: null, look: null };
-const screens = { holdings: $('view-holdings'), look: $('view-main') };
+// costs: the Costs tab ({ ctx, view }), or null.
+const state = { screen: null, looked: null, look: null, costs: null };
+const screens = { holdings: $('view-holdings'), look: $('view-main'), costs: $('view-costs') };
+const onTab = () => state.screen === 'look' || state.screen === 'costs';
+// #costs: the page opens on the Costs tab alone. "All tabs" brings the other one back.
+let costsOnly = location.hash === '#costs', pendingTab = null;
 $('view-main').replaceChildren();   // its loading line is only for a page whose scripts didn't run
 
 function setLabel(h) {
@@ -59,32 +66,58 @@ function setLabel(h) {
 }
 
 function syncTabs() {
-  $('tab-look').disabled = state.screen === 'holdings' ? !holdings.ready : !state.looked;
+  const ready = state.screen === 'holdings' ? holdings.ready : !!state.looked;
+  $('tab-look').disabled = !ready;
+  $('tab-costs').disabled = !ready;
 }
 
+function applyMode() {
+  $('tab-look').hidden = costsOnly;
+  $('alltabs').hidden = !costsOnly;
+  holdings?.repaint();   // the holdings button reads "See the costs" in this mode
+}
+
+// What each tab steps through in Present.
+const lookBeats = () => PARTS.flatMap(p => state.look.views[p.id].beats().map((b, i) => ({ part: p.id, i, name: b.name, say: b.say })));
+const costsBeats = () => state.costs.view.beats().map((b, i) => ({ part: 'costs', i, name: b.name,
+  get say() { return state.costs?.view.beats()[i]?.say ?? ''; } }));
+
 function show(name) {
-  if (name !== 'look') { presenter.stop(); closeSources(); }
+  if (name !== state.screen) { presenter.stop(); closeSources(); }
   state.screen = name;
   for (const [k, el] of Object.entries(screens)) el.hidden = k !== name;
   const mark = (el, on) => (on ? el.setAttribute('aria-current', 'page') : el.removeAttribute('aria-current'));
   mark($('holdings'), name === 'holdings');
   mark($('tab-look'), name === 'look');
+  mark($('tab-costs'), name === 'costs');
   $('parts').hidden = name !== 'look';
-  $('present').hidden = !(name === 'look' && state.look);
+  $('present').hidden = !((name === 'look' && state.look) || (name === 'costs' && state.costs));
   syncTabs();
   if (name === 'holdings') { setFoot(''); holdings.shown(); }
-  else if (state.look) setFoot(footLine(state.look.ctx.lt, lib, state.look.ctx.docs));
+  else if (state.look) {
+    const { lt, docs } = state.look.ctx;
+    setFoot(name === 'costs' ? costsFootLine(lt, lib, docs, costsOf(state.look.ctx)) : footLine(lt, lib, docs));
+    presenter.setBeats(name === 'costs' ? costsBeats() : lookBeats());
+  }
+}
+
+// Opens a tab with its view showing whole and its panel set.
+function openTab(name) {
+  if (name === 'costs') { show('costs'); wholeCosts(); return; }
+  show('look');
+  showPart(state.look.part);
+  whole(state.look.part);
 }
 
 // ----- the figures panel: fades out, changes, fades back in -----
 let panelTimer = 0;
-function setPanel(html) {
+function setPanel(html, now = false) {
   const p = $('panel');
   clearTimeout(panelTimer);
-  if (reduced()) { p.classList.remove('out'); p.innerHTML = html; return; }
+  if (reduced() || now) { p.classList.remove('out'); p.innerHTML = html; return; }
   p.classList.add('out');
   panelTimer = setTimeout(() => {
-    if (state.screen === 'look') { p.innerHTML = html; p.scrollTop = 0; }
+    if (onTab()) { p.innerHTML = html; p.scrollTop = 0; }
     p.classList.remove('out');
   }, 180);
 }
@@ -93,6 +126,7 @@ function setPanel(html) {
 const presenter = createPresenter({
   rail: $('rail'), notes: $('notes'),
   onShow: (b, instant) => {
+    if (b.part === 'costs') return state.costs.view.beat(b.i, instant || reduced());
     if (b.part !== state.look?.part) showPart(b.part);
     return state.look.views[b.part].beat(b.i, instant || reduced());
   },
@@ -100,19 +134,21 @@ const presenter = createPresenter({
     document.body.classList.remove('presenting');
     $('full').hidden = true;
     $('present').textContent = 'Present';
-    if (state.look && part && state.screen === 'look') whole(part);
+    if (part === 'costs') { if (state.costs && state.screen === 'costs') wholeCosts(); }
+    else if (state.look && part && state.screen === 'look') whole(part);
   },
   onBusy: on => { document.body.classList.toggle('busy', on); if (!on && relayout) redraw(); },
 });
 
 function present(on) {
-  if (!state.look) return;
+  const tab = state.screen;
+  if (!((tab === 'look' && state.look) || (tab === 'costs' && state.costs))) return;
   if (!on) { presenter.stop(); return; }
   closeSources();
   document.body.classList.add('presenting');
   $('full').hidden = false;
   $('present').textContent = 'Stop presenting';
-  presenter.start(state.look.part);
+  presenter.start(tab === 'costs' ? 'costs' : state.look.part);
 }
 
 $('present').addEventListener('click', () => present(!presenter.presenting));
@@ -121,7 +157,7 @@ $('full').addEventListener('click', () => presenter.full());
 $('rail').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) presenter.go(+b.dataset.i, true); });
 window.addEventListener('keydown', e => {
   if (e.key === 'Escape' && sourcesOpen()) { closeSources(); e.preventDefault(); return; }
-  if (state.screen !== 'look' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!onTab() || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   if (presenter.key(e.key)) e.preventDefault();
 });
@@ -142,6 +178,13 @@ function whole(id) {
   setPanel(v.panel());
 }
 
+// The Costs tab shown whole: everything in, nothing marked, its panel set.
+function wholeCosts() {
+  const v = state.costs.view;
+  v.beat(v.beats().length - 1, true);
+  setPanel(v.panel());
+}
+
 function mountLook(household, res, docs) {
   const lt = lookThrough(household, res, docs);
   const ctx = { h: household, res, docs, lt, groups: stockGroups(household, res, docs), lib, setPanel };
@@ -149,11 +192,17 @@ function mountLook(household, res, docs) {
   $('view-main').innerHTML = PARTS.map(p => `<section class="pv" id="view-${p.id}" data-part="${p.id}" hidden></section>`).join('');
   const views = Object.fromEntries(PARTS.map(p => [p.id, p.view.create($(`view-${p.id}`), ctx)]));
   state.look = { ctx, views, part: PARTS[0].id };
-  presenter.setBeats(PARTS.flatMap(p => views[p.id].beats().map((b, i) => ({ part: p.id, i, name: b.name, say: b.say }))));
-  setFoot(footLine(lt, lib, docs));
-  show('look');
-  showPart(PARTS[0].id);
-  whole(PARTS[0].id);
+}
+
+// The growth rate rides with the household, so a saved client file matches what the Costs tab shows.
+function setGrowth(g) {
+  if (state.looked) state.looked.household.settings = { ...state.looked.household.settings, growth: g };
+  holdings.setGrowth(g);
+}
+
+function mountCosts() {
+  const ctx = { ...state.look.ctx, setGrowth };
+  state.costs = { ctx, view: costsView.create($('view-costs'), ctx) };
 }
 
 $('parts').addEventListener('click', e => {
@@ -186,7 +235,9 @@ function forget() {
   presenter.setBeats([]);
   closeSources();
   state.looked = null; state.look = null;
+  state.costs = null;
   $('view-main').replaceChildren();
+  $('view-costs').replaceChildren();
   $('parts').replaceChildren();
   $('present').hidden = true;
   setFoot('');
@@ -198,13 +249,33 @@ const holdings = mountHoldings(screens.holdings, {
   lib, loaded,
   onChange: ({ household }) => { if (state.screen === 'holdings') { setLabel(household); syncTabs(); } },
   onReset: forget,
-  onDone: (household, res, docs) => { state.looked = { household, res, docs }; setLabel(household); mountLook(household, res, docs); },
+  lookLabel: () => (costsOnly ? 'See the costs' : 'Look through'),
+  onDone: (household, res, docs) => {
+    state.looked = { household, res, docs }; setLabel(household);
+    mountLook(household, res, docs);
+    mountCosts();
+    openTab(pendingTab || (costsOnly ? 'costs' : 'look'));
+  },
 });
 
 $('holdings').addEventListener('click', () => { if (state.screen !== 'holdings') show('holdings'); });
-// From the holdings screen the tab does what Look through does, so it never shows a stale household.
-$('tab-look').addEventListener('click', () => (state.screen === 'holdings' ? holdings.look() : show('look')));
+// From the holdings screen a tab does what Look through does, so it never shows a stale household.
+function goTab(name) {
+  if (state.screen === name) return;
+  if (state.screen !== 'holdings') { openTab(name); return; }
+  pendingTab = name;
+  Promise.resolve(holdings.look()).finally(() => { pendingTab = null; });
+}
+$('tab-look').addEventListener('click', () => goTab('look'));
+$('tab-costs').addEventListener('click', () => goTab('costs'));
+$('alltabs').addEventListener('click', e => {
+  e.preventDefault();
+  history.replaceState(null, '', location.pathname + location.search);
+  costsOnly = false;
+  applyMode();
+});
 
+applyMode();
 show('holdings');
 
 // On this machine, ?sample=1 opens the sample household straight into the Look-through tab.

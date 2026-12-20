@@ -22,6 +22,20 @@ export function footLine(lt, lib, docs) {
   return out.join(' ');
 }
 
+// The Costs tab's line: where the fees come from and when, TickerInside when used, and when the library was built.
+export function costsFootLine(lt, lib, docs, cs) {
+  const dates = (cs?.rows || []).map(r => r.d).filter(d => date(d)).sort();
+  const out = [];
+  if (dates.length) {
+    const a = date(dates[0]), b = date(dates[dates.length - 1]);
+    out.push(`Fees from fund prospectuses (${a === b ? a : `${a} to ${b}`}).`);
+  } else out.push('Fees from fund prospectuses.');
+  if (usedTi(lt, lib, docs)) out.push(`${TI_LINE}.`);
+  const built = date(lib?.manifest?.built);
+  if (built) out.push(`Library built ${built}${lib.saved ? ' (saved copy)' : ''}.`);
+  return out.join(' ');
+}
+
 const DASH = '<span class="dim">—</span>';
 
 function cells(r, ctx) {

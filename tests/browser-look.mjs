@@ -13,7 +13,7 @@ import { resolveAll } from '../js/resolve.js';
 import { collectDocs } from '../js/views/holdings.js';
 import { lookThrough, lineUnit } from '../js/engine/lookthrough.js';
 import { stockGroups, pairs, grid, shared, dotRem, overlapOf, contrast } from '../js/engine/overlap.js';
-import { costs } from '../js/engine/costs.js';
+import { costs, costOverTime } from '../js/engine/costs.js';
 import { SAMPLE } from '../js/sample.js';
 import { usd, kd, pct } from '../js/format.js';
 
@@ -36,6 +36,9 @@ const LT = lookThrough(SAMPLE, res, docs);
 const GROUPS = stockGroups(SAMPLE, res, docs);
 const TOP = pairs(GROUPS)[0];
 const COSTS = costs(SAMPLE, res, fixLib);
+const COT = g => costOverTime(COSTS.base, COSTS.ratio, g);
+const TOP3 = COSTS.rows.filter(r => r.yearly > 0).sort((a, b) => b.yearly - a.yearly).slice(0, 3).map(r => r.id);
+const rx = s => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 const BIG = LT.companies[0];
 const nice = n => n.replace(/\s+(Inc|Corp)$/, '');
 
@@ -63,6 +66,8 @@ const holdRow = (id, sym, value) => ({ id, acct: 'a1', sym, cusip: null, desc: s
 const onePath = await file('one.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'VOO', 100000)] });
 const twinPath = await file('twin.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'VTSAX', 100000), holdRow('h2', 'VTI', 50000), holdRow('h3', 'VOO', 80000)] });
 
+const nofeePath = await file('nofee.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }],
+  holdings: [{ id: 'h1', acct: 'a1', sym: null, cusip: null, desc: 'Deferred annuity', value: 250000, qty: null, basis: null, cash: false, kind: 'other', bond: null }] });
 const widePath = await file('wide.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'FUNDA', 600000), holdRow('h2', 'FUNDB', 400000)] });
 
 const server = spawn(process.execPath, ['tools/serve.mjs'], { cwd: root, env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -73,7 +78,7 @@ const base = await new Promise((ok, no) => {
 });
 const browser = await chromium.launch();
 
-async function open({ viewport = { width: 1720, height: 1440 }, query = '?lib=/tests/fixtures/lib/&sample=1', reducedMotion = 'no-preference', routes = [] } = {}) {
+async function open({ viewport = { width: 1720, height: 1440 }, query = '?lib=/tests/fixtures/lib/&sample=1', reducedMotion = 'no-preference', routes = [], init = null } = {}) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion });
   const log = { outside: [], bad: [], errors: [] };
   await ctx.route('**/*', route => {
@@ -86,6 +91,7 @@ async function open({ viewport = { width: 1720, height: 1440 }, query = '?lib=/t
     return route.abort();
   });
   for (const [glob, fn] of routes) await ctx.route(glob, fn);   // registered last, so they answer first
+  if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   page.on('pageerror', e => log.errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) log.errors.push(m.text()); });
@@ -642,6 +648,317 @@ try {
     assert.ok(big.filter(t => !t.gr).length >= all.filter(t => !t.gr).length, 'a larger window makes more tiles');
     assert.deepEqual(W.log.errors, []); assert.deepEqual(W.log.outside, []);
     await W.ctx.close();
+  });
+
+
+  // ----- the Costs tab -----
+  const costsUp = page => until(async () => (await page.locator('#tab-costs').getAttribute('aria-current')) === 'page' && (await page.locator('#view-costs table.ct').count()) > 0, 'the Costs tab', 10000);
+  const bar = (page, y) => page.locator(`#view-costs .cb[data-y="${y}"]`).evaluate(e => ({ paid: +e.dataset.paid, lost: +e.dataset.lost, h: e.querySelector('.cbar').getBoundingClientRect().height }));
+  const growthText = page => page.locator('#view-costs .gs output').innerText();
+  const stored = page => page.evaluate(() => { try { return localStorage.getItem('lt:growth'); } catch { return 'blocked'; } });
+  const barsDrawn = page => page.locator('#view-costs .cst-bars').evaluate(e => e.classList.contains('drawn'));
+  const RAIL = ['What the funds cost a year', 'Fund by fund', 'Over time', 'Where it comes from'];
+
+  await step('the Costs tab: same frame, no parts row, grouped by account, with the engine\'s figures', async () => {
+    assert.equal(await page.locator('#tab-costs').isEnabled(), true);
+    await page.locator('#tab-costs').click();
+    await costsUp(page);
+    assert.equal(await page.locator('#parts').isVisible(), false);
+    assert.equal(await page.locator('#view-main').isVisible(), false);
+    assert.equal(await page.locator('#present').isVisible(), true);
+    await text(page.locator('#view-costs h2'), /What the funds cost each year/);
+    await text(page.locator('#panel .big'), new RegExp('^' + rx(usd(COSTS.yearly)).source + '$'));
+    await text(page.locator('#panel'), rx(`${pct(COSTS.ratio, 2)} of ${usd(COSTS.base)}`));
+    await text(page.locator('#panel'), rx(`${COSTS.unknown.count} holdings with no fee data, ${usd(COSTS.unknown.usd)}, left out of the average`));
+    assert.deepEqual(await page.locator('#view-costs tr.acct .an').allInnerTexts(), SAMPLE.accounts.map(a => a.name));
+    assert.equal(await page.locator('#view-costs tr.cr').count(), SAMPLE.holdings.length);
+    for (const r of COSTS.rows) {
+      const tr = page.locator(`#view-costs tr.cr[data-id="${r.id}"]`);
+      assert.equal(await tr.locator('.cn').innerText(), r.net === null ? 'unknown' : pct(r.net, 2), `ratio of ${r.sym}`);
+      assert.equal(await tr.locator('.cy').innerText(), r.net === null ? '—' : usd(r.yearly), `yearly cost of ${r.sym}`);
+      assert.equal(await tr.locator('.cv').innerText(), usd(r.value));
+      assert.equal(await tr.evaluate(e => e.classList.contains('unk')), r.net === null);
+    }
+    await text(page.locator('#view-costs tr.cr.unk').first(), /aren.t published in a standard form/);
+    const co = COT(0.05);
+    for (const c of co) {
+      const b = await bar(page, c.years);
+      assert.equal(b.paid, Math.round(c.paid)); assert.equal(b.lost, Math.round(c.lost));
+      await text(page.locator(`#view-costs .cb[data-y="${c.years}"]`), rx(usd(c.paid)));
+      await text(page.locator(`#view-costs .cb[data-y="${c.years}"]`), rx(usd(c.lost)));
+      await text(page.locator('#panel'), rx(usd(c.paid + c.lost)));
+    }
+    const [b10, b20, b30] = [await bar(page, 10), await bar(page, 20), await bar(page, 30)];
+    assert.ok(b10.h < b20.h && b20.h < b30.h, 'the bars share one scale');
+    assert.ok(Math.abs(b10.h / b30.h - (co[0].paid + co[0].lost) / (co[2].paid + co[2].lost)) < 0.03, 'heights follow the dollars');
+    await text(page.locator('#view-costs .gcap'), /An illustration at the growth rate shown, not a forecast\./);
+    await text(page.locator('#foot'), /Fees from fund prospectuses/);
+    await text(page.locator('#foot'), /Educational illustration · Not tax or investment advice · \d{4}/);
+    assert.equal(await page.locator('#tab-costs').getAttribute('aria-current'), 'page');
+    assert.equal(await page.locator('#tab-look').getAttribute('aria-current'), null);
+  });
+
+  await step('the growth stepper: half points from 0% to 10%, the bars and the panel follow, and it is remembered', async () => {
+    assert.equal(await growthText(page), '5.0%');
+    const dn = page.locator('#view-costs .gs [data-g="-1"]'), up = page.locator('#view-costs .gs [data-g="1"]');
+    assert.match(await dn.getAttribute('aria-label'), /growth/i); assert.match(await up.getAttribute('aria-label'), /growth/i);
+    await up.click();
+    assert.equal(await growthText(page), '5.5%');
+    const co = COT(0.055);
+    assert.deepEqual(await bar(page, 30).then(b => [b.paid, b.lost]), [Math.round(co[2].paid), Math.round(co[2].lost)]);
+    await text(page.locator('#panel'), rx(usd(co[2].paid + co[2].lost)));
+    assert.equal(await stored(page), '0.055');
+    for (let i = 0; i < 11; i++) await dn.click();
+    assert.equal(await growthText(page), '0.0%');
+    assert.equal(await dn.isDisabled(), true);
+    assert.equal((await bar(page, 30)).lost, 0, 'no growth, no growth given up');
+    assert.equal(await stored(page), '0');
+    for (let i = 0; i < 20; i++) await up.click();
+    assert.equal(await growthText(page), '10.0%');
+    assert.equal(await up.isDisabled(), true);
+    for (let i = 0; i < 10; i++) await dn.click();
+    assert.equal(await growthText(page), '5.0%');
+    assert.deepEqual(await bar(page, 30).then(b => [b.paid, b.lost]), [Math.round(COT(0.05)[2].paid), Math.round(COT(0.05)[2].lost)]);
+  });
+
+  await step('Present on the Costs tab: four steps, the table quiet at first, the bars draw on Over time, three rows marked at the end', async () => {
+    await page.locator('#present').click();
+    assert.deepEqual(await page.locator('#rail button').allInnerTexts(), RAIL);
+    assert.equal(await current(page), 0);
+    await text(page.locator('#notes'), rx(`${usd(COSTS.yearly)} a year`));
+    assert.equal(await page.locator('#view-costs .cst-table').evaluate(e => getComputedStyle(e).opacity), '0', 'the table is quiet on step one');
+    assert.equal(await barsDrawn(page), false);
+    await page.keyboard.press('PageDown');
+    await until(() => settled(page), 'the step to settle');
+    assert.equal(await current(page), 1);
+    await until(async () => (await page.locator('#view-costs .cst-table').evaluate(e => getComputedStyle(e).opacity)) === '1', 'the table to show');
+    assert.equal(await barsDrawn(page), false);
+    await page.keyboard.press('PageDown');
+    assert.equal(await current(page), 2);
+    await until(async () => (await barsDrawn(page)) && (await settled(page)), 'the bars to draw');
+    await text(page.locator('#notes'), /Over 30 years/);
+    assert.equal(await page.locator('#view-costs tr.cr.hi').count(), 0, 'nothing marked yet');
+    await page.keyboard.press('PageDown');
+    await until(() => settled(page), 'the step to settle');
+    assert.equal(await current(page), 3);
+    assert.deepEqual((await page.locator('#view-costs tr.cr.hi').evaluateAll(rs => rs.map(r => r.dataset.id))).sort(), TOP3.slice().sort());
+    assert.equal(await page.locator('#view-costs tr.cr.mute').count(), SAMPLE.holdings.length - 3);
+    const quiet = await page.locator('#view-costs tr.cr.mute .cy').first().evaluate(e => getComputedStyle(e).color);
+    assert.equal(quiet, 'rgb(207, 201, 189)', 'greyed rows use the neutral grey, not lower opacity');
+    assert.equal(await page.locator('#view-costs tr.cr.mute').first().evaluate(e => getComputedStyle(e).opacity), '1');
+    await text(page.locator('#panel'), /What the funds cost each year/);
+    await page.keyboard.press('PageDown');
+    assert.equal(await current(page), 3, 'the last step stays');
+    await page.keyboard.press('PageUp'); await until(() => settled(page), 'settle');
+    await page.keyboard.press('PageUp'); await until(() => settled(page), 'settle');
+    assert.equal(await current(page), 1);
+    await until(async () => !(await barsDrawn(page)), 'the bars to be put away');
+    await page.keyboard.press('F');
+    assert.equal(await current(page), 3, 'Full view is the last step');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.body.classList.contains('presenting')), false);
+    assert.equal(await page.locator('#present').innerText(), 'Present');
+    assert.equal(await page.locator('#view-costs tr.cr.hi').count() + await page.locator('#view-costs tr.cr.mute').count(), 0, 'whole again: nothing marked or greyed');
+    assert.equal(await barsDrawn(page), true);
+    assert.equal(await page.locator('#view-costs .cst-table').evaluate(e => getComputedStyle(e).opacity), '1');
+  });
+
+  await step('switching tabs stops Present, and each tab presents its own steps', async () => {
+    await page.locator('#present').click();
+    assert.equal(await page.evaluate(() => document.body.classList.contains('presenting')), true);
+    await page.locator('#tab-look').click();
+    await until(async () => (await page.locator('#tab-look').getAttribute('aria-current')) === 'page', 'the Look-through tab');
+    assert.equal(await page.evaluate(() => document.body.classList.contains('presenting')), false);
+    assert.equal(await page.locator('#rail').isVisible(), false);
+    assert.equal(await page.locator('#parts').isVisible(), true);
+    await page.locator('#present').click();
+    const names = await page.locator('#rail button').allInnerTexts();
+    assert.ok(names.length > 4 && !names.includes('Over time'), `Look-through steps: ${names}`);
+    await page.keyboard.press('Escape');
+    await page.locator('#tab-costs').click();
+    await costsUp(page);
+    await page.locator('#present').click();
+    assert.deepEqual(await page.locator('#rail button').allInnerTexts(), RAIL);
+    await page.keyboard.press('Escape');
+    await page.locator('#tab-look').click();
+    await until(async () => (await page.locator('#tab-look').getAttribute('aria-current')) === 'page', 'the Look-through tab');
+    assert.deepEqual(A.log.errors, []);
+  });
+
+  await step('Costs: no outside requests, no errors', async () => {
+    assert.deepEqual(A.log.outside, []); assert.deepEqual(A.log.errors, []);
+  });
+
+  await step('#costs: one tab, All tabs brings the other back without a reload, the holdings button says See the costs', async () => {
+    const K = await open({ query: '?lib=/tests/fixtures/lib/&sample=1#costs' });
+    await costsUp(K.page);
+    assert.equal(await K.page.locator('#tab-look').isVisible(), false);
+    assert.equal(await K.page.locator('.tabs button:visible').count(), 1);
+    assert.equal(await K.page.locator('#alltabs').isVisible(), true);
+    await text(K.page.locator('#panel .big'), rx(usd(COSTS.yearly)));
+    await K.page.locator('#present').click();
+    assert.deepEqual(await K.page.locator('#rail button').allInnerTexts(), RAIL);
+    await K.page.keyboard.press('Escape');
+    await K.page.evaluate(() => { window.__kept = 1; });
+    await K.page.locator('#alltabs').click();
+    assert.equal(await K.page.evaluate(() => location.hash), '');
+    assert.equal(await K.page.evaluate(() => window.__kept), 1, 'no reload');
+    assert.equal(await K.page.locator('#tab-look').isVisible(), true);
+    assert.equal(await K.page.locator('#alltabs').isVisible(), false);
+    assert.equal(await K.page.locator('#view-costs table.ct').count(), 1, 'the household stays');
+    await K.page.locator('#tab-look').click();
+    await looked(K.page);
+    await K.page.locator('#holdings').click();
+    assert.equal(await K.page.locator('[data-act="look"]').innerText(), 'Look through');
+    assert.deepEqual(K.log.errors, []); assert.deepEqual(K.log.outside, []);
+    await K.ctx.close();
+
+    const L = await open({ query: '?lib=/tests/fixtures/lib/#costs' });
+    await L.page.locator('[data-act="sample"]').click();
+    await until(async () => (await L.page.locator('[data-act="look"]').innerText()) === 'See the costs', 'the button');
+    await until(async () => await L.page.locator('[data-act="look"]').isEnabled(), 'the button to be ready');
+    await L.page.locator('[data-act="look"]').click();
+    await costsUp(L.page);
+    assert.equal(await L.page.locator('#tab-look').isVisible(), false);
+    assert.deepEqual(L.log.errors, []); assert.deepEqual(L.log.outside, []);
+    await L.ctx.close();
+  });
+
+  await step('the growth rate is remembered across a reload, rides in the saved client file, and the stepper works with storage blocked', async () => {
+    const R = await open();
+    await looked(R.page);
+    await R.page.locator('#tab-costs').click();
+    await costsUp(R.page);
+    await R.page.locator('#view-costs .gs [data-g="1"]').click();
+    await R.page.locator('#view-costs .gs [data-g="1"]').click();
+    assert.equal(await growthText(R.page), '6.0%');
+    await R.page.locator('#holdings').click();
+    const [dl] = await Promise.all([R.page.waitForEvent('download'), R.page.locator('[data-act="save"]').click()]);
+    assert.equal(JSON.parse(await readFile(await dl.path(), 'utf8')).settings.growth, 0.06);
+    await R.page.reload();
+    await looked(R.page);
+    await R.page.locator('#tab-costs').click();
+    await costsUp(R.page);
+    assert.equal(await growthText(R.page), '6.0%');
+    assert.deepEqual(await bar(R.page, 10).then(b => b.paid), Math.round(COT(0.06)[0].paid));
+    assert.deepEqual(R.log.errors, []);
+    await R.ctx.close();
+
+    const B = await open({ init: () => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); } });
+    await looked(B.page);
+    await B.page.locator('#tab-costs').click();
+    await costsUp(B.page);
+    assert.equal(await growthText(B.page), '5.0%');
+    await B.page.locator('#view-costs .gs [data-g="1"]').click();
+    assert.equal(await growthText(B.page), '5.5%');
+    assert.deepEqual(await bar(B.page, 30).then(b => b.paid), Math.round(COT(0.055)[2].paid));
+    assert.deepEqual(B.log.errors, []);
+    await B.ctx.close();
+  });
+
+  await step('Start over clears the Costs tab too', async () => {
+    const S = await open();
+    await looked(S.page);
+    await S.page.locator('#tab-costs').click();
+    await costsUp(S.page);
+    await S.page.locator('#holdings').click();
+    await S.page.locator('[data-act="restart"]').click();
+    assert.equal(await S.page.locator('#view-costs').evaluate(e => e.innerHTML.trim()), '');
+    assert.equal(await S.page.locator('#tab-costs').isDisabled(), true);
+    assert.equal(await S.page.locator('#tab-look').isDisabled(), true);
+    await S.page.locator('[data-act="sample"]').click();
+    await until(async () => await S.page.locator('[data-act="look"]').isEnabled(), 'the button');
+    await S.page.locator('[data-act="look"]').click();
+    await looked(S.page);
+    await S.page.locator('#tab-costs').click();
+    await costsUp(S.page);
+    assert.equal(await S.page.locator('#view-costs tr.cr').count(), SAMPLE.holdings.length);
+    assert.deepEqual(S.log.errors, []);
+    await S.ctx.close();
+  });
+
+  await step('a household with no fee data says so plainly: no $0, no bars', async () => {
+    const N = await open({ query: '?lib=/tests/fixtures/lib/' });
+    await N.page.locator('input[data-in="saved"]').setInputFiles(nofeePath);
+    await until(async () => (await N.page.locator('#view-holdings tr.hrow').count()) === 1, 'one row');
+    await N.page.locator('[data-act="look"]').click();
+    await looked(N.page);
+    await N.page.locator('#tab-costs').click();
+    await costsUp(N.page);
+    await text(N.page.locator('#panel'), /There is no fee data for these holdings yet/);
+    assert.ok(!/\$0\b/.test(await N.page.locator('#panel').innerText()), 'the panel never says $0');
+    await text(N.page.locator('#view-costs .cst-bars'), /no fee data for these holdings yet/);
+    assert.equal(await N.page.locator('#view-costs .cb').count(), 0);
+    assert.equal(await N.page.locator('#view-costs .gs').count(), 0);
+    await text(N.page.locator('#view-costs tr.cr.unk'), /aren.t published in a standard form/);
+    await N.page.locator('#present').click();
+    assert.deepEqual(await N.page.locator('#rail button').allInnerTexts(), RAIL.slice(0, 2));
+    await N.page.keyboard.press('Escape');
+    assert.deepEqual(N.log.errors, []);
+    await N.ctx.close();
+  });
+
+  await step('notes under a holding: waiver, sales charge, borrowing interest, held-fund costs, a source link; a bad link is dropped; a negative balance is not counted', async () => {
+    const fees = JSON.parse(await readFile(join(root, 'tests/fixtures/lib/fees.json'), 'utf8'));
+    fees.C1 = { ...fees.C1, g: 0.006, we: '2027-04-30', fl: 0.0575, dl: 0.01, ib: 0.0021, af: 0.0008 };
+    fees.C2 = { ...fees.C2, url: 'javascript:alert(1)' };
+    const F = await open({ query: '?lib=/tests/fixtures/lib/', routes: [['**/tests/fixtures/lib/fees.json', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(fees) })]] });
+    await F.page.locator('input[data-in="saved"]').setInputFiles(marginPath);
+    await until(async () => (await F.page.locator('#view-holdings tr.hrow').count()) === 2, 'two rows');
+    await F.page.locator('[data-act="look"]').click();
+    await looked(F.page);
+    await F.page.locator('#tab-costs').click();
+    await costsUp(F.page);
+    const voo = F.page.locator('#view-costs tr.cr[data-id="h1"]');
+    await text(voo, /Waiver ends Apr 30, 2027 \(gross 0\.60%\)/);
+    await text(voo, /One-time sales charge up to 5\.75%/);
+    await text(voo, /Sales charge on an early sale up to 1\.00%/);
+    await text(voo, /Includes 0\.21% interest on borrowings/);
+    await text(voo, /Includes 0\.08% from the funds it holds/);
+    assert.equal(await voo.locator('a[href="https://example.org/prospectus"]').count(), 1);
+    await text(voo.locator('a'), /Apr 28, 2026/);
+    assert.equal(await F.page.locator('#view-costs a[href^="javascript"]').count(), 0);
+    const debit = F.page.locator('#view-costs tr.cr[data-id="h2"]');
+    await text(debit, /Not counted: a negative balance/);
+    assert.equal(await debit.locator('.cy').innerText(), '—');
+    await text(debit.locator('.cv'), /^-\$2,000,000$/);
+    assert.deepEqual(F.log.errors, []); assert.deepEqual(F.log.outside, []);
+    await F.ctx.close();
+  });
+
+  await step('the Costs tab with reduced motion: the bars are simply there, every step instant', async () => {
+    const R = await open({ reducedMotion: 'reduce', viewport: { width: 1366, height: 768 } });
+    await looked(R.page);
+    await R.page.locator('#tab-costs').click();
+    await costsUp(R.page);
+    assert.equal(await barsDrawn(R.page), true);
+    await R.page.locator('#present').click();
+    for (let i = 1; i < 4; i++) { await R.page.keyboard.press('PageDown'); assert.equal(await current(R.page), i); }
+    assert.equal(await barsDrawn(R.page), true);
+    assert.equal(await settled(R.page), true);
+    assert.deepEqual(R.log.errors, []); assert.deepEqual(R.log.outside, []);
+    await R.ctx.close();
+  });
+
+  await step('the Costs tab at every window size: table and bars inside the sheet, nothing wider than the window', async () => {
+    for (const [width, height] of [[1920, 1080], [1366, 768], [1147, 960], [911, 512]]) {
+      const W = await open({ viewport: { width, height } });
+      await looked(W.page);
+      await W.page.locator('#tab-costs').click();
+      await costsUp(W.page);
+      const bad = await W.page.evaluate(() => {
+        const s = document.getElementById('sheet').getBoundingClientRect(), out = [];
+        if (document.documentElement.scrollWidth > innerWidth + 0.5) out.push('page wider than the window');
+        for (const e of document.querySelectorAll('#view-costs table, #view-costs .cbars, #view-costs .gs')) {
+          const r = e.getBoundingClientRect();
+          if (r.left < s.left - 0.5 || r.right > s.right + 0.5) out.push(`${e.className} leaves the sheet sideways`);
+        }
+        return out;
+      });
+      assert.deepEqual(bad, [], `${width}x${height}`);
+      assert.deepEqual(W.log.errors, []);
+      await W.ctx.close();
+    }
   });
 
   await step('Holdings goes back to the review, and Present hides there', async () => {

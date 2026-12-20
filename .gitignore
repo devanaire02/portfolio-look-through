@@ -1,0 +1,4 @@
+.superpowers/
+node_modules/
+tests/names.local.txt
+.DS_Store

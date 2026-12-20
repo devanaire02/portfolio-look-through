@@ -134,6 +134,14 @@ function rowFrom(id, el) {
   };
 }
 
+// The cache is best-effort: a failed read is a miss, a failed write is ignored.
+async function cacheGet(env, key) {
+  try { return await env.LOOKUPS.get(key, { type: 'json' }); } catch { return null; }
+}
+async function cachePut(env, key, value) {
+  try { await env.LOOKUPS.put(key, JSON.stringify(value), { expirationTtl: FIGI_TTL }); } catch { /* ignore */ }
+}
+
 async function handleFigi(request, env) {
   const { data, res } = await readJson(request, env, 'ids');
   if (res) return res;
@@ -143,7 +151,7 @@ async function handleFigi(request, env) {
   const found = new Map();
   const misses = [];
   for (const id of ids) {
-    const hit = await env.LOOKUPS.get('f:' + id, { type: 'json' });
+    const hit = await cacheGet(env, 'f:' + id);
     if (hit) found.set(id, hit); else misses.push(id);
   }
 
@@ -169,13 +177,13 @@ async function handleFigi(request, env) {
       const row = rowFrom(id, el);
       if (row) {
         found.set(id, row);
-        await env.LOOKUPS.put('f:' + id, JSON.stringify(row), { expirationTtl: FIGI_TTL });
+        await cachePut(env, 'f:' + id, row);
       } else {
         const none = { id, none: true };
         found.set(id, none);
         // Only a real "not found" answer is cached; an error element is not.
         if (el && el.warning === 'No identifier found.') {
-          await env.LOOKUPS.put('f:' + id, JSON.stringify(none), { expirationTtl: FIGI_TTL });
+          await cachePut(env, 'f:' + id, none);
         }
       }
     }
@@ -189,12 +197,16 @@ async function handleWantedPost(request, env) {
   const tickers = validTickers(data.tickers);
   if (!tickers) return fail(request, env, 400, 'tickers must be 1 to 50 valid tickers');
   const today = new Date().toISOString().slice(0, 10);
-  for (const t of tickers) {
-    const prev = await env.LOOKUPS.get('w:' + t, { type: 'json' });
-    const next = prev && typeof prev.n === 'number'
-      ? { first: prev.first, last: today, n: prev.n + 1 }
-      : { first: today, last: today, n: 1 };
-    await env.LOOKUPS.put('w:' + t, JSON.stringify(next), { expirationTtl: WANTED_TTL });
+  try {
+    for (const t of tickers) {
+      const prev = await env.LOOKUPS.get('w:' + t, { type: 'json' });
+      const next = prev && typeof prev.n === 'number'
+        ? { first: prev.first, last: today, n: prev.n + 1 }
+        : { first: today, last: today, n: 1 };
+      await env.LOOKUPS.put('w:' + t, JSON.stringify(next), { expirationTtl: WANTED_TTL });
+    }
+  } catch {
+    return fail(request, env, 503, 'wanted list unavailable');
   }
   return reply(request, env, 204);
 }
@@ -204,22 +216,25 @@ async function handleWantedGet(request, env) {
     return fail(request, env, 401, 'unauthorized');
   }
   const out = [];
-  let cursor;
-  for (;;) {
-    const page = await env.LOOKUPS.list({ prefix: 'w:', cursor });
-    for (const { name } of page.keys) {
-      const v = await env.LOOKUPS.get(name, { type: 'json' });
-      if (v) out.push({ t: name.slice(2), first: v.first, last: v.last, n: v.n });
+  try {
+    let cursor;
+    for (;;) {
+      const page = await env.LOOKUPS.list({ prefix: 'w:', cursor });
+      for (const { name } of page.keys) {
+        const v = await env.LOOKUPS.get(name, { type: 'json' });
+        if (v) out.push({ t: name.slice(2), first: v.first, last: v.last, n: v.n });
+      }
+      if (page.list_complete) break;
+      cursor = page.cursor;
     }
-    if (page.list_complete) break;
-    cursor = page.cursor;
+  } catch {
+    return fail(request, env, 503, 'wanted list unavailable');
   }
   out.sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
   return reply(request, env, 200, { tickers: out });
 }
 
-export default {
-  async fetch(request, env) {
+async function route(request, env) {
     const path = new URL(request.url).pathname;
     const method = request.method;
 
@@ -233,5 +248,15 @@ export default {
     if (method !== 'POST') return fail(request, env, 405, 'method not allowed');
     if (!allowedOrigin(request, env)) return fail(request, env, 403, 'origin not allowed');
     return path === '/figi' ? handleFigi(request, env) : handleWantedPost(request, env);
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await route(request, env);
+    } catch {
+      // Never echo the exception or the request body.
+      return fail(request, env, 500, 'lookup failed');
+    }
   },
 };

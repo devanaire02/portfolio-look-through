@@ -257,3 +257,54 @@ test('validIds / validTickers', () => {
   assert.equal(validTickers(['.ABC']), null);
   assert.equal(validTickers(Array(51).fill('A').map((a, i) => a + i)), null);
 });
+
+const flaky = (broken) => {
+  const kv = fakeKV();
+  for (const m of broken) kv[m] = async () => { throw new Error('kv down'); };
+  return kv;
+};
+const getW = () => new Request('https://w.example/wanted', { headers: { authorization: 'Bearer tok-test' } });
+
+test('kv: a failing put still returns the rows', async () => {
+  const env = mkEnv({ LOOKUPS: flaky(['put']) });
+  const r = await worker.fetch(post('/figi', { ids: [GOOD[0]] }), env);
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).rows[0].id, GOOD[0]);
+});
+
+test('kv: a failing get is a miss and upstream is still called', async () => {
+  const env = mkEnv({ LOOKUPS: flaky(['get']) });
+  const r = await worker.fetch(post('/figi', { ids: [GOOD[0]] }), env);
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).rows[0].sector, 'Govt');
+  assert.equal(env.UPSTREAM_FETCH.calls.length, 1);
+});
+
+test('kv: a failing list is a 503 on GET /wanted, with CORS-safe JSON', async () => {
+  const env = mkEnv({ LOOKUPS: flaky(['list']) });
+  const r = await worker.fetch(getW(), env);
+  assert.equal(r.status, 503);
+  assert.deepEqual(await r.json(), { error: 'wanted list unavailable' });
+});
+
+test('kv: a failing write on POST /wanted is a 503 with CORS headers', async () => {
+  const env = mkEnv({ LOOKUPS: flaky(['put']) });
+  const r = await worker.fetch(post('/wanted', { tickers: ['ABC'] }), env);
+  assert.equal(r.status, 503);
+  assert.deepEqual(await r.json(), { error: 'wanted list unavailable' });
+  assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN);
+});
+
+test('any unexpected throw is a 500 JSON with CORS and no exception text', async () => {
+  const env = mkEnv({ LOOKUPS: undefined });
+  const r = await worker.fetch(post('/figi', { ids: [GOOD[0]] }), mkEnv({ UPSTREAM_FETCH: async () => { throw new Error('secret detail'); }, LOOKUPS: { get: async () => null, put: async () => {} } }));
+  assert.equal(r.status, 502);
+  const bad = { ...env, ALLOWED_ORIGINS: ORIGIN };
+  Object.defineProperty(bad, 'UPSTREAM_FETCH', { get() { throw new Error('secret detail'); } });
+  bad.LOOKUPS = fakeKV();
+  const r2 = await worker.fetch(post('/figi', { ids: [GOOD[0]] }), bad);
+  assert.equal(r2.status, 500);
+  assert.equal(r2.headers.get('access-control-allow-origin'), ORIGIN);
+  const text = await r2.text();
+  assert.equal(text, JSON.stringify({ error: 'lookup failed' }));
+});

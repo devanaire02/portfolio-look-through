@@ -70,6 +70,12 @@ const nofeePath = await file('nofee.json', { accounts: [{ id: 'a1', name: 'Joint
   holdings: [{ id: 'h1', acct: 'a1', sym: null, cusip: null, desc: 'Deferred annuity', value: 250000, qty: null, basis: null, cash: false, kind: 'other', bond: null }] });
 const widePath = await file('wide.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'FUNDA', 600000), holdRow('h2', 'FUNDB', 400000)] });
 
+// Small fixture library lib-apart: funds that share nothing, a sector fund inside a big one, a split fund, a money market fund.
+const apartPath = await file('apart.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'BIGX', 500000), holdRow('h2', 'INTLX', 300000), holdRow('h3', 'BNDX', 200000)] });
+const sectPath = await file('sect.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'BIGX', 500000), holdRow('h2', 'NEARX', 300000), holdRow('h3', 'SECTX', 100000)] });
+const splitPath = await file('split.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'BIGX', 500000), holdRow('h2', 'NEARX', 300000), holdRow('h3', 'SPLTX', 100000)] });
+const SHOTS_DIR = join(root, '.superpowers/sdd/2026-12-20-portfolio-look-through-site-plan/shots');
+
 const server = spawn(process.execPath, ['tools/serve.mjs'], { cwd: root, env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
 const base = await new Promise((ok, no) => {
   server.stdout.on('data', d => { const m = String(d).match(/http:\/\/127\.0\.0\.1:\d+\//); if (m) ok(m[0]); });
@@ -1231,6 +1237,77 @@ try {
     assert.ok(lines > 980 && lines < 1020, `${lines} lines`);
     assert.deepEqual(G.log.errors, []); assert.deepEqual(G.log.outside, []);
     await G.ctx.close();
+  });
+
+  // ----- the final review's fixes: captions that must be true -----
+  const APART = '?lib=/tests/fixtures/lib-apart/';
+  const loadHouse = async (O, path, rows) => {
+    await O.page.locator('input[data-in="saved"]').setInputFiles(path);
+    await until(async () => (await O.page.locator('#view-holdings tr.hrow').count()) === rows, `${rows} rows`);
+    await O.page.locator('[data-act="look"]').click();
+    await looked(O.page);
+  };
+  await step('two stock funds that share no companies: no overlap claimed in Part 1 Present, Part 2 or the panel', async () => {
+    const O = await open({ query: APART });
+    await loadHouse(O, apartPath, 3);
+    const p = O.page;
+    await text(p.locator('#panel'), /companies, opened up|companies/);
+    assert.doesNotMatch(await p.locator('#panel').innerText(), /hold the same/, 'no pair row in the home panel');
+    await goPart(p, 'b');
+    await text(p.locator('#view-b h2'), /different companies/);
+    assert.doesNotMatch(await p.locator('#view-b').innerText(), /much of the same stock/);
+    await text(p.locator('#panel'), /different companies/);
+    assert.doesNotMatch(await p.locator('#panel').innerText(), /same companies for/);
+    assert.match(await p.locator('#view-b .ovc').first().innerText(), /^0%/, 'the cards still show the true 0%');
+    await p.locator('#present').click();
+    await until(async () => (await p.locator('#rail button').count()) > 0, 'rail');
+    const names = await p.locator('#rail button').allInnerTexts();
+    assert.ok(!names.some(t => /BIGX and INTLX/.test(t)), `Part 1 has no pair step: ${names}`);
+    await text(p.locator('#notes'), /hold different companies: none of what they hold is the same/);
+    assert.doesNotMatch(await p.locator('#notes').innerText(), /0% of/);
+    await p.keyboard.press('Escape');
+    await p.setViewportSize({ width: 1720, height: 1440 });
+    await p.screenshot({ path: join(SHOTS_DIR, 'final-fix-part2-near-zero.png') });
+    await p.locator('#present').click();
+    await until(async () => (await current(p)) === (await p.locator('#rail button').allInnerTexts()).indexOf('Overlap'), 'part 2 first step');
+    await until(() => settled(p), 'settled');
+    await p.waitForTimeout(900);
+    await p.screenshot({ path: join(SHOTS_DIR, 'final-fix-present-near-zero.png') });
+    await p.keyboard.press('Escape');
+    assert.deepEqual(O.log.errors, []); assert.deepEqual(O.log.outside, []);
+    await O.ctx.close();
+  });
+
+  const swapStep = async (path, re, shot) => {
+    const O = await open({ query: APART });
+    await loadHouse(O, path, 3);
+    const p = O.page;
+    await goPart(p, 'c');
+    await until(async () => (await p.locator('#view-c rect.tile').count()) > 0, 'tiles');
+    await p.locator('#present').click();
+    await until(async () => (await p.locator('#rail button').count()) > 0, 'rail');
+    const names = await p.locator('#rail button').allInnerTexts();
+    assert.equal(names.length - names.indexOf('Everything'), 5, `Part 3 has all five steps: ${names}`);
+    const first = names.indexOf('Everything');
+    await until(async () => (await current(p)) === first, 'its first step');
+    for (let i = 1; i < 5; i++) { await until(() => settled(p), 'settled'); await p.keyboard.press('PageDown'); }
+    assert.equal(await current(p), first + 4);
+    await text(p.locator('#notes'), re);
+    await until(() => settled(p), 'settled');
+    await p.waitForTimeout(700);
+    if (shot) await p.screenshot({ path: join(SHOTS_DIR, shot) });
+    const note = await p.locator('#notes').innerText();
+    await p.keyboard.press('Escape');
+    assert.deepEqual(O.log.errors, []); assert.deepEqual(O.log.outside, []);
+    await O.ctx.close();
+    return note;
+  };
+  await step('the mosaic contrast step runs in the browser: a sector fund inside the big fund is not said to go elsewhere', async () => {
+    const note = await swapStep(sectPath, /^Swap in SECTX: only 20% of their weight is in common, though most of SECTX's stock is in companies BIGX also holds, in different amounts\.$/, 'final-fix-mosaic-contrast.png');
+    assert.doesNotMatch(note, /does not hold/);
+  });
+  await step('the mosaic contrast step: a partner mostly outside the big fund says so', async () => {
+    await swapStep(splitPath, /^Swap in SPLTX: only 12% of their weight is in common, and most of SPLTX's stock is in companies BIGX does not hold\.$/);
   });
 
   await step('with reduced motion every step is instant', async () => {

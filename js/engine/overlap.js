@@ -74,6 +74,15 @@ export function contrast(groups, list) {
   return all.filter(x => x.v > 0).sort((x, y) => x.v - y.v)[0] || null;
 }
 
+// The part of a fund's stock weight that sits in companies the other fund does not hold at all (0 to 1).
+// This is not what the overlap figure measures: a fund can share little weight with another and still have
+// every one of its companies inside it, held in other amounts.
+export function outsideShare(other, big) {
+  let total = 0, out = 0;
+  for (const [k, p] of other.pos) { total += p; if (!(big.pos.get(k) > 0)) out += p; }
+  return total > 0 ? out / total : 0;
+}
+
 // A dot's diameter in rem: 0.35rem plus 1.15rem times the square root of its share of the largest cell.
 // A cell with no dollars draws no dot (0), not a tiny one.
 export function dotRem(usd, max) {

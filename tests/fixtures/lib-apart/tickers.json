@@ -1,0 +1,44 @@
+{
+ "BIGX": {
+  "s": "P1",
+  "c": "CP1",
+  "k": "etf",
+  "n": "Sample Big Fund \u2014 ETF Shares"
+ },
+ "NEARX": {
+  "s": "P2",
+  "c": "CP2",
+  "k": "etf",
+  "n": "Sample Near Twin Fund \u2014 ETF Shares"
+ },
+ "SECTX": {
+  "s": "P3",
+  "c": "CP3",
+  "k": "etf",
+  "n": "Sample Sector Fund \u2014 ETF Shares"
+ },
+ "INTLX": {
+  "s": "P4",
+  "c": "CP4",
+  "k": "etf",
+  "n": "Sample World Ex-Us Fund \u2014 ETF Shares"
+ },
+ "BNDX": {
+  "s": "P5",
+  "c": "CP5",
+  "k": "etf",
+  "n": "Sample Bond Fund \u2014 ETF Shares"
+ },
+ "MMFX": {
+  "s": "P6",
+  "c": "CP6",
+  "k": "mmf",
+  "n": "Sample Money Market Fund"
+ },
+ "SPLTX": {
+  "s": "P7",
+  "c": "CP7",
+  "k": "etf",
+  "n": "Sample Split Fund \u2014 ETF Shares"
+ }
+}

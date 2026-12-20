@@ -1,0 +1,275 @@
+{
+ "s": "P4",
+ "n": "SAMPLE WORLD EX-US FUND",
+ "asof": "2026-06-30",
+ "filed": "2026-08-28",
+ "src": "sec_nport",
+ "url": "https://example.org/P4",
+ "na": 100000000000,
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [],
+ "other": 0,
+ "alt": null,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0.01,
+    "us_stock": 0,
+    "intl_stock": 0.99,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0.01,
+    "us_stock": 0,
+    "intl_stock": 0.99,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   }
+  },
+  "sector": {},
+  "region": {
+   "us": 1
+  },
+  "ss": {},
+  "bondmix": {},
+  "bond": {
+   "dur": null,
+   "ig": null
+  }
+ },
+ "pos": [
+  {
+   "k": "K-Z01",
+   "n": "Made Up Z01 Inc",
+   "t": "Z01",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z02",
+   "n": "Made Up Z02 Inc",
+   "t": "Z02",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z03",
+   "n": "Made Up Z03 Inc",
+   "t": "Z03",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z04",
+   "n": "Made Up Z04 Inc",
+   "t": "Z04",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z05",
+   "n": "Made Up Z05 Inc",
+   "t": "Z05",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z06",
+   "n": "Made Up Z06 Inc",
+   "t": "Z06",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z07",
+   "n": "Made Up Z07 Inc",
+   "t": "Z07",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z08",
+   "n": "Made Up Z08 Inc",
+   "t": "Z08",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z09",
+   "n": "Made Up Z09 Inc",
+   "t": "Z09",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z10",
+   "n": "Made Up Z10 Inc",
+   "t": "Z10",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z11",
+   "n": "Made Up Z11 Inc",
+   "t": "Z11",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z12",
+   "n": "Made Up Z12 Inc",
+   "t": "Z12",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z13",
+   "n": "Made Up Z13 Inc",
+   "t": "Z13",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z14",
+   "n": "Made Up Z14 Inc",
+   "t": "Z14",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z15",
+   "n": "Made Up Z15 Inc",
+   "t": "Z15",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z16",
+   "n": "Made Up Z16 Inc",
+   "t": "Z16",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z17",
+   "n": "Made Up Z17 Inc",
+   "t": "Z17",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z18",
+   "n": "Made Up Z18 Inc",
+   "t": "Z18",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z19",
+   "n": "Made Up Z19 Inc",
+   "t": "Z19",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  },
+  {
+   "k": "K-Z20",
+   "n": "Made Up Z20 Inc",
+   "t": "Z20",
+   "c": "GB",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.05
+  }
+ ]
+}

@@ -1,0 +1,110 @@
+{
+ "s": "P3",
+ "n": "SAMPLE SECTOR FUND",
+ "asof": "2026-06-30",
+ "filed": "2026-08-28",
+ "src": "sec_nport",
+ "url": "https://example.org/P3",
+ "na": 100000000000,
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [],
+ "other": 0,
+ "alt": null,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0.01,
+    "us_stock": 0.99,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0.01,
+    "us_stock": 0.99,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   }
+  },
+  "sector": {},
+  "region": {
+   "us": 1
+  },
+  "ss": {},
+  "bondmix": {},
+  "bond": {
+   "dur": null,
+   "ig": null
+  }
+ },
+ "pos": [
+  {
+   "k": "K-K01",
+   "n": "Made Up K01 Inc",
+   "t": "K01",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.2
+  },
+  {
+   "k": "K-K02",
+   "n": "Made Up K02 Inc",
+   "t": "K02",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.2
+  },
+  {
+   "k": "K-K03",
+   "n": "Made Up K03 Inc",
+   "t": "K03",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.2
+  },
+  {
+   "k": "K-K04",
+   "n": "Made Up K04 Inc",
+   "t": "K04",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.2
+  },
+  {
+   "k": "K-K05",
+   "n": "Made Up K05 Inc",
+   "t": "K05",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.2
+  }
+ ]
+}

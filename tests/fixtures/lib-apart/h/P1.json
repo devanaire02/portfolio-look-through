@@ -1,0 +1,330 @@
+{
+ "s": "P1",
+ "n": "SAMPLE BIG FUND",
+ "asof": "2026-06-30",
+ "filed": "2026-08-28",
+ "src": "sec_nport",
+ "url": "https://example.org/P1",
+ "na": 100000000000,
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [],
+ "other": 0,
+ "alt": null,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0.01,
+    "us_stock": 0.99,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0.01,
+    "us_stock": 0.99,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   }
+  },
+  "sector": {},
+  "region": {
+   "us": 1
+  },
+  "ss": {},
+  "bondmix": {},
+  "bond": {
+   "dur": null,
+   "ig": null
+  }
+ },
+ "pos": [
+  {
+   "k": "K-K01",
+   "n": "Made Up K01 Inc",
+   "t": "K01",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K02",
+   "n": "Made Up K02 Inc",
+   "t": "K02",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K03",
+   "n": "Made Up K03 Inc",
+   "t": "K03",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K04",
+   "n": "Made Up K04 Inc",
+   "t": "K04",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K05",
+   "n": "Made Up K05 Inc",
+   "t": "K05",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K06",
+   "n": "Made Up K06 Inc",
+   "t": "K06",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K07",
+   "n": "Made Up K07 Inc",
+   "t": "K07",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K08",
+   "n": "Made Up K08 Inc",
+   "t": "K08",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K09",
+   "n": "Made Up K09 Inc",
+   "t": "K09",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K10",
+   "n": "Made Up K10 Inc",
+   "t": "K10",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K11",
+   "n": "Made Up K11 Inc",
+   "t": "K11",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K12",
+   "n": "Made Up K12 Inc",
+   "t": "K12",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K13",
+   "n": "Made Up K13 Inc",
+   "t": "K13",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K14",
+   "n": "Made Up K14 Inc",
+   "t": "K14",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K15",
+   "n": "Made Up K15 Inc",
+   "t": "K15",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K16",
+   "n": "Made Up K16 Inc",
+   "t": "K16",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K17",
+   "n": "Made Up K17 Inc",
+   "t": "K17",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K18",
+   "n": "Made Up K18 Inc",
+   "t": "K18",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K19",
+   "n": "Made Up K19 Inc",
+   "t": "K19",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K20",
+   "n": "Made Up K20 Inc",
+   "t": "K20",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K21",
+   "n": "Made Up K21 Inc",
+   "t": "K21",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K22",
+   "n": "Made Up K22 Inc",
+   "t": "K22",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K23",
+   "n": "Made Up K23 Inc",
+   "t": "K23",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K24",
+   "n": "Made Up K24 Inc",
+   "t": "K24",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  },
+  {
+   "k": "K-K25",
+   "n": "Made Up K25 Inc",
+   "t": "K25",
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB",
+   "a": "stock",
+   "p": 0.04
+  }
+ ]
+}

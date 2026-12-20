@@ -83,7 +83,13 @@ export function mostVia(ctx) {
   return best ? { c: best, n } : null;
 }
 
-export const topPair = ctx => (ctx.groups?.length >= 2 ? pairs(ctx.groups)[0] || null : null);
+// The two funds that hold the most of the same companies, or null when there is no pair, or when even the
+// most alike pair shares so little that it rounds to 0% (then nothing is claimed about them overlapping).
+export const SHARES_NONE = 0.005;
+export const topPair = ctx => {
+  const p = ctx.groups?.length >= 2 ? pairs(ctx.groups)[0] || null : null;
+  return p && p.v >= SHARES_NONE ? p : null;
+};
 
 const SRC = { sec_nport: 'SEC filing', tickerinside: 'TickerInside' };
 export const srcName = s => SRC[s] || (s ? 'Fund filing' : '');

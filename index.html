@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portfolio Look-Through · A.A.I. Research Intelligence</title>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg id="seal" viewBox="-52 -52 104 104" aria-hidden="true"></svg><span><b>A.A.I.</b> Research Intelligence</span><em id="tool-name">Portfolio Look-Through</em><span class="label" id="label" hidden></span></div>
+  <div class="tools">
+    <button class="line" id="holdings">Holdings</button>
+    <button class="solid" id="present">Present</button>
+    <button class="line" id="full" hidden>Full view</button>
+    <button class="line" id="print">Print</button>
+  </div>
+</header>
+<nav class="tabs" aria-label="Doors">
+  <button id="tab-look" aria-current="page">Look-through</button>
+  <button id="tab-costs">Costs</button>
+  <span class="who" id="who"></span>
+</nav>
+<main>
+  <section class="sheet" id="sheet">
+    <nav class="parts" id="parts" aria-label="Parts of the look-through"></nav>
+    <article class="view" id="view-main"><p class="lead" id="loading">Loading the fund library…</p></article>
+  </section>
+  <aside class="panel" id="panel" aria-live="polite"></aside>
+</main>
+<p class="notes" id="notes" hidden></p>
+<footer class="bar">
+  <div class="rail" id="rail" hidden></div>
+  <p class="foot" id="foot"></p>
+</footer>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Portfolio Look-Through
+
+A static site that shows a household what it really owns through its funds: the money followed down to the companies, where funds overlap, and what the funds cost. Holdings stay in the browser.
+
+Live: https://devanaire02.github.io/portfolio-look-through/ (cost view: `#costs`)
+
+## Run it
+
+```
+npm test        # node --test tests/
+npm run serve   # static server on http://127.0.0.1:8137/
+```
+
+No build step and no runtime packages: plain ES modules, SVG and CSS.
+
+## Where the data comes from
+
+The fund library at https://devanaire02.github.io/fund-library/ (schema 1). The page reads it with plain GETs. Anything else that leaves the browser is a bare ticker or CUSIP sent to a lookup service. Names, accounts, dollar amounts, weights and cost basis never leave.

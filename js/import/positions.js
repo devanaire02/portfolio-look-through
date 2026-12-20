@@ -45,6 +45,11 @@ export function findHeader(rows) {
   return null;
 }
 
+// A row that holds data, not column names: a run of 4 or more digits (an account number) or an amount.
+export const looksLikeData = cells => (cells || []).some(c => /\d{4,}/.test(String(c ?? '')) || money(c) != null);
+// Column labels for a file with no column names: empty, so nothing from its rows is ever shown or kept as a name.
+const blankColumns = rows => Array(Math.max(0, ...rows.slice(0, 15).map(r => r.length))).fill('');
+
 const usable = map => map && map.value != null && (map.sym != null || map.desc != null);
 
 // A symbol cell is a ticker, a CUSIP, or a CUSIP Excel turned into a number (leading zeros lost).
@@ -65,10 +70,13 @@ export function parsePositions(rows, map, headerRow) {
     if (found) { map = found.map; head = found.row; }
     else {
       head = Math.max(0, rows.findIndex(r => r.filter(c => String(c).trim()).length >= 2));
+      // The row taken for the names is data (or a line with an account number): then there are no names,
+      // and that row is the first holding.
+      if (looksLikeData(rows[head])) return { needsMap: true, columns: blankColumns(rows), headerRow: -1, guess: {} };
       return { needsMap: true, columns: rows[head] || [], headerRow: head, guess: mapOf(rows[head] || []) };
     }
   }
-  if (!usable(map)) return { needsMap: true, columns: rows[head] || [], headerRow: head ?? 0, guess: map };
+  if (!usable(map)) return { needsMap: true, columns: head < 0 ? blankColumns(rows) : rows[head] || [], headerRow: head ?? 0, guess: map };
 
   // "--" and blank cells read as empty.
   const at = (r, f) => {

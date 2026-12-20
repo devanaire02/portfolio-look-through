@@ -144,3 +144,17 @@ test('typed amounts: a space before the suffix still counts, a new line does not
   const two = parseTyped('VOO 100\nM 50');
   assert.deepEqual(two.household.holdings.map(h => [h.sym, h.value]), [['VOO', 100], ['M', 50]]);
 });
+
+test('a file with no column names is not read as if its first row were the names, and keeps every holding', () => {
+  const rows = [['Z12345678', 'Joint', 'VOO', 'S&P 500 ETF', '$310,000.00'], ['Z12345678', 'Joint', 'BND', 'Bond ETF', '$100,000.00'], ['Z12345678', 'IRA', 'QQQ', 'Nasdaq ETF', '$50,000.00']];
+  const r = parsePositions(rows);
+  assert.equal(r.needsMap, true);
+  assert.equal(r.headerRow, -1, 'no header row: every row is a holding');
+  assert.equal(r.columns.length, 5);
+  assert.ok(r.columns.every(c => c === ''), `the columns carry nothing from the data: ${JSON.stringify(r.columns)}`);
+  const out = parsePositions(rows, { acctNo: 0, acct: 1, sym: 2, desc: 3, value: 4 }, r.headerRow);
+  assert.deepEqual(out.household.holdings.map(h => [h.sym, h.value]), [['VOO', 310000], ['BND', 100000], ['QQQ', 50000]]);
+  // a preamble that carries an account number is not taken for the column names either
+  const pre = parsePositions([['Account:', 'Z12345678'], ['Acct', 'Ticker Code', 'Mkt Val $'], ['IRA', 'VOO', '100']]);
+  assert.equal(pre.needsMap, true); assert.equal(pre.headerRow, -1); assert.ok(pre.columns.every(c => c === ''));
+});

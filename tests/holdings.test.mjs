@@ -63,6 +63,19 @@ test('a column mapping is kept under the header row, and only if it still fits',
   assert.doesNotThrow(() => saveMap({ setItem() { throw new Error('full'); } }, cols, { sym: 1 }));
 });
 
+test('no mapping is saved, loaded or keyed from a row that holds data', () => {
+  for (const cols of [['Z12345678', 'Joint', 'VOO', 'S&P 500 ETF', '$310,000.00'], ['Holder', '2026-12-20', 'Amount'], ['Holder', '$310,000.00'], ['Holder', 'Code', '12345']]) {
+    const s = store();
+    assert.equal(mapKey(cols), null, cols.join('|'));
+    saveMap(s, cols, { sym: 1, value: 1 });
+    assert.equal(s.m.size, 0, 'nothing is saved');
+    s.setItem('lt:map:' + cols.join('|'), JSON.stringify({ sym: 0, value: 1 }));
+    assert.equal(loadMap(s, cols), null, 'nothing is used');
+  }
+  const ok = ['Holder', 'Code', 'What it is', 'Amount ($)', 'Q1 return'];
+  assert.equal(mapKey(ok), 'lt:map:' + ok.join('|'));
+});
+
 test('typed entries are percentages only when a number carries %', () => {
   assert.equal(isPercentEntry('VOO 60%\nBND 40 %'), true);
   assert.equal(isPercentEntry('VOO 310,000'), false);

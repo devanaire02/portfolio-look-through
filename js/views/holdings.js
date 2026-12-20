@@ -3,7 +3,7 @@
 // The page never saves the household itself; only a column mapping is kept, under its header row.
 import { parseCsv } from '../import/csv.js';
 import { readSheet } from '../import/sheet.js';
-import { parsePositions, FIELDS } from '../import/positions.js';
+import { parsePositions, looksLikeData, FIELDS } from '../import/positions.js';
 import { parseTyped } from '../import/typed.js';
 import { cleanName } from '../import/accounts.js';
 import { BOND_TYPES, BOND_LABELS } from '../import/bonds.js';
@@ -50,15 +50,20 @@ export function bondLine(r) {
 }
 
 // Column mappings are kept under the download's header row, so the next file like it opens straight away.
-export const mapKey = columns => 'lt:map:' + columns.map(c => String(c ?? '').trim()).join('|');
+// A row that holds data (an account number, an amount) is never a key: only real column names are.
+export const mapKey = columns => (looksLikeData(columns) ? null : 'lt:map:' + columns.map(c => String(c ?? '').trim()).join('|'));
 const fits = (columns, v) => Number.isInteger(v) && v >= 0 && v < columns.length;
 export function saveMap(storage, columns, map) {
+  const key = mapKey(columns);
+  if (!key) return;
   const keep = Object.fromEntries(FIELDS.filter(f => fits(columns, map[f])).map(f => [f, map[f]]));
-  try { storage.setItem(mapKey(columns), JSON.stringify(keep)); } catch { /* a full or blocked store only means asking again */ }
+  try { storage.setItem(key, JSON.stringify(keep)); } catch { /* a full or blocked store only means asking again */ }
 }
 export function loadMap(storage, columns) {
   try {
-    const m = JSON.parse(storage.getItem(mapKey(columns)));
+    const key = mapKey(columns);
+    if (!key) return null;
+    const m = JSON.parse(storage.getItem(key));
     if (!m || typeof m !== 'object' || Array.isArray(m) || !Object.keys(m).length) return null;
     return Object.entries(m).every(([f, v]) => FIELDS.includes(f) && fits(columns, v)) ? m : null;
   } catch { return null; }
@@ -160,7 +165,7 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
     try { rows = ext === 'csv' || ext === 'txt' ? parseCsv(await file.text()) : await readSheet(file); }
     catch (e) { return msg('positions', e?.message || "Couldn't read that file."); }
     let out = parsePositions(rows);
-    if (out.needsMap) {
+    if (out.needsMap && out.headerRow >= 0) {
       const saved = loadMap(store, out.columns);
       if (saved) { const again = parsePositions(rows, saved, out.headerRow); if (!again.needsMap) out = again; }
     }
@@ -183,7 +188,7 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
     el.querySelectorAll('select[data-field]').forEach(s => { if (s.value !== '') map[s.dataset.field] = Number(s.value); });
     const out = parsePositions(st.mapping.rows, map, st.mapping.headerRow);
     if (out.needsMap) return msg('map', 'Point out the current value, and the symbol or the description.');
-    saveMap(store, st.mapping.columns, map);
+    if (st.mapping.headerRow >= 0) saveMap(store, st.mapping.columns, map);   // a file with no column names has nothing to key it by
     took(out, 'map');
   }
 
@@ -417,7 +422,9 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
     const name = (c, i) => c.trim() || `Column ${i + 1}`;
     return `<header class="hv-head">
       <h2>Which column <i>is which?</i></h2>
-      <p class="lead">This positions download has column names the page doesn’t know. Point out each one; the choice is kept for files with the same columns.</p>
+      <p class="lead">${headerRow < 0
+    ? 'This positions download has no column names. Point out what each column holds.'
+    : 'This positions download has column names the page doesn’t know. Point out each one; the choice is kept for files with the same columns.'}</p>
     </header>
     <div class="hv-map">
       <div class="fields">${FIELDS.map(f => `<label><span>${FIELD_LABELS[f][0]}</span>

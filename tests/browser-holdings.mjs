@@ -272,6 +272,27 @@ try {
     await until(async () => (await page.locator('#view-holdings tr.hrow').count()) === 2, 'the remembered columns used');
   });
 
+  await step('a file with no column names: every holding is kept, and nothing about it is saved under a key', async () => {
+    await restart(page);
+    const headerless = 'Z12345678,Joint,VOO,Sample 500 ETF,"$310,000.00"\nZ12345678,Joint,BND,Sample bond ETF,"$90,000.00"\nZ12345678,IRA,QQQ,Sample Nasdaq trust,"$50,000.00"\n';
+    const dt = await page.evaluateHandle(t => { const d = new DataTransfer(); d.items.add(new File([t], 'plain.csv', { type: 'text/csv' })); return d; }, headerless);
+    await page.locator('#view-holdings .drop').dispatchEvent('drop', { dataTransfer: dt });
+    const selects = page.locator('#view-holdings select[data-field]');
+    await until(async () => (await selects.count()) === 7, 'the column match screen');
+    assert.ok(!/12345678/.test(await page.locator('#view-holdings .peek').innerText()), 'the preview hides the account number');
+    await page.locator('select[data-field="acctNo"]').selectOption('0');
+    await page.locator('select[data-field="acct"]').selectOption('1');
+    await page.locator('select[data-field="sym"]').selectOption('2');
+    await page.locator('select[data-field="desc"]').selectOption('3');
+    await page.locator('select[data-field="value"]').selectOption('4');
+    await page.locator('[data-act="use-map"]').click();
+    await until(async () => (await page.locator('#view-holdings tr.hrow').count()) === 3, 'all three holdings, the first one too');
+    assert.equal(await rowOf(page, 'VOO').count(), 1);
+    const keys = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('lt:map:')));
+    assert.deepEqual(keys, ['lt:map:Holder|Code|What it is|Amount'], 'only the earlier file\'s column names, nothing from this one');
+    assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).match(/Z12345678|310,?000|Sample 500/), 'no account number, amount or name in the page store');
+  });
+
   await step('rows with no value are listed as left out, never as $0', async () => {
     await restart(page);
     await page.locator('input[data-in="positions"]').setInputFiles(join(tmp, 'novalue.csv'));
@@ -308,6 +329,10 @@ try {
       cached: await Promise.all((await caches.keys()).map(async k => (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname))),
     }));
     assert.ok(kept.keys.every(k => /^lt:(map|ti|figi):/.test(k)), kept.keys.join(', '));
+    // what follows lt:map: is column names only: no run of 4 digits, no amount, nothing from a row
+    const maps = kept.keys.filter(k => k.startsWith('lt:map:'));
+    assert.deepEqual(maps, ['lt:map:Holder|Code|What it is|Amount']);
+    for (const cell of maps[0].slice('lt:map:'.length).split('|')) assert.match(cell, /^[A-Za-z][A-Za-z ]*$/, cell);
     assert.deepEqual(kept.dbs, []);
     assert.deepEqual(kept.caches, ['lt-lib-v1']);
     assert.ok(kept.cached.flat().every(p => p.startsWith('/tests/fixtures/lib/')), kept.cached.flat().join(', '));

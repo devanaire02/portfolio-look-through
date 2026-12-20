@@ -1,6 +1,7 @@
 // A brokerage positions download (rows of text) to a household. Account numbers are used only to
 // tell accounts apart while reading; they are never stored.
 import { makeBook, newHousehold, cleanName } from './accounts.js';
+import { fixCusip } from './bonds.js';
 
 export const FIELDS = ['acctNo', 'acct', 'sym', 'desc', 'qty', 'value', 'basis'];
 
@@ -46,20 +47,11 @@ export function findHeader(rows) {
 
 const usable = map => map && map.value != null && (map.sym != null || map.desc != null);
 
-// Standard CUSIP check digit. Task 5 moves this next to the bond lookup.
-function isCusip(s) {
-  if (!/^[0-9A-Z*@#]{9}$/.test(s)) return false;
-  const val = c => (/\d/.test(c) ? +c : c === '*' ? 36 : c === '@' ? 37 : c === '#' ? 38 : c.charCodeAt(0) - 55);
-  let sum = 0;
-  for (let i = 0; i < 8; i++) { let v = val(s[i]); if (i % 2) v *= 2; sum += Math.floor(v / 10) + (v % 10); }
-  return (10 - (sum % 10)) % 10 === +s[8];
-}
-
 // A symbol cell is a ticker, a CUSIP, or a CUSIP Excel turned into a number (leading zeros lost).
 function identify(raw) {
   const s = raw.trim().toUpperCase();
-  if (/^\d{6,8}$/.test(s) && isCusip(s.padStart(9, '0'))) return { sym: null, cusip: s.padStart(9, '0') };
-  if (isCusip(s)) return { sym: null, cusip: s };
+  const cusip = fixCusip(s);
+  if (cusip) return { sym: null, cusip };
   return { sym: s || null, cusip: null };
 }
 

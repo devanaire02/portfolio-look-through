@@ -1,0 +1,95 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseCsv } from '../js/import/csv.js';
+import { readSheet } from '../js/import/sheet.js';
+import { parsePositions, findHeader, money, FIELDS } from '../js/import/positions.js';
+import { parseTyped } from '../js/import/typed.js';
+import { guessType, cleanName } from '../js/import/accounts.js';
+
+const read = f => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
+
+// SheetJS is a UMD file; the site loads it with a script tag, the tests evaluate it directly.
+const XLSX = (() => {
+  const exports = {};
+  new Function('exports', readFileSync(new URL('../vendor/xlsx.mini.min.js', import.meta.url), 'utf8'))(exports);
+  return exports;
+})();
+
+test('reads a positions download', () => {
+  const { household: h, skipped } = parsePositions(parseCsv(read('positions.csv')));
+  assert.deepEqual(h.accounts.map(a => [a.name, a.type]), [['Joint WROS - TOD', 'taxable'], ['ROLLOVER IRA', 'traditional'],
+    ['ROTH IRA', 'roth'], ['Health Savings Account', 'hsa'], ['Individual - TOD', 'taxable'], ['ROTH IRA (2)', 'roth']]);
+  assert.equal(h.holdings.length, 13); assert.equal(skipped, 3);
+  assert.equal(h.v, 1); assert.equal(h.settings.growth, 0.05);
+  const voo = h.holdings.find(x => x.sym === 'VOO'); assert.equal(voo.value, 310000); assert.equal(voo.basis, 250000); assert.equal(voo.qty, 500);
+  assert.equal(h.holdings.find(x => x.desc.startsWith('UNITED STATES')).cusip, '912828ZQ6');
+  assert.equal(h.holdings.find(x => x.desc.startsWith('NEW YORK')).sym, null);
+  assert.ok(h.holdings.find(x => x.sym === 'SPAXX').cash); assert.equal(h.holdings.find(x => /pending/i.test(x.desc)).value, -1200);
+  assert.ok(h.holdings.find(x => x.sym === 'FCASH').cash);
+  assert.equal(h.holdings.find(x => x.sym === 'VXUS').value, -500); assert.equal(h.holdings.find(x => x.sym === 'VXUS').qty, null);
+  assert.equal(h.holdings.find(x => x.sym === 'VXUS').acct, h.accounts[5].id);
+  const json = JSON.stringify(h); assert.ok(!/Z0000000|X1234/.test(json));
+});
+
+test('csv quirks: byte-order mark, quotes, line endings', () => {
+  assert.deepEqual(parseCsv('﻿a,b\r\n"x, y","say ""hi"""\n'), [['a', 'b'], ['x, y', 'say "hi"']]);
+  assert.deepEqual(parseCsv('a,"two\nlines"\nz'), [['a', 'two\nlines'], ['z']]);
+});
+
+test('the header can sit below a title', () => {
+  const found = findHeader(parseCsv(read('positions.csv')));
+  assert.equal(found.row, 2); assert.deepEqual(Object.keys(found.map).sort(), [...FIELDS].sort());
+});
+
+test('money in every shape', () => {
+  assert.equal(money('$(1,200.00)'), -1200); assert.equal(money('-$1,200.00'), -1200); assert.equal(money('($1,200.00)'), -1200);
+  assert.equal(money('--'), null); assert.equal(money('n/a'), null); assert.equal(money(''), null); assert.equal(money('1,234.5'), 1234.5);
+});
+
+test('unknown columns ask to be matched', () => {
+  const r = parsePositions([['Acct', 'Ticker Code', 'Mkt Val $'], ['IRA', 'VOO', '100']]);
+  assert.equal(r.needsMap, true); assert.deepEqual(r.columns, ['Acct', 'Ticker Code', 'Mkt Val $']); assert.equal(r.headerRow, 0);
+  const again = parsePositions([['Acct', 'Ticker Code', 'Mkt Val $'], ['IRA', 'VOO', '100']], { acct: 0, sym: 1, value: 2 }, 0);
+  assert.equal(again.household.holdings[0].value, 100); assert.equal(again.household.accounts[0].name, 'IRA');
+});
+
+test('a header without a value column asks to be matched', () => {
+  const r = parsePositions([['Symbol', 'Description', 'Quantity'], ['VOO', 'ETF', '5']]);
+  assert.equal(r.needsMap, true); assert.equal(r.guess.sym, 0);
+});
+
+test('a numeric CUSIP that lost its leading zero is restored', () => {
+  const rows = [['Symbol', 'Description', 'Current Value'], ['42712349', 'SOME BOND', '$1,000.00'], ['12345', 'NOT A CUSIP', '$5.00']];
+  const { household: h } = parsePositions(rows);
+  assert.equal(h.holdings[0].cusip, '042712349'); assert.equal(h.holdings[0].sym, null);
+  assert.equal(h.holdings[1].cusip, null); assert.equal(h.holdings[1].sym, '12345');
+});
+
+test('typed holdings', () => {
+  const a = parseTyped('VOO 310,000, VTSAX 240000; QQQ 120k\nRoth IRA:\nAVUV $155,000');
+  assert.equal(a.household.holdings.length, 4);
+  assert.equal(a.household.holdings[2].value, 120000); assert.deepEqual(a.household.accounts.map(x => x.name), ['Typed holdings', 'Roth IRA']);
+  assert.equal(a.household.accounts[1].type, 'roth'); assert.equal(a.household.holdings[3].acct, a.household.accounts[1].id);
+  const p = parseTyped('VOO 60%\nBND 40%', 500000); assert.deepEqual(p.household.holdings.map(x => x.value), [300000, 200000]);
+  assert.match(parseTyped('VOO 60%\nBND 200000').error, /dollars for all or percentages for all/);
+  assert.match(parseTyped('VOO 60%\nBND 30%').error, /add up to 90%/);
+  assert.ok(parseTyped('nothing here').error);
+});
+
+test('account types from names', () => {
+  for (const [n, t] of [['Roth 401(k)', 'roth'], ['Inherited IRA', 'traditional'], ['SEP-IRA', 'traditional'], ['HSA', 'hsa'],
+    ['Joint WROS - TOD', 'taxable'], ['Trust', 'taxable']]) assert.equal(guessType(n), t);
+});
+
+test('account numbers are cut from names', () => {
+  assert.equal(cleanName('Individual - TOD X12345678'), 'Individual - TOD');
+  assert.equal(cleanName('IRA *4821'), 'IRA'); assert.equal(cleanName('Joint #123456 TOD'), 'Joint TOD');
+});
+
+test('an xlsx sheet reads as text', async () => {
+  const ws = XLSX.utils.aoa_to_sheet([['Symbol', 'Description', 'Current Value'], ['012345', 'TEXT CELL', '$1,000.00'], ['VOO', 'ETF', '$2,000.00']]);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Positions');
+  const rows = await readSheet(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), XLSX);
+  assert.deepEqual(rows[1], ['012345', 'TEXT CELL', '$1,000.00']); assert.equal(rows.length, 3);
+});

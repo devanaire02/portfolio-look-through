@@ -10,13 +10,13 @@ import { BOND_TYPES, BOND_LABELS } from '../import/bonds.js';
 import { toFile, fromFile, fileName } from '../household.js';
 import { resolveAll } from '../resolve.js';
 import { SAMPLE } from '../sample.js';
-import { usd, date, esc } from '../format.js';
+import { usd, date, esc, safeUrl } from '../format.js';
 
 const TI_LINE = 'Some ETF holdings: TickerInside (tickerinside.com), CC BY 4.0';
 const HOW = { rule: 'sorted by its number', figi: 'from its lookup', words: 'from its description' };
 const FIXED = new Set(['muni', 'treasury', 'agency', 'corporate', 'cd']);   // the types with a coupon and a maturity
 const KIND_LABELS = { fund: 'Fund', stock: 'Stock', bond: 'Bond or CD', cash: 'Cash', other: 'Other' };
-const TYPE_LABELS = { taxable: 'Taxable', traditional: 'Traditional IRA or 401(k)', roth: 'Roth', hsa: 'HSA' };
+export const TYPE_LABELS = { taxable: 'Taxable', traditional: 'Traditional IRA or 401(k)', roth: 'Roth', hsa: 'HSA' };
 const FIELD_LABELS = {
   acctNo: ['Account number', 'Only tells accounts apart; never kept'], acct: ['Account name', ''],
   sym: ['Symbol or CUSIP', 'This or the description'], desc: ['Description', 'This or the symbol'],
@@ -239,7 +239,7 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, pane
 
   function statusHtml(x) {
     const s = statusFor(x), r = st.res.get(x.id);
-    const main = s.url ? esc(s.text).replace('TickerInside', `<a href="${esc(s.url)}" target="_blank" rel="noopener">TickerInside</a>`) : esc(s.text);
+    const link = safeUrl(s.url), main = link ? esc(s.text).replace('TickerInside', `<a href="${esc(link)}" target="_blank" rel="noopener">TickerInside</a>`) : esc(s.text);
     const subs = [s.note, bondLine(r)].filter(Boolean).map(t => `<span class="st-sub">${esc(t)}</span>`).join('');
     return { tone: s.tone, html: `<span class="st-main">${main}</span>${subs}` };
   }
@@ -524,6 +524,7 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, pane
   render();
   return {
     look,
+    sample: () => load(structuredClone(SAMPLE)),
     shown: () => { paintPanel(); },
     get ready() { return canLook(); },
     whenLib,

@@ -5,7 +5,7 @@ const GONE = "The fund library couldn't be reached, and no saved copy is here ye
 export class Library {
   constructor({ base, fetchImpl = globalThis.fetch?.bind(globalThis), cacheStore = globalThis.caches, cacheName = 'lt-lib-v1', timeoutMs = 8000 } = {}) {
     this.base = base; this.fetchImpl = fetchImpl; this.cacheStore = cacheStore; this.cacheName = cacheName; this.timeoutMs = timeoutMs;
-    this._cache = null; this._m = null; this._tickers = {}; this._fees = {}; this._stocks = null; this._docs = new Map();
+    this._cache = null; this._m = null; this.saved = false; this._names = null; this._tickers = {}; this._fees = {}; this._stocks = null; this._docs = new Map();
   }
 
   get manifest() { return this._m; }
@@ -42,8 +42,9 @@ export class Library {
     const [m, t, f, s] = await Promise.all(['manifest.json', 'tickers.json', 'fees.json', 'stocks.json'].map(x => this._get(x)));
     if (!m?.json || !t?.json || !f?.json) throw new Error(GONE);
     this._m = m.json; this._tickers = t.json; this._fees = f.json; this._stocks = s?.json || null;
-    this._docs.clear();
-    return { saved: [m, t, f, s].some(r => r?.saved), built: m.json.built, version: m.json.version };
+    this._docs.clear(); this._names = null;
+    this.saved = [m, t, f, s].some(r => r?.saved);
+    return { saved: this.saved, built: m.json.built, version: m.json.version };
   }
 
   fund(ticker) { return this._tickers[String(ticker ?? '').trim().toUpperCase()] || null; }
@@ -58,7 +59,22 @@ export class Library {
     return doc;
   }
 
+  // A series by its tickers and fund name ({ t: 'VTSAX · VTI', n }), for the funds a fund of funds holds; null if unknown.
+  seriesName(series) {
+    if (!this._names) {
+      this._names = new Map();
+      for (const [t, f] of Object.entries(this._tickers)) {
+        if (!f?.s) continue;
+        const e = this._names.get(f.s) || { t: [], n: String(f.n || '').replace(/\s+—\s+[^—]*$/, '') };
+        e.t.push(t); this._names.set(f.s, e);
+      }
+    }
+    const e = this._names.get(series);
+    return e ? { t: e.t.join(' · '), n: e.n } : null;
+  }
+
   usedTickerInside(docs) {
+    if (!docs) return false;
     for (const d of (docs instanceof Map ? docs.values() : docs)) if (d?.src === 'tickerinside') return true;
     return false;
   }

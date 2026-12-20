@@ -60,3 +60,15 @@ test('usedTickerInside is true when any document came from TickerInside', async 
   const a = await L.doc('S1'), b = { ...a, src: 'tickerinside' };
   assert.equal(L.usedTickerInside([a]), false); assert.equal(L.usedTickerInside([a, b]), true);
   assert.equal(L.usedTickerInside(new Map([['x', b]])), true); assert.equal(L.usedTickerInside([]), false); });
+
+test('a series is named by its tickers, for the funds a fund of funds holds', async () => { const L = lib(); await L.load();
+  assert.deepEqual(L.seriesName('S2'), { t: 'VTSAX · VTI', n: 'Sample Total Market Index Fund' });
+  assert.deepEqual(L.seriesName('S4'), { t: 'BND', n: 'Sample Total Bond Market ETF' });
+  assert.equal(L.seriesName('S404'), null); });
+
+test('usedTickerInside with no documents is false, not an error', async () => { const L = lib(); await L.load();
+  assert.equal(L.usedTickerInside(undefined), false); assert.equal(L.usedTickerInside(null), false); });
+
+test('the library remembers whether it opened from the saved copy', async () => {
+  const L = lib(); assert.equal(L.saved, false); await L.load(); assert.equal(L.saved, false);
+  const off = lib({ offline: true }); await off.load(); assert.equal(off.saved, true); });

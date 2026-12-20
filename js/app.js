@@ -10,12 +10,13 @@ import { createPresenter } from './present.js';
 import { footLine, openSources, closeSources, sourcesOpen } from './views/sources.js';
 import { esc } from './format.js';
 import * as threads from './views/threads.js';
+import * as overlap from './views/overlap.js';
 
 const $ = id => document.getElementById(id);
 const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // The parts of the Look-through tab, in order.
-const PARTS = [{ id: 'a', n: 1, name: 'Follow the money', view: threads }];
+const PARTS = [{ id: 'a', n: 1, name: 'Follow the money', view: threads }, { id: 'b', n: 2, name: 'Where funds overlap', view: overlap }];
 
 document.title = `${TOOL_NAME} · A.A.I. Research Intelligence`;
 $('tool-name').textContent = TOOL_NAME;
@@ -157,8 +158,9 @@ $('parts').addEventListener('click', e => {
   const b = e.target.closest('button[data-part]');
   if (!b || !state.look) return;
   const id = b.dataset.part;
-  if (presenter.presenting) presenter.go(presenter.beats.findIndex(x => x.part === id), true);
-  else { showPart(id); whole(id); }
+  const at = presenter.beats.findIndex(x => x.part === id);
+  if (presenter.presenting && at >= 0) presenter.go(at, true);
+  else { if (presenter.presenting) presenter.stop(); showPart(id); whole(id); }   // a part with no steps is shown whole
 });
 
 $('foot').addEventListener('click', e => {

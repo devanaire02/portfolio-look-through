@@ -12,7 +12,7 @@ import { Library } from '../js/library.js';
 import { resolveAll } from '../js/resolve.js';
 import { collectDocs } from '../js/views/holdings.js';
 import { lookThrough, lineUnit } from '../js/engine/lookthrough.js';
-import { stockGroups, pairs } from '../js/engine/overlap.js';
+import { stockGroups, pairs, grid, shared, dotRem } from '../js/engine/overlap.js';
 import { costs } from '../js/engine/costs.js';
 import { SAMPLE } from '../js/sample.js';
 import { usd, kd, pct } from '../js/format.js';
@@ -58,6 +58,10 @@ const underPath = await file('under.json', { accounts: [{ id: 'a1', name: 'Joint
 const gapPath = await file('gap.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [vooRow(100000)] });
 const S1gap = JSON.parse(await readFile(join(root, 'tests/fixtures/lib/h/S1.json'), 'utf8'));
 for (const side of ['long', 'net']) S1gap.x.alloc[side] = { cash: 0.2, us_stock: 0.6, intl_stock: 0, bond: 0, other: 0, not_classified: 0 };
+
+const holdRow = (id, sym, value) => ({ id, acct: 'a1', sym, cusip: null, desc: sym, value, qty: null, basis: null, cash: false, kind: null, bond: null });
+const onePath = await file('one.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'VOO', 100000)] });
+const twinPath = await file('twin.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'VTSAX', 100000), holdRow('h2', 'VTI', 50000), holdRow('h3', 'VOO', 80000)] });
 
 const server = spawn(process.execPath, ['tools/serve.mjs'], { cwd: root, env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
 const base = await new Promise((ok, no) => {
@@ -132,6 +136,15 @@ async function onSheet(page) {
   });
   assert.deepEqual(out, []);
 }
+// Part 2: everything sits inside the sheet's sides, and the view itself may scroll.
+async function onSheetB(page) {
+  const bad = await page.evaluate(() => {
+    const s = document.getElementById('sheet').getBoundingClientRect(), out = [];
+    for (const el of document.querySelectorAll('#view-b .ovc, #view-b .own table')) { const r = el.getBoundingClientRect(); if (r.left < s.left - 0.5 || r.right > s.right + 0.5) out.push(`${el.className || el.tagName} leaves the sheet's sides`); }
+    return out;
+  });
+  assert.deepEqual(bad, []);
+}
 // No two labels in the picture sit on top of each other.
 async function noOverlap(page) {
   const out = await page.evaluate(() => {
@@ -147,6 +160,23 @@ async function noOverlap(page) {
   assert.deepEqual(out, []);
 }
 
+
+// ----- part 2, Where funds overlap -----
+const GRID = grid(LT, GROUPS);
+const SHARED = shared(LT, GROUPS);
+const goPart = async (page, id) => { await page.locator(`#parts button[data-part="${id}"]`).click(); await until(async () => !(await page.locator(`#view-${id}`).getAttribute('hidden') !== null), `part ${id}`); };
+const gridInfo = page => page.evaluate(() => {
+  const own = document.querySelector('#view-b .own'), box = own.getBoundingClientRect(), root = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const rows = [...own.querySelectorAll('tbody tr')].filter(r => !r.hidden);
+  return {
+    heads: [...own.querySelectorAll('thead th.dt')].map(t => t.innerText.trim()),
+    rows: rows.length,
+    cut: rows.filter(r => r.getBoundingClientRect().bottom > box.bottom + 1).length,
+    dots: rows.map(r => [...r.querySelectorAll('td.dt')].map(td => { const i = td.querySelector('i'); return i ? +(i.getBoundingClientRect().width / root).toFixed(3) : 0; })),
+    funds: rows.map(r => +r.querySelector('.nf').textContent),
+  };
+});
+
 try {
   const A = await open();
   const { page } = A;
@@ -156,7 +186,7 @@ try {
     assert.equal(await page.locator('#view-holdings').isVisible(), false);
     assert.equal(await page.locator('#present').isVisible(), true);
     assert.equal(await page.locator('#full').isVisible(), false);
-    assert.equal(await page.locator('#parts button').count(), 1);
+    assert.equal(await page.locator('#parts button').count(), 2);
     assert.equal(await page.locator('#parts button[data-part="a"]').getAttribute('aria-current'), 'true');
     const unit = lineUnit(LT.positiveTotal);
     await text(page.locator('#view-a .key'), new RegExp(`\\${usd(unit)} in one of these five companies`));
@@ -200,11 +230,11 @@ try {
     await page.locator('#view-a h2').click();
   });
 
-  await step('Present: five steps, PageDown and PageUp step, one step settles before the next', async () => {
+  await step('Present: seven steps, PageDown and PageUp step, one step settles before the next', async () => {
     await page.locator('#present').click();
-    await until(async () => (await page.locator('#rail button').count()) === 5, 'five steps on the rail');
+    await until(async () => (await page.locator('#rail button').count()) === 7, 'seven steps on the rail');
     assert.deepEqual(await page.locator('#rail button').allInnerTexts(),
-      ['The funds', 'Opened up', nice(BIG.n), `${TOP.a.label} and ${TOP.b.label}`, 'The whole picture']);
+      ['The funds', 'Opened up', nice(BIG.n), `${TOP.a.label} and ${TOP.b.label}`, 'The whole picture', 'Overlap', 'Fund by fund']);
     assert.equal(await current(page), 0);
     assert.ok(await page.evaluate(() => document.body.classList.contains('presenting')));
     assert.equal(await page.locator('#notes').isVisible(), true);
@@ -297,6 +327,76 @@ try {
     await page.setViewportSize({ width: 1720, height: 1440 });
   });
 
+  await step('part 2: four cards, the first is the engine\'s top pair; the panel names it and the shared companies', async () => {
+    await goPart(page, 'b');
+    const cards = page.locator('#view-b .ovc');
+    assert.equal(await cards.count(), Math.min(4, pairs(GROUPS).length));
+    assert.equal(await cards.nth(0).locator('b').innerText(), pct(TOP.v, 0));
+    for (const [i, p] of pairs(GROUPS).slice(0, 4).entries()) {
+      assert.equal(await cards.nth(i).locator('b').innerText(), pct(p.v, 0));
+      assert.equal(await cards.nth(i).locator('span').innerText(), `${p.a.label} and ${p.b.label}`);
+    }
+    const t = await text(page.locator('#panel'), /The two funds that overlap most/);
+    assert.match(t, new RegExp(pct(TOP.v, 0)));
+    assert.match(t, new RegExp(`Companies that come through ${SHARED.k} or more funds`));
+    assert.match(t, new RegExp(`How many\\s*${SHARED.count}`));
+    assert.match(t, new RegExp(usd(SHARED.usd).replace('$', '\\$')));
+    assert.deepEqual(A.log.errors, []);
+  });
+
+  await step('part 2: the grid shows at most 18 whole rows, one column per fund, dots sized by the formula, empty cells empty', async () => {
+    const g = await gridInfo(page);
+    assert.ok(g.rows > 0 && g.rows <= 18, `${g.rows} rows`);
+    assert.equal(g.cut, 0, 'no row cut off');
+    assert.deepEqual(g.heads, GRID.cols.map(c => c.label));
+    assert.equal(g.heads.filter(h => h === 'VTSAX · VTI').length, 1, 'VTSAX and VTI share one column');
+    assert.ok(!g.heads.includes('VTI') && !g.heads.includes('VTSAX'));
+    const vmax = Math.max(...GRID.rows.slice(0, g.rows).flatMap(r => r.cells));
+    GRID.rows.slice(0, g.rows).forEach((r, i) => r.cells.forEach((v, j) => {
+      assert.ok(Math.abs(g.dots[i][j] - dotRem(v, vmax)) < 0.02, `dot ${i},${j}: ${g.dots[i][j]} vs ${dotRem(v, vmax)}`);
+      if (!v) assert.equal(g.dots[i][j], 0, 'a zero cell draws no dot');
+    }));
+    assert.deepEqual(g.funds, GRID.rows.slice(0, g.rows).map(r => GROUPS.filter(x => x.pos.has(r.company.k)).length));
+    await onSheetB(page);
+  });
+
+  await step('part 2 in Present: Overlap, then Fund by fund; Full view lands on the last', async () => {
+    await page.locator('#present').click();   // from part 2, Present starts at its first step
+    await until(async () => (await current(page)) === 5, 'its first step');
+    assert.equal(await page.locator('#view-b').isVisible(), true);
+    await text(page.locator('#notes'), new RegExp(`${pct(TOP.v, 0)} of what they hold is the same`));
+    assert.equal(await page.locator('#view-b .blk.wait').count(), 1, 'the grid waits');
+    await until(() => settled(page), 'settled');
+    await page.keyboard.press('PageDown');
+    assert.equal(await current(page), 6);
+    await text(page.locator('#notes'), /Every dot is a fund/);
+    assert.equal(await page.locator('#view-b .blk.wait').count(), 0);
+    await until(() => settled(page), 'settled');
+    await page.keyboard.press('PageUp');
+    assert.equal(await current(page), 5);
+    await until(() => settled(page), 'settled');
+    await page.keyboard.press('f');
+    assert.equal(await current(page), 6);
+    await text(page.locator('#panel'), /The two funds that overlap most/);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#view-b').isVisible(), true, 'stopping leaves the part on screen');
+    assert.equal(await page.locator('#view-b .blk.wait').count(), 0);
+  });
+
+  await step('part 2 fits at every window size and scrolls rather than cramming', async () => {
+    for (const viewport of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }, { width: 1147, height: 960 }, { width: 1280, height: 720 }, { width: 911, height: 512 }, { width: 1720, height: 1440 }]) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(450);
+      const g = await gridInfo(page);
+      assert.ok(g.rows >= 1 && g.rows <= 18, `${JSON.stringify(viewport)}: ${g.rows} rows`);
+      assert.equal(g.cut, 0, `${JSON.stringify(viewport)}: a row is cut off`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 0.5), true, 'page no wider than the window');
+      await onSheetB(page);
+    }
+    assert.deepEqual(A.log.errors, []);
+    await goPart(page, 'a');
+  });
+
   await step('Holdings goes back to the review, and Present hides there', async () => {
     await page.locator('#holdings').click();
     await page.locator('#view-holdings').waitFor();
@@ -341,6 +441,46 @@ try {
     assert.deepEqual(await page.locator('#rail button').allInnerTexts(), ['The fund', 'The whole picture']);
     await page.keyboard.press('Escape');
     await onSheet(page);
+    assert.deepEqual(A.log.errors, []);
+  });
+  await step('no stock funds: part 2 keeps its place and says so; Present skips it', async () => {
+    assert.equal(await page.locator('#parts button').count(), 2);
+    await goPart(page, 'b');
+    await text(page.locator('#view-b h2'), /No stock funds, so nothing overlaps/);
+    assert.equal(await page.locator('#view-b .ovc').count(), 0);
+    assert.equal(await page.locator('#view-b table').count(), 0);
+    await page.locator('#present').click();
+    assert.deepEqual(await page.locator('#rail button').allInnerTexts(), ['The fund', 'The whole picture']);
+    await page.keyboard.press('Escape');
+    assert.deepEqual(A.log.errors, []);
+  });
+  await step('one stock fund: the empty state names it', async () => {
+    await page.locator('#holdings').click();
+    await page.locator('[data-act="restart"]').click();
+    await page.locator('input[data-in="saved"]').setInputFiles(onePath);
+    await until(async () => (await page.locator('#view-holdings tr.hrow').count()) === 1, 'one row');
+    await page.locator('[data-act="look"]').click();
+    await looked(page);
+    await goPart(page, 'b');
+    await text(page.locator('#view-b h2'), /One stock fund, so nothing overlaps/);
+    await text(page.locator('#view-b .lead'), /VOO/);
+    await page.locator('#present').click();
+    assert.ok(!(await page.locator('#rail button').allInnerTexts()).some(t => /Overlap|Fund by fund/.test(t)), 'Present skips part 2');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(A.log.errors, []);
+  });
+  await step('VTSAX and VTI held together show one column, VTSAX · VTI', async () => {
+    await page.locator('#holdings').click();
+    await page.locator('[data-act="restart"]').click();
+    await page.locator('input[data-in="saved"]').setInputFiles(twinPath);
+    await until(async () => (await page.locator('#view-holdings tr.hrow').count()) === 3, 'three rows');
+    await page.locator('[data-act="look"]').click();
+    await looked(page);
+    await goPart(page, 'b');
+    const g = await gridInfo(page);
+    assert.deepEqual(g.heads.slice().sort(), ['VOO', 'VTSAX · VTI']);
+    assert.equal(await page.locator('#view-b .ovc').count(), 1);
+    assert.match(await page.locator('#view-b .ovc span').innerText(), /VTSAX · VTI/);
     assert.deepEqual(A.log.errors, []);
   });
   await step('a margin debit does not shrink the lines, and a total below zero still draws', async () => {

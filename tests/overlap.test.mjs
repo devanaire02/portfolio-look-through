@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lookThrough } from '../js/engine/lookthrough.js';
-import { stockGroups, overlapOf, pairs, shared, grid, contrast } from '../js/engine/overlap.js';
+import { stockGroups, overlapOf, pairs, shared, grid, contrast, dotRem } from '../js/engine/overlap.js';
 
 const near = (a, b, e = 1e-9) => Math.abs(a - b) < e;
 const side = o => ({ cash: 0, us_stock: 0, intl_stock: 0, bond: 0, other: 0, not_classified: 0, ...o });
@@ -90,4 +90,14 @@ test('contrast: lowest of two modest partners; boundaries count', () => {
     ({ groups } = build([['L', 900, doc('L', 1, [['K1', edge], ['K3', 1 - edge]])], ['X', 300, doc('X', 1, [['K1', edge], ['K9', 1 - edge]])]]));
     assert.equal(contrast(groups, groups).b.id, 'X');
   }
+});
+
+test('a dot is 0.35rem plus 1.15rem times the square root of its share of the largest cell; a zero cell has none', () => {
+  assert.ok(near(dotRem(100, 100), 1.5));
+  assert.ok(near(dotRem(25, 100), 0.35 + 1.15 * 0.5));
+  assert.ok(near(dotRem(1, 100), 0.35 + 1.15 * 0.1));
+  assert.equal(dotRem(0, 100), 0);
+  assert.equal(dotRem(-5, 100), 0);
+  assert.equal(dotRem(10, 0), 0);
+  assert.equal(dotRem(NaN, 100), 0);
 });

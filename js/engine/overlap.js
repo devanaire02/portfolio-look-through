@@ -73,3 +73,10 @@ export function contrast(groups, list) {
   if (modest) return modest;
   return all.filter(x => x.v > 0).sort((x, y) => x.v - y.v)[0] || null;
 }
+
+// A dot's diameter in rem: 0.35rem plus 1.15rem times the square root of its share of the largest cell.
+// A cell with no dollars draws no dot (0), not a tiny one.
+export function dotRem(usd, max) {
+  if (!(usd > 0) || !(max > 0)) return 0;
+  return 0.35 + 1.15 * Math.sqrt(Math.min(1, usd / max));
+}

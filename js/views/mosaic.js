@@ -6,8 +6,8 @@
 // Picking is page state only: it is never saved, and Present sets it for each step.
 import { usd, kd, pct, esc } from '../format.js';
 import { squarify } from '../treemap.js';
-import { overlapOf, contrast } from '../engine/overlap.js';
-import { homePanel, nice, word, count, through, throughText } from './panel.js';
+import { overlapOf, contrast, outsideShare } from '../engine/overlap.js';
+import { homePanel, nice, word, count, through, throughText, SHARES_NONE } from './panel.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MAX_TILES = 700;
@@ -42,6 +42,18 @@ function fitText(text, room, font) {
   let lo = 0, hi = text.length;
   while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (measure(text.slice(0, mid).trimEnd() + '…', font) <= room) lo = mid; else hi = mid - 1; }
   return lo >= 5 ? text.slice(0, lo).trimEnd() + '…' : '';
+}
+
+// The caption for swapping in a partner with little in common. The overlap figure alone doesn't say where the
+// partner's other weight goes, so that is measured: the partner's stock inside and outside the big fund.
+export function contrastSay(big, con) {
+  const b = con.b, lead = `Swap in ${b.label}: only ${pct(con.v, 0)} of their weight is in common`;
+  const out = outsideShare(b, big);
+  if (out > 0.5) return `${lead}, and most of ${b.label}'s stock is in companies ${big.label} does not hold.`;
+  // inside the big fund for most of it, but not at the same weights (the overlap is below what is inside)
+  let total = 0; for (const p of b.pos.values()) total += p;
+  if (out < 0.5 && con.v < total * (1 - out) - 1e-9) return `${lead}, though most of ${b.label}'s stock is in companies ${big.label} also holds, in different amounts.`;
+  return `${lead}.`;
 }
 
 export function create(el_, ctx) {
@@ -282,11 +294,11 @@ export function create(el_, ctx) {
   if (big) steps.push({ name: big.label, ids: [big.id], rings: false, say: `${big.label}: ${usd(big.usd)}, landing on ${count(landedOf([big.id]))} of the household's companies.` });
   if (partner) {
     steps.push({ name: `Add ${partner.label}`, ids: [big.id, partner.id], rings: false,
-      say: pv > 0 ? `Add ${partner.label}. The deeper gold tiles are companies both funds hold: ${pct(pv, 0)} of their weight lands in the same place.`
-        : `Add ${partner.label}. The two funds hold no companies in common.` });
+      say: pv >= SHARES_NONE ? `Add ${partner.label}. The deeper gold tiles are companies both funds hold: ${pct(pv, 0)} of their weight lands in the same place.`
+        : pv > 0 ? `Add ${partner.label}. The two funds hold almost no companies in common.` : `Add ${partner.label}. The two funds hold no companies in common.` });
     if (con && con.b !== partner) {
       steps.push({ name: `${big.label} and ${con.b.label}`, ids: [big.id, con.b.id], rings: false,
-        say: `Swap in ${con.b.label}: only ${pct(con.v, 0)} in common, so most of it goes to companies ${big.label} does not hold.` });
+        say: contrastSay(big, con) });
     }
   }
 

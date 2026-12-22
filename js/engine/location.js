@@ -64,24 +64,30 @@ function byStock(inside) {
   return groups;
 }
 
-// Places holdings of equal stock share. Together they take Roth and HSA room first; within what they take, each
-// stays in the account type it is in where it can.
-function shelter(group, room) {
-  let left = sum(group.map(x => x.usd));
-  const quota = TIERS.map(tier => {
-    const take = Math.min(left, sum(tier.map(t => room[t])));
-    left -= take;
-    return take;
-  });
+// Places the sheltered holdings. In stock order, each group of equal share claims Roth and HSA room, then traditional.
+// Then every holding, across all groups, stays in the account type it is in where its group's claim allows, so a
+// newcomer never pushes one out; the rest fill what is left.
+function shelter(groups, room) {
+  const free = TIERS.map(tier => sum(tier.map(t => room[t])));
+  for (const group of groups) {
+    let left = sum(group.map(x => x.usd));
+    const claim = free.map((open, i) => {
+      const take = Math.min(left, open);
+      left -= take; free[i] -= take;
+      return take;
+    });
+    for (const x of group) x.claim = claim;   // shared by the group, and drawn down as it is placed
+  }
   const pour = (x, type) => {
     const i = TIERS.findIndex(tier => tier.includes(type));
     if (i < 0) return;   // a taxable holding has no sheltered type of its own
-    const take = Math.min(x.usd, quota[i], room[type]);
+    const take = Math.min(x.usd, x.claim[i], room[type]);
     if (take <= DUST) return;
-    x.h.at[type] += take; room[type] -= take; quota[i] -= take; x.usd -= take;
+    x.h.at[type] += take; room[type] -= take; x.claim[i] -= take; x.usd -= take;
   };
-  for (const x of group) pour(x, x.h.type);
-  for (const x of group) for (const type of SHELTERED_FILL) pour(x, type);
+  const all = groups.flat();
+  for (const x of all) pour(x, x.h.type);
+  for (const x of all) for (const type of SHELTERED_FILL) pour(x, type);
 }
 
 // Fills `room` (dollars left by account type) with the movable holdings, writing where each one lands in `at`.
@@ -95,7 +101,7 @@ function fill(movable, room) {
     if (usd > 0) inside.push({ h, usd });
     if (h.r.value - usd > DUST) h.at.taxable += h.r.value - usd;
   }
-  for (const group of byStock(inside)) shelter(group, room);
+  shelter(byStock(inside), room);
 }
 
 export function place(rows, accounts) {

@@ -34,11 +34,13 @@ test('fills sheltered space highest drag first', () => {
 });
 
 test('roth gets the highest stock share', () => {
-  const out = at([row('bonds', 10000, 0.015, 'ro', { stock: 0 }), row('stocks', 10000, 0.010, 'tx', { stock: 1 }),
-    row('unknownShare', 10000, 0.012, 'tr', { stock: null }), row('cashlike', 10000, 0.001, 'tx')]);
-  // Sheltered space is 200: the two highest drags. Of them, neither has stock, so Roth takes the higher drag.
-  assert.equal(move(out, 'bonds'), undefined);
+  const out = at([row('bonds', 10000, 0.015), row('unknownShare', 10000, 0.012, 'tr', { stock: null }),
+    row('stocks', 10000, 0.010, 'tx', { stock: 1 }), row('cashlike', 10000, 0.001, 'ro')]);
+  // Sheltered room goes to the two highest drags. Neither has stock, so the IRA one stays and the other takes the Roth.
   assert.equal(move(out, 'unknownShare'), undefined);
+  assert.deepEqual(move(out, 'bonds').to, to(['roth', 10000]));
+  assert.deepEqual(move(out, 'cashlike').to, to(['taxable', 10000]));
+  near(out.saved, 140);
   const two = at([row('mixed', 10000, 0.015, 'ro', { stock: 0.2 }), row('stocks', 10000, 0.010, 'tx', { stock: 1 }),
     row('other', 10000, 0.001, 'tr', { stock: null })]);
   assert.deepEqual(move(two, 'stocks'), { id: 'stocks', from: 'taxable', to: to(['roth', 10000]) });
@@ -51,6 +53,14 @@ test('HSA room fills with Roth room, before traditional', () => {
     row('x', 10000, 0.001, 'hs'), row('y', 10000, 0.001, 'tr')]);
   assert.deepEqual(move(out, 'a').to, to(['hsa', 10000]));
   assert.deepEqual(move(out, 'b').to, to(['traditional', 10000]));
+});
+
+test('a lower-stock holding already in the Roth is not pushed into the HSA', () => {
+  const out = at([row('s', 10000, 0.02, 'tx', { stock: 1 }), row('r', 10000, 0.015, 'ro'), row('x', 10000, 0.001, 'hs')]);
+  assert.equal(move(out, 'r'), undefined);
+  assert.deepEqual(move(out, 's').to, to(['hsa', 10000]));
+  assert.deepEqual(move(out, 'x').to, to(['taxable', 10000]));
+  near(out.saved, 190);
 });
 
 test('splits the boundary holding', () => {
@@ -148,9 +158,11 @@ test('the same fund in two accounts stays where it is', () => {
   const out = at([row('vti-tx', 100, 0.003), row('vti-ro', 50, 0.003, 'ro')]);
   assert.deepEqual(out.moves, []);
   assert.equal(out.nothing, 'nothing-moves');
-  const big = at([row('vti-tx', 100000, 0.003), row('vti-ro', 50000, 0.003, 'ro')]);
-  assert.deepEqual(big.moves, []);
-  assert.equal(big.nothing, 'nothing-moves');
+  // With a real saving elsewhere, the sheltered copy of the fund still stays put.
+  const big = at([row('vti-tx', 100000, 0.003), row('vti-ro', 50000, 0.003, 'ro'), row('low', 10000, 0.001, 'tr')]);
+  assert.equal(move(big, 'vti-ro'), undefined);
+  assert.deepEqual(move(big, 'vti-tx').to, to(['taxable', 90000], ['traditional', 10000]));
+  near(big.saved, 20);
 });
 
 test('of two equal holdings, the one already sheltered stays', () => {

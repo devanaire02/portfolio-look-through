@@ -183,6 +183,21 @@ async function stepThrough(page, tab, problems) {
   };
   await until(() => settled(page), 'the first step to settle');
   await check(`${tab} step 1`);
+  // F from the first step shows the first part whole: its last step. (At the end, a last part of one step, as on
+  // Taxes & location, would leave F nothing to do.) Then a rail click jumps back to the first step.
+  const start = at;
+  const endOfFirst = await page.locator('#rail button').evaluateAll((bs, from) => {
+    const next = bs.findIndex((b, i) => i > from && b.classList.contains('part'));
+    return next < 0 ? bs.length - 1 : next - 1;
+  }, start);
+  if (tab === 'taxes') need(endOfFirst > start, `the first part on ${tab} has more than one step`);
+  await page.keyboard.press('f');
+  await until(async () => (await beatNow(page)).at === endOfFirst, `Full view (F) from the first step to step ${endOfFirst + 1}`);
+  await until(() => settled(page), 'Full view to settle');
+  await check(`${tab} full view of the first part`);
+  await page.locator('#rail button').nth(start).click();
+  await until(async () => (await beatNow(page)).at === start, 'back to the first step');
+  await until(() => settled(page), 'the first step to settle again');
   while (at < n - 1) {
     const before = at;
     await page.keyboard.press(keys[k++ % 3]);

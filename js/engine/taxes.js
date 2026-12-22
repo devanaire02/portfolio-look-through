@@ -53,7 +53,8 @@ function reportedOf(rec) {
   return null;
 }
 
-// Rule 1, real distributions: the trailing yield split by the tax makeup. Only when the makeup gives both kinds of
+// Rule 1, real distributions: the trailing yield split by the tax makeup, less the foreign tax credit it passes
+// through (placing, js/engine/location.js, counts the credit nowhere else). Only when the makeup gives both kinds of
 // gain distribution (a trailing yield can be mostly gains) and the fund's muni share is known.
 function fromDistributions(rec, p, c) {
   const yld = num(rec?.yld), m = rec?.mix, ltcg = num(m?.ltcg), stcg = num(m?.stcg);
@@ -145,14 +146,6 @@ function dragOf(r, rec, p, c, stand, standIn, taxFree) {
   }
 }
 
-// The foreign tax credit a year, as a fraction of value. Only a taxable account can use it. A fund on its own
-// distributions gives its own; any other fund takes its international share of the international stand-in's.
-function ftcOf(r, src, rec, p, stand) {
-  const credit = s => Math.max(0, (num(s?.mix?.ftc_pct) ?? 0) * (num(s?.yld) ?? 0));
-  if (src === 'distributions') return credit(rec);
-  return r?.kind === 'fund' && p ? share(p.long.intl_stock) * credit(stand?.get?.('intl_stock')) : 0;
-}
-
 // The stock share and the muni-exempt share, for placing holdings across accounts.
 function shapeOf(r, p, taxFree) {
   switch (r?.kind) {
@@ -186,12 +179,11 @@ export function taxes(h, res, docs, tax, stand, rates, opts) {
     const taxFree = r?.kind === 'cash' && TAX_FREE_NAME.test([r?.name, x.desc].filter(Boolean).join(' '));
     const row = { id: x.id, sym, name: r?.name || x.desc || sym, acct: a?.name ?? null, acctId: x.acct ?? null, acctType, value,
       kind: r?.kind ?? null, asset: r?.kind === 'trust' ? r.asset ?? null : null, ...shapeOf(r, p, taxFree),
-      drag: null, ftc: 0, usd: 0, sheltered, src: null, note: null, how: null, tcr: reportedOf(rec)?.t ?? null };
+      drag: null, usd: 0, sheltered, src: null, note: null, how: null, tcr: reportedOf(rec)?.t ?? null };
     rows.push(row);
     if (value < 0) { row.note = DEBIT; dCount += 1; dUsd += -value; continue; }   // a debit or pending outflow: no tax, and not a missing figure
     const d = dragOf(r, rec, p, c, stand, standIn, taxFree);
     row.drag = d.drag; row.src = d.src; row.note = d.note; row.how = d.how;
-    row.ftc = ftcOf(r, d.src, rec, p, stand);
     if (d.drag === null) { uCount += 1; uUsd += value; continue; }
     if (sheltered) { shelteredUsd += value * d.drag; continue; }
     row.usd = value * d.drag;
@@ -206,10 +198,14 @@ export function taxes(h, res, docs, tax, stand, rates, opts) {
 const COLLECTIBLES = new Set(['gold', 'silver', 'platinum', 'palladium']);
 const COLLECTIBLE_RATE = 0.28;   // the most a long-term collectibles gain is taxed, before the 3.8%
 
+// A precious-metal trust, and its long-term rate at the rates chosen: taxed as a collectible.
+export const isCollectible = r => COLLECTIBLES.has(r?.asset);
+export const collectibleRate = (rates, opts) => Math.min(COLLECTIBLE_RATE, opts.ord) + (opts.niit ? rates.niit : 0);
+
 function gainRate(r, term, rates, opts) {
   const n = opts.niit ? rates.niit : 0;
   if (term === 'short') return opts.ord + n;
-  return (COLLECTIBLES.has(r.asset) ? Math.min(COLLECTIBLE_RATE, opts.ord) : opts.qual) + n;
+  return isCollectible(r) ? collectibleRate(rates, opts) : opts.qual + n;
 }
 
 export function basis(rows, h, rates, opts) {

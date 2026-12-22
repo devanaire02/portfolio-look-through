@@ -5,7 +5,7 @@
 // saved client file carries it. Follows the view contract in js/views/threads.js, with ctx as for part 1
 // (js/views/taxes.js). An illustration at the rates shown, never a recommendation.
 import { usd, kd, pct, esc } from '../format.js';
-import { basis } from '../engine/taxes.js';
+import { basis, isCollectible, collectibleRate } from '../engine/taxes.js';
 import { taxesOf, holdingName, word } from './panel.js';
 import { isSheltered, bigClass } from './taxes.js';
 
@@ -16,6 +16,16 @@ const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'
 
 const gainsOf = ctx => basis(taxesOf(ctx).rows, ctx.h, ctx.rates, ctx.bracket.opts);
 export const applies = ctx => gainsOf(ctx).length > 0;
+
+// The rates behind the table, in a sentence: long-term, then short-term. A long-term gain on a precious-metal trust
+// is taxed as a collectible, so when any row is one, its rate is given too. gs are basis() results, rowOf finds a
+// taxes() row by id, o the bracket's options.
+export function rateNote(gs, rowOf, rates, o) {
+  const n = o.niit ? rates.niit : 0;
+  const metals = gs.some(g => g.term === 'long' && isCollectible(rowOf(g.id)))
+    ? ` (${pct(collectibleRate(rates, o), 1)} on a gold, silver, platinum or palladium trust, which is taxed as a collectible)` : '';
+  return `Long-term gains are taxed at ${pct(o.qual + n, 1)}${metals} and short-term at ${pct(o.ord + n, 1)} at the rates shown.`;
+}
 
 export function create(el, ctx) {
   const byId = new Map(ctx.h.holdings.map(x => [x.id, x]));
@@ -54,7 +64,6 @@ export function create(el, ctx) {
     const gs = gainsOf(ctx).sort((a, b) => b.gain - a.gain), { gains } = totals(gs), o = ctx.bracket.opts;
     const all = gs.length >= taxableHeld(), who = all ? 'The taxable holdings' : 'The taxable holdings with a cost basis';
     const max = Math.max(1, ...gs.map(g => Math.max(byId.get(g.id).basis, rowOf(g.id).value)));
-    const n = o.niit ? ctx.rates.niit : 0;
     el.innerHTML = `<div class="txp t3">
       <header><p class="kicker">If sold today</p><h2>${gains > 0 ? `${who} carry <b>${usd(gains)}</b> of gains.` : `${who} show no gain over their cost.`}</h2>
         <p class="lead">Cost basis as entered for the taxable account. The illustrated federal tax on a sale today sits beside each holding’s own yearly tax drag. A conversation for your advisor team and CPA.</p></header>
@@ -64,7 +73,7 @@ export function create(el, ctx) {
           <tbody>${gs.map(g => rowHtml(g, max)).join('')}</tbody></table>
       </section>
       <div class="p3key"><span><i class="bs"></i>Cost basis</span><span><i class="gn"></i>Gain</span><span><i class="cu"></i>Illustrated federal tax on the gain</span></div>
-      <p class="p3note">Purchase dates aren’t recorded here, so each gain counts as long-term unless switched. Long-term gains are taxed at ${pct(o.qual + n, 1)} and short-term at ${pct(o.ord + n, 1)} at the rates shown. The years compare the tax on a sale with the holding’s own tax drag from part 1; they are not a forecast.</p>
+      <p class="p3note">Purchase dates aren’t recorded here, so each gain counts as long-term unless switched. ${esc(rateNote(gs, rowOf, ctx.rates, o))} The years compare the tax on a sale with the holding’s own tax drag from part 1; they are not a forecast.</p>
     </div>`;
     root = el.querySelector('.txp'); drawn = null;
   }

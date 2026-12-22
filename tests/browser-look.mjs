@@ -21,7 +21,7 @@ import { taxes as taxEngine, basis as basisEngine } from '../js/engine/taxes.js'
 import { loadRates } from '../js/rates.js';
 import { taxInputs, ranked, leftOut, leftNotes } from '../js/views/taxes.js';
 import { place } from '../js/engine/location.js';
-import { NOTHING, bpsText, leftAll } from '../js/views/location.js';
+import { NOTHING, bpsText, leftAll, FTC_NOTE } from '../js/views/location.js';
 import { RESEARCH_RANGE } from '../js/engine/location.js';
 import { taxSource, taxNotes, taxLeftOut } from '../js/views/sources.js';
 import { FIGURES } from '../js/rates.js';
@@ -1081,7 +1081,7 @@ try {
     window.__copperLabels = root => {
       const sideOf = e => (e.closest('g.ill') ? 'ill' : 'today');
       const labels = [...root.querySelectorAll('.pic text.ab-tv')].map(t => ({ id: t.dataset.id, side: sideOf(t), t: t.textContent, r: t.getBoundingClientRect() }));
-      const cu = [...root.querySelectorAll('.pic rect.ab-tax, .pic rect.ab-ftc')].map(c => ({ id: c.dataset.id, side: sideOf(c), tax: +c.dataset.tax, taxable: c.classList.contains('ab-tax'), r: c.getBoundingClientRect() }));
+      const cu = [...root.querySelectorAll('.pic rect.ab-tax')].map(c => ({ id: c.dataset.id, side: sideOf(c), tax: +c.dataset.tax, taxable: c.classList.contains('ab-tax'), r: c.getBoundingClientRect() }));
       const over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
       return {
         coppers: cu.filter(c => c.taxable).map(c => ({ id: c.id, side: c.side, tax: c.tax, label: labels.find(l => l.id === c.id && l.side === c.side)?.t ?? null })),
@@ -2341,7 +2341,7 @@ try {
     }
   });
 
-  await step('part 2 with foreign tax credit: hatch, legend, credit note and panel rows; a sheltered block says credit given up, never tax; the note waits for the illustration', async () => {
+  await step('part 2 with foreign tax credit on the funds: counted once, in the drag, so today is part 1\'s taxable total; no credit marks, rows or figures, one plain note', async () => {
     const raw = JSON.parse(await readFile(join(root, 'tests/fixtures/lib/tax.json'), 'utf8'));
     for (const [k, v] of Object.entries(raw)) if (v.mix && k !== 'C4') v.mix.ftc_pct = 0.07;
     const body = JSON.stringify(raw);
@@ -2349,40 +2349,52 @@ try {
       fetchImpl: async url => { const f = url.slice(8); if (f === 'tax.json') return new Response(body);
         try { return new Response(await readFile(join(root, 'tests/fixtures/lib', f), 'utf8')); } catch { return new Response('', { status: 404 }); } } });
     await ftcLib.load();
-    const { P } = await engineOf(SAMPLE, ftcLib);
-    assert.ok(P.ftcToday >= 0.5, 'some credit is given up today');
+    const { t, P } = await engineOf(SAMPLE, ftcLib);
+    assert.ok(Math.abs(P.today - t.taxableUsd) < 1e-6, `part 2's today ${P.today} is part 1's taxable total ${t.taxableUsd}`);
+    assert.equal(P.nothing, null);
+    assert.notDeepEqual(t.taxableUsd, TAX(BR.top).taxableUsd, 'the credit changes the drag');
     const taxRoute = ['**/tests/fixtures/lib/tax.json*', route => route.fulfill({ status: 200, contentType: 'application/json', body })];
     const F = await open({ routes: [figRoute, taxRoute] });
     const pg = F.page;
     await looked(pg);
     await pg.locator('#tab-taxes').click();
     await taxesUp(pg);
+    // part 1's big number, then part 2's today: the same dollars
+    await until(async () => (await pg.locator('#panel .big').innerText()) === usd(t.taxableUsd), `part 1's big number ${usd(t.taxableUsd)}`);
     await goPart(pg, 't2');
-    await text(pg.locator('#view-t2 .pkey'), /Foreign tax credit given up inside the Rollover IRA, Roth IRA and HSA/);
-    const hatch = await pg.locator('#view-t2 .pic rect.ab-ftc').evaluateAll(rs => rs.map(r => r.getAttribute('fill')));
-    assert.ok(hatch.length > 0 && hatch.every(x => /^url\(#loc-h-\d+\)$/.test(x)), `hatched credit marks: ${hatch}`);
-    await text(pg.locator('#view-t2 .p2notes .n-ftc'), rx(`So today’s ${usd(P.today)} counts ${usd(P.ftcToday)} of credit given up inside them, and the illustration ${usd(P.ftcIllustrated)}.`));
     await text(pg.locator('#panel .k'), /^Illustrated, a year$/);
     const panel = (await pg.locator('#panel').innerText()).replace(/\s+/g, ' ');
-    assert.match(panel, rx(`Foreign tax credit given up, today inside the Rollover IRA, Roth IRA and HSA ${usd(P.ftcToday)}`));
-    assert.match(panel, rx(`Foreign tax credit given up, illustrated ${usd(P.ftcIllustrated)}`));
+    assert.match(panel, rx(`Today ${usd(t.taxableUsd)}`), panel);
+    assert.match(panel, rx(`Illustrated ${usd(P.illustrated)}`), panel);
+    assert.doesNotMatch(panel, /credit/i, 'no credit rows in the panel');
+    // no credit marks or legend item; one note, without a figure
+    assert.equal(await pg.locator('#view-t2 .pic rect.ab-ftc').count(), 0, 'no hatched marks');
+    assert.equal(await pg.locator('#view-t2 .pic pattern').count(), 0, 'no hatch pattern');
+    assert.equal(await pg.locator('#view-t2 .pkey i.cuo').count(), 0);
+    assert.doesNotMatch(await pg.locator('#view-t2 .pkey').innerText(), /credit/i);
+    await text(pg.locator('#view-t2 .p2notes .n-ftc'), rx(`Foreign tax credit. ${FTC_NOTE}`));
+    assert.doesNotMatch(await pg.locator('#view-t2 .p2notes .n-ftc').innerText(), /\$|\d/, 'the note names no figure');
+    assert.equal(await pg.locator('#view-t2 .p2notes p').filter({ hasText: /credit/i }).count(), 1, 'the credit is named once');
+    // copper only on the taxable account's blocks
+    const cu = await pg.locator('#view-t2 .pic rect.ab-tax').evaluateAll(rs => rs.map(r => r.closest('svg') && r.dataset.id));
+    assert.ok(cu.length > 0);
     const titles = await pg.locator('#view-t2 .pic rect.ab-blk title').allTextContents();
-    const shel = titles.filter(t => / in the (Rollover IRA|Roth IRA|HSA) · /.test(t) && !/no tax figures/.test(t));
-    const taxd = titles.filter(t => / in the Joint brokerage · /.test(t) && !/no tax figures/.test(t));
+    const shel = titles.filter(x => / in the (Rollover IRA|Roth IRA|HSA) · /.test(x) && !/no tax figures/.test(x));
+    const taxd = titles.filter(x => / in the Joint brokerage · /.test(x) && !/no tax figures/.test(x));
     assert.ok(shel.length > 0 && taxd.length > 0);
-    for (const t of shel) { assert.match(t, /of foreign tax credit given up a year$/); assert.doesNotMatch(t, /federal tax/, t); }
-    for (const t of taxd) assert.match(t, /federal tax a year$/);
-    // in Present the credit note, which states today's total and the illustration's, waits for the illustration
+    for (const x of shel) { assert.match(x, /nothing owed on it each year$/); assert.doesNotMatch(x, /credit|federal tax/, x); }
+    for (const x of taxd) assert.match(x, /federal tax a year$/);
+    assert.doesNotMatch(await pg.locator('#view-t2 .pic').getAttribute('aria-label') ?? '', /credit/i);
+    // Present: five beats, none naming the credit; beat 2 is today's federal tax, beat 4 the illustration's
     await pg.locator('#present').click();
-    const op = () => pg.locator('#view-t2 .p2notes .n-ftc').evaluate(e => getComputedStyle(e).opacity);
-    assert.equal(await op(), '0');
-    for (let i = 1; i <= 3; i++) {
-      await pg.keyboard.press('PageDown');
-      await until(() => settled(pg), 'the step to settle', 8000);
-      assert.equal(await op(), i < 3 ? '0' : '1', `step ${i + 1}`);
-      if (i === 1) await text(pg.locator('#notes'), rx(`solid for federal tax in the Joint brokerage, hatched for foreign tax credit given up inside the Rollover IRA, Roth IRA and HSA. In all, ${usd(P.today - P.ftcToday)} of federal tax and ${usd(P.ftcToday)} of credit given up at the rates shown.`));
-      if (i === 3) await text(pg.locator('#notes'), rx(P.ftcIllustrated >= 0.5 ? `carry ${usd(P.illustrated - P.ftcIllustrated)} a year in federal tax and give up ${usd(P.ftcIllustrated)} of foreign tax credit`
-        : `carry ${usd(P.illustrated)} a year in federal tax at the rates shown`));
+    for (let i = 0; i < 5; i++) {
+      if (i > 0) { await pg.keyboard.press('PageDown'); await until(() => settled(pg), 'the step to settle', 8000); }
+      const say = await pg.locator('#notes').innerText();
+      assert.doesNotMatch(say, /credit|hatched/i, `beat ${i + 1}: ${say}`);
+      if (i === 1) assert.match(say, rx(`The copper above each holding is its federal tax a year where it sits today: ${usd(P.today)} in all at the rates shown.`));
+      if (i === 3) assert.match(say, rx(`Illustrated, the same holdings carry ${usd(P.illustrated)} a year in federal tax at the rates shown.`));
+      if (i === 4) assert.match(say, rx(`That is ${usd(P.saved)} less a year`));
+      assert.equal(await pg.locator('#view-t2 .p2notes .n-ftc').evaluate(e => getComputedStyle(e).opacity), '1', `beat ${i + 1}: the note has no figure to wait for`);
     }
     await pg.keyboard.press('Escape');
     assert.deepEqual(F.log.errors, []);
@@ -2390,7 +2402,7 @@ try {
   });
 
   await step('part 2 nothing cases with holdings left out: all sheltered, and no tax figures at all; never a bare $0, and the left-out note where a total shows', async () => {
-    // all sheltered, one holding with no figures; the fixture gives up no credit, so no credit row
+    // all sheltered, one holding with no figures
     const sh = { accounts: [{ id: 'a1', name: 'Rollover IRA', type: 'traditional' }, { id: 'a2', name: 'Roth IRA', type: 'roth' }],
       holdings: [holdRow('h1', 'VOO', 300000), { ...holdRow('h2', 'BND', 200000), acct: 'a2' }, holdRow('h3', 'VXUS', 100000)] };
     const A = await engineOf(sh);

@@ -2,15 +2,15 @@
 // between them, laid out from what the engine places.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { place } from '../js/engine/location.js';
-import { layout, reasonOf, leftAll, NOTHING, bpsText, shareText, rangeWord, TYPES } from '../js/views/location.js';
+import { place, TYPES } from '../js/engine/location.js';
+import { layout, reasonOf, leftAll, NOTHING, bpsText, shareText, rangeWord, FTC_NOTE } from '../js/views/location.js';
 import { leftNotes } from '../js/views/taxes.js';
 
 const near = (a, b, msg) => assert.ok(typeof a === 'number' && Math.abs(a - b) < 1e-6, msg ?? `${a} is not ${b}`);
 const ACCTS = [{ id: 'tx', name: 'Brokerage', type: 'taxable' }, { id: 'ro', name: 'Roth IRA', type: 'roth' },
   { id: 'tr', name: 'IRA', type: 'traditional' }, { id: 'hs', name: 'HSA', type: 'hsa' }];
 const TYPE = { tx: 'taxable', ro: 'roth', tr: 'traditional', hs: 'hsa' };
-const row = (id, value, drag, acct = 'tx', more = {}) => ({ id, acctId: acct, acctType: TYPE[acct], value, drag, ftc: 0,
+const row = (id, value, drag, acct = 'tx', more = {}) => ({ id, acctId: acct, acctType: TYPE[acct], value, drag,
   sheltered: acct !== 'tx', stock: 0, exempt: 0, ...more });
 const both = rows => { const p = place(rows, ACCTS); return { p, L: layout(rows, ACCTS, p) }; };
 const sumBy = (list, f) => list.reduce((t, x) => t + f(x), 0);
@@ -64,15 +64,23 @@ test('within an account the holdings run most benefit first, the ones with no fi
   assert.deepEqual(L.ill.filter(b => b.t === 'traditional').map(b => b.id), ['A', 'N']);
 });
 
-test('the copper adds up to the engine\'s figures: drag in a taxable account, the credit given up when sheltered', () => {
+test('the copper adds up to the engine\'s figures: drag in a taxable account, nothing when sheltered', () => {
+  // a credit figure on a row, were one ever there, is never charged again
   const rows = [...SPLIT.slice(0, 3).map(r => (r.id === 'C' ? { ...r, ftc: 0.0004 } : r)), { ...SPLIT[3] }];
   rows[0] = { ...rows[0], ftc: 0.002 };
   const { p, L } = both(rows);
   near(sumBy(L.today, b => b.tax ?? 0), p.today);
   near(sumBy(L.ill, b => b.tax ?? 0), p.illustrated);
-  near(sumBy(L.today.filter(b => b.t !== 'taxable'), b => b.tax ?? 0), p.ftcToday);
-  near(sumBy(L.ill.filter(b => b.t !== 'taxable'), b => b.tax ?? 0), p.ftcIllustrated);
+  for (const b of [...L.today, ...L.ill].filter(x => x.t !== 'taxable' && x.tax != null)) assert.equal(b.tax, 0, `${b.id} sheltered in the ${b.t}`);
+  near(p.today, 120000 * 0.03 + 60000 * 0.002);
   assert.equal(L.today.find(b => b.id === 'N').tax, null, 'no figures is never a zero');
+});
+
+test('the foreign tax credit note names no figure and makes no recommendation', () => {
+  assert.doesNotMatch(FTC_NOTE, /\$|\d/);
+  assert.match(FTC_NOTE, /already counted in its tax drag/);
+  assert.match(FTC_NOTE, /only in a taxable account/);
+  assert.doesNotMatch(FTC_NOTE, /\b(should|need|sell|recommend)/i);
 });
 
 test('with nothing to place, the illustrated bar is today\'s and every thread stays', () => {

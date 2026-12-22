@@ -107,7 +107,7 @@ export function taxSource(row, rec, stand) {
 export function taxNotes({ sale = false } = {}) {
   return [
     'Reported tax costs: a fund’s prospectus reports its tax cost at the top federal rates. It is taken here as figured without the 3.8% tax on investment income, using the longest period the fund reports: 10 years first, then 5, then 1. It is then adjusted to the rates shown by the fund’s known shares of stocks, taxable bonds and cash; a fund with none of these known is used as reported.',
-    'Foreign tax credit: the foreign tax a fund pays counts as a credit a taxable account can claim. Grossing up the foreign income behind it isn’t modelled.',
+    'Foreign tax credit: the foreign tax a fund pays is a credit a taxable account can claim, and it is netted into a taxable holding’s tax drag, counted once. Inside an IRA, Roth or HSA no yearly federal tax is owed, so there is nothing to credit. Grossing up the foreign income behind it isn’t modelled.',
     'Payout year and tax makeup: the last year of payouts and the tax makeup’s year can differ, since the makeup comes from the fund’s latest year-end tax document. A fund’s payouts are used only when its tax makeup splits out its gain distributions, and not for a stock fund yielding over 6%, whose payouts likely include a large gain distribution. Those funds use their reported tax cost, or stand-in funds when none is reported.',
     ...(sale ? ['Holding period: purchase dates aren’t recorded here, so each gain in part 3 counts as long-term unless it is switched to short-term there.'] : []),
     'Federal only; no state tax.',

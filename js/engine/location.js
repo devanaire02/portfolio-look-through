@@ -1,18 +1,21 @@
 // The same holdings placed differently across the household's accounts: the holdings that gain the most from shelter
 // go to the sheltered accounts first, and within them the most stock goes to Roth and HSA room. Each account type
-// keeps its size. A dollar costs its tax drag in a taxable account, and in a sheltered one the foreign tax credit it
-// gives up there; so `today` differs from taxes().taxableUsd by the credit sheltered holdings give up now.
+// keeps its size. A dollar costs its tax drag a year in a taxable account and nothing in a sheltered one, so `today`
+// is taxes().taxableUsd and sheltering a dollar saves its drag. The foreign tax credit is counted once, inside the
+// drag: rule 1 nets it from the distributions, a fund's reported tax cost already takes it into account, and an
+// estimate inherits the international stand-in's net drag. Inside an IRA, Roth or HSA no yearly federal tax is owed,
+// so there is nothing to credit; that is why an international fund leans taxable.
 // An illustration only. Pure: no fetching, no DOM.
 export const RESEARCH_RANGE = { lo: 0.0005, hi: 0.0030 };   // a year, as a fraction of the household
 
-const TYPES = ['taxable', 'traditional', 'roth', 'hsa'];
+export const TYPES = ['taxable', 'traditional', 'roth', 'hsa'];
 const SHELTERED_FILL = ['roth', 'hsa', 'traditional'];   // the order stock-heavy holdings fill sheltered room
 const TIERS = [['roth', 'hsa'], ['traditional']];         // Roth and HSA room count as one for stock
 const SAME = 1e-12;        // benefits or stock shares this close are equal
 const WORTH_SHOWING = 1;   // dollars a year; a smaller saving moves nothing
 const MUNI_SHARE = 0.5;   // at least this much tax-free and the holding stays where it is
 const DUST = 0.005;       // under half a cent is float noise, not money
-const NO_TAX = 'No tax figures for this holding yet.';
+export const NO_TAX = 'No tax figures for this holding yet.';
 
 const sum = list => list.reduce((t, v) => t + v, 0);
 const zeros = () => Object.fromEntries(TYPES.map(t => [t, 0]));
@@ -28,22 +31,26 @@ function fixedWhy(r, type) {
   return null;
 }
 
-// What a dollar of a holding costs a year in each kind of account.
-const costIn = (r, type) => (type === 'taxable' ? r.drag : r.ftc ?? 0);
-const benefit = r => r.drag - (r.ftc ?? 0);   // what sheltering a dollar of it saves a year
+// Each holding's account type: its account's, else the row's own; a type not listed counts as taxable, as taxes()
+// counts it.
+export function accountType(accounts) {
+  const types = new Map((accounts || []).map(a => [a.id, a.type]));
+  return r => { const t = types.get(r.acctId) ?? r.acctType; return TYPES.includes(t) ? t : 'taxable'; };
+}
 
-// The yearly cost of dollars by account type, over the holdings with a tax figure; `ftc` is the sheltered part.
+// What a dollar of a holding costs a year in each kind of account: its drag in a taxable one, nothing in a sheltered
+// one. And what sheltering a dollar of it saves a year: its drag. A holding with no tax figures ranks last.
+export const costIn = (r, type) => (type === 'taxable' ? r.drag : 0);
+export const benefit = r => (r.drag == null ? -Infinity : r.drag);
+
+// The yearly cost of dollars by account type, over the holdings with a tax figure.
 function costOf(held, dollars) {
-  let all = 0, ftc = 0;
+  let all = 0;
   for (const h of held) {
     if (h.r.drag == null) continue;
-    for (const type of TYPES) {
-      const usd = dollars(h, type) * costIn(h.r, type);
-      all += usd;
-      if (type !== 'taxable') ftc += usd;
-    }
+    for (const type of TYPES) all += dollars(h, type) * costIn(h.r, type);
   }
-  return { all, ftc };
+  return all;
 }
 
 // Most benefit first. Ties go to the holding already sheltered, so nothing moves without a reason, then the larger
@@ -108,10 +115,9 @@ function fill(movable, room) {
 }
 
 export function place(rows, accounts) {
-  const types = new Map((accounts || []).map(a => [a.id, a.type]));
+  const typeOf = accountType(accounts);
   const held = rows.filter(r => r.value > 0).map(r => {
-    const t = types.get(r.acctId) ?? r.acctType;
-    const type = TYPES.includes(t) ? t : 'taxable';
+    const type = typeOf(r);
     return { r, type, why: fixedWhy(r, type), at: zeros() };
   });
   const room = zeros(), capacity = zeros();
@@ -129,12 +135,11 @@ export function place(rows, accounts) {
   // Nothing to move, or too little to show: the illustration is then today's picture, with no saving claimed.
   const nothing = SHELTERED_FILL.every(t => capacity[t] === 0) ? 'no-sheltered'
     : capacity.taxable === 0 ? 'no-taxable'
-      : moves.length === 0 || now.all - then.all < WORTH_SHOWING ? 'nothing-moves' : null;
-  const shown = nothing ? now : then;
-  const today = now.all, illustrated = shown.all;
+      : moves.length === 0 || now - then < WORTH_SHOWING ? 'nothing-moves' : null;
+  const today = now, illustrated = nothing ? now : then;
   const saved = nothing ? 0 : today - illustrated;
   const total = sum(held.map(h => h.r.value));
-  return { today, illustrated, ftcToday: now.ftc, ftcIllustrated: shown.ftc, saved, savedBps: total > 0 ? saved / total * 10000 : null,
+  return { today, illustrated, saved, savedBps: total > 0 ? saved / total * 10000 : null,
     moves: nothing ? [] : moves,
     fixed: held.filter(h => h.why).map(h => ({ id: h.r.id, why: h.why })), nothing };
 }

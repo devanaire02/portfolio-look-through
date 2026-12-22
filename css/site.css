@@ -162,6 +162,9 @@ svg text{font-family:var(--sans)}
 .panel .big .unit{display:block;font:400 1.04rem/1.45 var(--sans);letter-spacing:0;color:var(--mute);margin-top:.2rem}
 @container (max-height:640px){.panel .src.opt{display:none}}   /* the same dates are in the sources line below */
 @container (max-height:540px){.panel .big .unit{display:inline;margin-left:.7rem}.panel .rows div{padding:0}.panel h3{margin-top:.45rem;padding-top:.35rem}}
+/* a long unit keeps its own line under the number, and wraps rather than leave the panel */
+.panel .big .unit.long{white-space:normal}
+@container (max-height:540px){.panel .big .unit.long{display:block;margin-left:0}}
 .rows dt small{display:block;font-size:.8rem;line-height:1.3;color:var(--idle)}
 .pnote{font-size:.86rem;line-height:1.4;color:var(--idle);margin-top:.3rem}
 .pflags{margin-top:.5rem}
@@ -468,7 +471,7 @@ body.presenting .alltools,body.present .alltools{display:none}@media print{.allt
 .p3key i.cu{background:var(--cul)}
 
 /* part 2: same holdings, placed differently. Gold is the household's dollars (moves in gold, stays in grey, never a
-   lower opacity), copper federal tax, hatched copper the foreign tax credit given up inside a sheltered account. */
+   lower opacity), copper federal tax in the taxable account (a sheltered account owes none each year). */
 .pkey{flex:none;display:flex;flex-wrap:wrap;gap:.4rem 1.8rem;font-size:.86rem;color:var(--mute)}
 .pkey span{display:flex;align-items:center;gap:.5rem}
 .pkey i{display:inline-block;width:1.1rem;height:.7rem}
@@ -476,7 +479,6 @@ body.presenting .alltools,body.present .alltools{display:none}@media print{.allt
 .pkey i.go{height:0;border-top:1.5px solid var(--line);width:1.6rem}
 .pkey i.gr{height:0;border-top:1.5px solid #cdc6b8;width:1.6rem}
 .pkey i.cu{background:var(--cul)}
-.pkey i.cuo{border:1.5px solid var(--cul);background:repeating-linear-gradient(135deg,transparent 0 3px,#e2b593 3px 4px)}
 .pic{position:relative;flex:1 1 auto;min-height:19rem}
 .pic svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .pic svg text{fill:var(--ink);font-family:var(--sans)}
@@ -489,7 +491,6 @@ body.presenting .alltools,body.present .alltools{display:none}@media print{.allt
 .pic .ab-tk.sm{font-size:.68rem}
 .pic .nar .ab-tk{font-size:.72rem}
 .pic .ab-tax{fill:var(--cul)}
-.pic .ab-ftc{stroke:var(--cul);stroke-width:1}
 .pic .ab-tv{font:300 .98rem var(--serif);fill:var(--cu);font-variant-numeric:lining-nums}
 .pic .ab-ld{stroke:var(--cul);stroke-width:.8}
 .pic .ab-an{font-size:.92rem;font-weight:600}
@@ -544,10 +545,9 @@ body.presenting .alltools,body.present .alltools{display:none}@media print{.allt
 .t2:not(.k3) .pic .cu-i{transform:scaleY(0);transition:transform 0s .45s}
 .pic .sv,.t2 .gauge{transition:opacity .7s var(--ease)}
 .t2:not(.k4) .pic .sv,.t2:not(.k4) .gauge{opacity:0;transition:opacity .45s var(--ease)}
-/* a note that states a figure waits for the step that shows it: what the totals leave out with today's copper,
-   the credit note (today's total and the illustration's) with the illustration */
-.p2notes .n-left,.p2notes .n-ftc{transition:opacity .7s var(--ease)}
-.t2:not(.k1) .p2notes .n-left,.t2:not(.k3) .p2notes .n-ftc{opacity:0;transition:opacity .45s var(--ease)}
+/* a note that states a figure waits for the step that shows it: what the totals leave out with today's copper */
+.p2notes .n-left{transition:opacity .7s var(--ease)}
+.t2:not(.k1) .p2notes .n-left{opacity:0;transition:opacity .45s var(--ease)}
 @container (max-height:660px){.t2>header .lead{display:none}}   /* a short sheet keeps the picture; the panel says the same */
 @container (max-height:560px){.pkey{font-size:.8rem;gap:.3rem 1.2rem}.p2notes p{font-size:.82rem}}
 @container (max-width:44rem){.p2foot{grid-template-columns:minmax(0,1fr)}.pkey{gap:.3rem 1rem}}

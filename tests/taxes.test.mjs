@@ -353,26 +353,17 @@ test('stock and exempt shares stay between 0 and 1', () => {
   assert.ok(s.stock <= 1); assert.equal(s.stock, 1);
 });
 
-test('ftc: the foreign tax credit a taxable account can use', () => {
+test('the foreign tax credit lives in the drag alone: no row carries a credit of its own', () => {
   const foreign = doc({ intl_stock: 1 });
   const rule1 = oneFund({ yld: 0.045, mix: mix({ qdi: 0.6, s199a: 0, ftc_pct: 0.07 }) }, foreign);
   assert.equal(rule1.src, 'distributions');
-  near(rule1.ftc, 0.00315);
-
-  // Estimated from stand-ins: the fund's international share of the international stand-in's credit.
-  const stand = { ...STAND, intl_stock: { yld: 0.03, mix: mix({ qdi: 0.585, s199a: 0, ftc_pct: 0.1 }) } };
-  const one = (s, d = doc({ us_stock: 0.6, intl_stock: 0.4 })) => run({ holdings: [hold('h1', 'F', 100000)],
-    res: { h1: fund('C1', 'S1') }, docs: { S1: d }, stand: s }).rows[0];
-  assert.equal(one(stand).src, 'estimate');
-  near(one(stand).ftc, 0.0012);
-  assert.equal(one({ ...STAND, intl_stock: { yld: 0.03, mix: mix({ qdi: 0.585, s199a: 0 }) } }).ftc, 0);   // no credit on the stand-in
-  assert.equal(one({ ...STAND, intl_stock: undefined }).ftc, 0);
-  assert.equal(one({ ...stand, intl_stock: { yld: 0.03, mix: mix({ ftc_pct: -0.1 }) } }).ftc, 0);
-
-  assert.equal(oneFund({ yld: 0.038, mix: mix({ qdi: 0, s199a: 0, ftc_pct: 0 }) }, doc({ bond: 1 })).ftc, 0);
-  const others = run({ holdings: [hold('b', 'BOND', 1000), hold('s', 'STK', 1000), hold('d', 'DEBIT', -5)],
-    res: { b: { kind: 'bond', bondType: 'treasury' }, s: { kind: 'stock' } }, stand }).rows;
-  assert.deepEqual(others.map(r => r.ftc), [0, 0, 0]);
+  near(rule1.drag, 0.045 * (0.6 * 0.20 + 0.4 * 0.37 + 0.038) - 0.07 * 0.045);
+  assert.equal('ftc' in rule1, false);
+  // an estimate inherits the international stand-in's net drag for its international share
+  const est = run({ holdings: [hold('h1', 'F', 100000)], res: { h1: fund('C1', 'S1') }, docs: { S1: doc({ intl_stock: 1 }) }, stand: STAND }).rows[0];
+  assert.equal(est.src, 'estimate');
+  near(est.drag, D_VXUS);
+  assert.equal('ftc' in est, false);
 });
 
 test('how: what each figure rests on, for the sources drawer', () => {

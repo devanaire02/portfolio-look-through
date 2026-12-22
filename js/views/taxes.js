@@ -100,6 +100,28 @@ export const ratesLine = r => `Federal rates for ${r.year}, last verified ${date
 export const ranked = rows => [...rows].sort((a, b) => (b.drag ?? -1) - (a.drag ?? -1) || b.value - a.value);
 
 // The longest period the fund reports its own tax cost for: '10', '5', '1' or null.
+// What the totals leave out, by where it sits: holdings with no tax figure yet, and debit or pending amounts (no tax
+// on them). For the taxable accounts it reconciles: taxableBase + unknown.usd - debits.usd = value.
+export function leftOut(t) {
+  const part = sheltered => {
+    const rows = t.rows.filter(r => !!r.sheltered === sheltered);
+    const none = rows.filter(r => r.value >= 0 && r.drag == null), debit = rows.filter(r => r.value < 0);
+    return { value: rows.reduce((s, r) => s + r.value, 0),
+      unknown: { count: none.length, usd: none.reduce((s, r) => s + r.value, 0) },
+      debits: { count: debit.length, usd: debit.reduce((s, r) => s - r.value, 0) } };
+  };
+  return { taxable: part(false), sheltered: part(true) };
+}
+// The same, as short notes: for the total row ('short') or as sentences for the panel.
+export function leftNotes(p, sentences = false) {
+  const u = p.unknown, d = p.debits, one = n => n === 1, out = [];
+  if (u.count) out.push(sentences ? `${plural(u.count, 'holding')}, ${usd(u.usd)}, ${one(u.count) ? 'has' : 'have'} no tax figures yet and ${one(u.count) ? 'is' : 'are'} left out.`
+    : `${plural(u.count, 'holding')}, ${usd(u.usd)}, left out: no tax figures yet`);
+  if (d.count) out.push(sentences ? `${plural(d.count, 'debit or pending amount')}, ${usd(d.usd)}, ${one(d.count) ? 'is' : 'are'} left out: no tax on ${one(d.count) ? 'it' : 'them'}.`
+    : `${plural(d.count, 'debit or pending amount')}, ${usd(d.usd)}, left out: no tax on ${one(d.count) ? 'it' : 'them'}`);
+  return out;
+}
+
 export const tcrYears = rec => ['10', '5', '1'].find(y => typeof rec?.tcr?.[y] === 'number' && rec.tcr[y] >= 0) ?? null;
 
 // The headline over the table: the taxable holding whose share of the tax most outruns its share of the money.
@@ -167,11 +189,11 @@ export function create(el, ctx) {
 
   function tableHtml(t) {
     const rows = ranked(t.rows), max = Math.max(1e-9, ...rows.map(r => r.drag ?? 0));
-    const u = t.unknown, known = t.taxableBase > 0, anyTaxable = t.rows.some(r => !r.sheltered && r.value > 0);
+    const known = t.taxableBase > 0, anyTaxable = t.rows.some(r => !r.sheltered && r.value > 0);
     const tot = anyTaxable ? `<tr class="tot"><td>${many ? 'Taxable accounts' : 'Taxable account'}, together</td><td></td>
       <td class="dg"><div class="dgw"><div class="dgb none"></div><output>${known ? pct(t.taxableUsd / t.taxableBase, 2) : '—'}</output></div></td>
       <td class="ty r">${known ? usd(t.taxableUsd) : '—'}</td>
-      <td colspan="2" class="nt">${u.count ? `${plural(u.count, 'holding')}, ${usd(u.usd)}, left out: no tax figures yet` : ''}</td></tr>` : '';
+      <td colspan="2" class="nt">${esc(leftNotes(leftOut(t).taxable).join('; '))}</td></tr>` : '';
     return `<table class="dragt">
       <thead><tr><th>Holding</th><th>Account</th><th>Tax drag, a year</th><th class="r">Tax a year</th><th>Source</th><th class="r">Fund’s own reported tax cost</th></tr></thead>
       <tbody>${rows.map(r => rowHtml(r, max)).join('')}${tot}</tbody></table>`;
@@ -190,32 +212,34 @@ export function create(el, ctx) {
 
   // ----- the panel -----
   function panel() {
-    const t = taxesOf(ctx), u = t.unknown, known = t.taxableBase > 0, r = ctx.rates;
+    const t = taxesOf(ctx), L = leftOut(t), known = t.taxableBase > 0, r = ctx.rates;
     const n = k => t.rows.filter(x => x.src === k).length;
-    const partial = t.rows.some(x => !x.sheltered && x.value >= 0 && x.drag == null);
+    const partial = L.taxable.unknown.count > 0;
     const big = known ? usd(t.taxableUsd) : '—';
     return `
     <p class="k">Federal tax a year, ${many ? 'taxable accounts' : 'taxable account'}</p>
     <p class="big cu${bigClass(big)}">${big}</p>
     <p class="say">${known ? `<span class="cu">${pct(t.taxableUsd / t.taxableBase, 2)}</span> of the <b>${usd(t.taxableBase)}</b>${partial ? ' with tax figures' : ''} in the ${esc(taxableNames)}`
       : esc(strip(headline(t)))}</p>
-    ${u.count ? `<p class="pnote">${plural(u.count, 'holding')}, ${usd(u.usd)}, ${u.count === 1 ? 'has' : 'have'} no tax figures yet and ${u.count === 1 ? 'is' : 'are'} left out.</p>` : ''}
+    ${leftNotes(L.taxable, true).map(x => `<p class="pnote">${esc(x)}</p>`).join('')}
     <h3>Where the figures come from</h3>
     <dl class="rows">${['distributions', 'reported', 'estimate'].map(k => `
       <div><dt>${srcLabel(k)}<small>${SRC_SAY[k]}</small></dt><dd>${plural(n(k), 'holding')}</dd></div>`).join('')}
     </dl>
     ${shelter.length ? `<h3>In ${esc(shelterWhere)}</h3>
     <dl class="rows"><div class="c"><dt>The same drag, if taxed each year</dt><dd>${usd(t.sheltered.usd)}</dd></div></dl>
-    <p class="pnote">Nothing is owed on it each year inside them.</p>` : ''}
+    <p class="pnote">Nothing is owed on it each year inside them.</p>
+    ${leftNotes(L.sheltered, true).map(x => `<p class="pnote">${esc(x)}</p>`).join('')}` : ''}
     <p class="src">${esc(ratesLine(r))}: ${esc(r.src)}. Federal only; no state tax.</p>`;
   }
 
   // ----- the steps -----
   const steps = () => {
-    const t = taxesOf(ctx), known = t.taxableBase > 0, u = t.unknown;
+    const t = taxesOf(ctx), known = t.taxableBase > 0, u = t.unknown, L = leftOut(t);
+    const tx = leftNotes(L.taxable, true);
     return [
       { id: 'big', name: 'What taxes take a year', say: known
-        ? `At the rates shown, the holdings in the ${taxableNames} carry about ${usd(t.taxableUsd)} a year in federal tax on what they pay out: ${pct(t.taxableUsd / t.taxableBase, 2)} of ${usd(t.taxableBase)}.`
+        ? `At the rates shown, the holdings in the ${taxableNames} carry about ${usd(t.taxableUsd)} a year in federal tax on what they pay out: ${pct(t.taxableUsd / t.taxableBase, 2)} of the ${usd(t.taxableBase)}${L.taxable.unknown.count ? ' with tax figures' : ''}.${tx.length ? ` ${tx.join(' ')}` : ''}`
         : strip(headline(t)) },
       { id: 'table', name: 'Holding by holding', say: `Ranked by tax drag. ${strip(headline(t, label))}${u.count ? ` ${plural(u.count, 'holding')} with no tax figures ${u.count === 1 ? 'is' : 'are'} left out of the totals.` : ''}` },
     ];

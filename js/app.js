@@ -160,8 +160,11 @@ const presenter = createPresenter({
   onShow: (b, instant) => {
     if (b.part === 'costs') return state.costs.view.beat(b.i, instant || reduced());
     if (isTaxPart(b.part)) {
-      if (b.part !== state.taxes.part) showTaxPart(b.part);
-      return state.taxes.views[b.part].beat(b.i, instant || reduced());
+      const moved = b.part !== state.taxes.part, v = state.taxes.views[b.part];
+      if (moved) showTaxPart(b.part);
+      const done = v.beat(b.i, instant || reduced());
+      if (moved) setPanel(v.panel());   // a step into another part brings that part's panel, whichever step it is
+      return done;
     }
     if (b.part !== state.look?.part) showPart(b.part);
     return state.look.views[b.part].beat(b.i, instant || reduced());

@@ -19,7 +19,7 @@ import { SAMPLE } from '../js/sample.js';
 import { usd, kd, pct } from '../js/format.js';
 import { taxes as taxEngine, basis as basisEngine } from '../js/engine/taxes.js';
 import { loadRates } from '../js/rates.js';
-import { taxInputs, ranked } from '../js/views/taxes.js';
+import { taxInputs, ranked, leftOut, leftNotes } from '../js/views/taxes.js';
 
 const PW = process.env.PW;
 if (!PW) { console.error('Set PW to a Playwright package folder.'); process.exit(2); }
@@ -1566,7 +1566,14 @@ try {
     await text(page.locator('#foot'), /^Federal rates for 2026, last verified Dec 19, 2026\. Trailing yields from Tiingo/);
     await text(page.locator('#panel'), /The same drag, if taxed each year/);
     assert.match(await page.locator('#panel').innerText(), rx(usd(TOPX.sheltered.usd)));
-    if (TOPX.unknown.count) assert.match(await page.locator('#panel').innerText(), rx(`${TOPX.unknown.count} holdings, ${usd(TOPX.unknown.usd)}, have no tax figures yet`));
+    // what is left out is counted where it sits: the taxable total reconciles to the taxable value
+    const L = leftOut(TOPX), taxableValue = sum(TAXABLE_HELD, x => x.value);
+    assert.ok(L.taxable.unknown.count > 0 && L.taxable.unknown.count < TOPX.unknown.count, 'the fixture has holdings with no figure on both sides');
+    assert.equal(TOPX.taxableBase + L.taxable.unknown.usd - L.taxable.debits.usd, taxableValue);
+    assert.equal(await page.locator('#view-t1 tr.tot td.nt').innerText(), `${L.taxable.unknown.count} holdings, ${usd(L.taxable.unknown.usd)}, left out: no tax figures yet`);
+    const notes = await page.locator('#panel .pnote').allInnerTexts();
+    assert.deepEqual(notes, [...leftNotes(L.taxable, true), 'Nothing is owed on it each year inside them.', ...leftNotes(L.sheltered, true)]);
+    assert.match(await page.locator('#panel .say').innerText(), rx(`of the ${usd(TOPX.taxableBase)} with tax figures in the Joint brokerage`));
     assert.deepEqual(await saved(page), null, 'nothing is saved until a switch is pressed');
   });
 
@@ -1605,6 +1612,7 @@ try {
     assert.deepEqual(await page.locator('#rail button').allInnerTexts(), ['What taxes take a year', 'Holding by holding', 'If sold today']);
     assert.equal(await current(page), 0);
     await text(page.locator('#notes'), rx(`about ${usd(TAX(BR.top).taxableUsd)} a year in federal tax`));
+    { const L = leftOut(TAX(BR.top)); await text(page.locator('#notes'), rx(`of the ${usd(TAX(BR.top).taxableBase)} with tax figures. ${leftNotes(L.taxable, true).join(' ')}`)); }
     await until(async () => (await page.locator('#view-t1 .tx-table').evaluate(e => getComputedStyle(e).opacity)) === '0', 'the table to be quiet');
     await page.keyboard.press('PageDown');
     await until(() => settled(page), 'the step to settle');
@@ -1625,12 +1633,24 @@ try {
     assert.equal(await current(page), 2, 'the last step stays');
     await page.keyboard.press('PageUp'); await until(() => settled(page), 'settle');
     assert.equal(await page.locator('#view-t1').isVisible(), true);
+    await text(page.locator('#panel .k'), /^Federal tax a year, taxable account$/);   // part 1's panel comes back with its table
+    assert.doesNotMatch(await page.locator('#panel').innerText(), /sale today/);
     await page.keyboard.press('PageUp'); await until(() => settled(page), 'settle');
     assert.equal(await current(page), 0);
     await page.keyboard.press('F');
     assert.equal(await current(page), 1, 'Full view is the last step of the part shown');
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.body.classList.contains('presenting')), false);
+    // started from part 3, a step back brings part 1's panel too
+    await goPart(page, 't3');
+    await page.locator('#present').click();
+    assert.equal(await current(page), 2);
+    await text(page.locator('#panel .k'), /sale today/);
+    await page.keyboard.press('ArrowLeft'); await until(() => settled(page), 'settle');
+    assert.equal(await current(page), 1);
+    await text(page.locator('#panel .k'), /^Federal tax a year, taxable account$/);
+    await page.keyboard.press('Escape');
+    await goPart(page, 't1');
   });
 
   await step('part 3: each taxable holding\'s gain, the tax on a sale at the rates shown, the years of drag; Short-term rides in the saved client file', async () => {
@@ -1689,6 +1709,28 @@ try {
     assert.equal(figHits.length, 2, 'once before the reload and once after it');
     assert.deepEqual(T.log.outside, []); assert.deepEqual(T.log.errors, []); assert.deepEqual(T.log.bad, []);
     await T.ctx.close();
+  });
+
+  await step('a debit is counted on its own, and the left-out notes sit with their accounts', async () => {
+    const dPath = await file('debit-tax.json', { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }, { id: 'a2', name: 'Roth', type: 'roth' }],
+      holdings: [holdRow('h1', 'VOO', 300000), holdRow('h2', 'AGTHX', 100000), cashRow('h3', -50000), { ...holdRow('h4', 'AVUV', 80000), acct: 'a2' }, { ...holdRow('h5', 'BND', 200000), acct: 'a2' }] });
+    const D = await open({ query: '?lib=/tests/fixtures/lib/', routes: [figRoute] });
+    const dp = D.page;
+    await dp.locator('input[data-in="saved"]').setInputFiles(dPath);
+    await until(async () => (await dp.locator('#view-holdings tr.hrow').count()) === 5, 'five rows');
+    await until(async () => await dp.locator('[data-act="look"]').isEnabled(), 'the button');
+    await dp.locator('[data-act="look"]').click();
+    await looked(dp);
+    await dp.locator('#tab-taxes').click();
+    await taxesUp(dp);
+    assert.equal(await dp.locator('#view-t1 tr.tot td.nt').innerText(), '1 holding, $100,000, left out: no tax figures yet; 1 debit or pending amount, $50,000, left out: no tax on it');
+    await until(async () => (await dp.locator('#panel .pnote').count()) > 0, 'the panel notes');
+    assert.deepEqual(await dp.locator('#panel .pnote').allInnerTexts(), ['1 holding, $100,000, has no tax figures yet and is left out.',
+      '1 debit or pending amount, $50,000, is left out: no tax on it.', 'Nothing is owed on it each year inside them.', '1 holding, $80,000, has no tax figures yet and is left out.']);
+    assert.match(await dp.locator('#view-t1 tr[data-id="h3"]').innerText(), /A debit or pending amount; no tax on it\./);
+    assert.match(await dp.locator('#panel .say').innerText(), /of the \$300,000 with tax figures in the Joint/);
+    assert.deepEqual(D.log.errors, []);
+    await D.ctx.close();
   });
 
   await step('with the figures request aborted, the page shows the built-in year and date, and the same figures', async () => {

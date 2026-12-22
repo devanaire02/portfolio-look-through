@@ -2,7 +2,7 @@
 // stand-ins the engine reads, the ranking, the headline, and the cost basis typed on the holdings screen.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readBracket, pickBracket, optsOf, bracketChoice, taxInputs, ranked, headline, tcrYears, ratesLine, BRACKET_KEY } from '../js/views/taxes.js';
+import { readBracket, pickBracket, optsOf, bracketChoice, taxInputs, ranked, headline, tcrYears, ratesLine, leftOut, leftNotes, BRACKET_KEY } from '../js/views/taxes.js';
 import { taxesOf } from '../js/views/panel.js';
 import { parseBasis } from '../js/views/holdings.js';
 import { taxes } from '../js/engine/taxes.js';
@@ -135,4 +135,29 @@ test('a typed cost basis reads dollars, k and M; blank is no basis; anything els
   assert.equal(parseBasis('-5,000'), undefined);
   assert.equal(parseBasis('about 5k'), undefined);
   assert.equal(parseBasis('5%'), undefined);
+});
+
+test('what the totals leave out is split by where it sits, counts debits on their own, and the taxable part reconciles', () => {
+  const h = { accounts: [{ id: 'a', name: 'Joint', type: 'taxable' }, { id: 'b', name: 'Roth', type: 'roth' }], holdings: [
+    { id: 'h1', acct: 'a', sym: 'F', value: 300000 },
+    { id: 'h2', acct: 'a', sym: 'NOREC', value: 100000 },
+    { id: 'h3', acct: 'a', sym: null, desc: 'Margin debit', cash: true, value: -50000 },
+    { id: 'h4', acct: 'b', sym: 'NOREC2', value: 80000 },
+    { id: 'h5', acct: 'b', sym: 'F', value: 20000 },
+    { id: 'h6', acct: 'b', sym: null, desc: 'Pending', cash: true, value: -1000 }] };
+  const res = new Map([['h1', { kind: 'fund', cls: 'C1', series: 'S1' }], ['h5', { kind: 'fund', cls: 'C1', series: 'S1' }]]);
+  const docs = new Map([['S1', { x: { alloc: { long: { us_stock: 1 } } } }]]);
+  const tax = new Map([['C1', { yld: 0.02, mix: { qdi: 1, s199a: 0, ltcg: 0, stcg: 0, year: 2025 } }]]);
+  const t = taxes(h, res, docs, tax, new Map(), RATES, { ord: 0.37, qual: 0.2, niit: true });
+  const L = leftOut(t);
+  assert.deepEqual(L.taxable, { value: 350000, unknown: { count: 1, usd: 100000 }, debits: { count: 1, usd: 50000 } });
+  assert.deepEqual(L.sheltered, { value: 99000, unknown: { count: 1, usd: 80000 }, debits: { count: 1, usd: 1000 } });
+  assert.equal(t.taxableBase + L.taxable.unknown.usd - L.taxable.debits.usd, L.taxable.value, 'figured + left out - debits = the taxable value');
+  assert.equal(t.unknown.count, L.taxable.unknown.count + L.sheltered.unknown.count, 'the engine counts both together');
+  assert.equal(t.debits.count, L.taxable.debits.count + L.sheltered.debits.count);
+  assert.deepEqual(leftNotes(L.taxable), ['1 holding, $100,000, left out: no tax figures yet', '1 debit or pending amount, $50,000, left out: no tax on it']);
+  assert.deepEqual(leftNotes(L.sheltered, true), ['1 holding, $80,000, has no tax figures yet and is left out.', '1 debit or pending amount, $1,000, is left out: no tax on it.']);
+  const two = { unknown: { count: 2, usd: 5 }, debits: { count: 3, usd: 7 } };
+  assert.deepEqual(leftNotes(two, true), ['2 holdings, $5, have no tax figures yet and are left out.', '3 debit or pending amounts, $7, are left out: no tax on them.']);
+  assert.deepEqual(leftNotes({ unknown: { count: 0, usd: 0 }, debits: { count: 0, usd: 0 } }), []);
 });

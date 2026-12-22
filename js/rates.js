@@ -5,8 +5,8 @@
 const SRC = 'IRC §1(j) (rates made permanent by P.L. 119-21); IRC §1(h); IRC §1411; IRC §199A (made permanent by P.L. 119-21)';
 const STATUTE = { ordinary: [0.10, 0.12, 0.22, 0.24, 0.32, 0.35, 0.37], qualified: [0, 0.15, 0.20], niit: 0.038, reitDeduction: 0.20 };
 export const RATES_BUILTIN = {
-  2026: { ...STATUTE, src: SRC, lastVerified: '2026-12-20' },
-  2027: { ...STATUTE, src: SRC, lastVerified: '2026-12-20' },
+  2026: { ...STATUTE, src: SRC, lastVerified: '2026-12-22' },
+  2027: { ...STATUTE, src: SRC, lastVerified: '2026-12-22' },
 };
 
 // Bracket presets. The 3.8% investment income tax threshold is below where the 32% bracket starts, single or joint,
@@ -25,6 +25,9 @@ const share = x => typeof x === 'number' && x >= 0 && x <= 1;
 const shares = (a, n) => Array.isArray(a) && a.length === n && a.every(share);
 const usable = r => !!r && shares(r.ordinary, 7) && shares(r.qualified, 3) && share(r.niit) && share(r.reitDeduction);
 
+// A real calendar date written YYYY-MM-DD.
+const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
+
 // The latest year in `years` that is not after `now` and passes `ok`; null if none does.
 const latest = (years, now, ok = () => true) => Object.keys(years).map(Number)
   .filter(y => y <= now && ok(years[y])).sort((a, b) => b - a)[0] ?? null;
@@ -41,7 +44,9 @@ async function fromFigures(fetchImpl, now, timeoutMs) {
     if (!res.ok) return null;
     const years = (await res.json())?.years || {};
     const y = latest(years, now, b => usable(b?.rates));
-    return y === null ? null : result(y, years[y].rates, years[y].lastVerified || '', 'figures');
+    if (y === null) return null;
+    const { rates, lastVerified } = years[y];   // the rates block's own date wins over the year's
+    return result(y, rates, isDay(rates.lastVerified) ? rates.lastVerified : lastVerified || '', 'figures');
   } catch { return null; }   // unreachable, timed out or unreadable
   finally { clearTimeout(timer); }
 }

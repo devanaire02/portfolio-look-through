@@ -8,7 +8,7 @@ const good = (over = {}) => ({ ordinary: [0.1, 0.12, 0.22, 0.24, 0.32, 0.35, 0.3
 const year = (rates, lastVerified = '2027-01-05') => ({ source: 's', lastVerified, ...(rates ? { rates } : {}) });
 const serving = years => async url => { assert.equal(url, URL_); return new Response(JSON.stringify({ years })); };
 const builtin = (r, y = 2026) => {
-  assert.equal(r.from, 'builtin'); assert.equal(r.year, y); assert.equal(r.lastVerified, '2026-12-20');
+  assert.equal(r.from, 'builtin'); assert.equal(r.year, y); assert.equal(r.lastVerified, '2026-12-22');
   assert.equal(r.src, RATES_BUILTIN[y].src); assert.deepEqual(r.ordinary, RATES_BUILTIN[y].ordinary);
 };
 
@@ -17,7 +17,7 @@ test('built-in rates carry the statutory values for both years', () => {
     const { src, lastVerified, ...r } = RATES_BUILTIN[y];
     assert.deepEqual(r, { ordinary: [0.10, 0.12, 0.22, 0.24, 0.32, 0.35, 0.37], qualified: [0, 0.15, 0.20], niit: 0.038, reitDeduction: 0.20 });
     assert.equal(src, 'IRC §1(j) (rates made permanent by P.L. 119-21); IRC §1(h); IRC §1411; IRC §199A (made permanent by P.L. 119-21)');
-    assert.equal(lastVerified, '2026-12-20');
+    assert.equal(lastVerified, '2026-12-22');
   }
 });
 
@@ -56,6 +56,18 @@ test('a malformed rates block is not used', async () => {
   const bad = [good({ ordinary: [0.1, 0.2] }), good({ ordinary: 'x' }), good({ ordinary: [10, 12, 22, 24, 32, 35, 37] }),
     good({ qualified: [0, 0.15] }), good({ qualified: [0, -0.15, 0.2] }), good({ niit: '0.038' }), good({ reitDeduction: 20 }), good({ niit: undefined }), 'rates'];
   for (const b of bad) builtin(await loadRates({ fetchImpl: serving({ 2026: year(b) }), today }));
+});
+
+test("prefers the rates block's own last-verified date", async () => {
+  const r = await loadRates({ fetchImpl: serving({ 2026: year(good({ lastVerified: '2026-12-22' })) }), today });
+  assert.equal(r.from, 'figures'); assert.equal(r.lastVerified, '2026-12-22');
+});
+
+test("falls back to the year's date when the rates date is missing or malformed", async () => {
+  for (const d of [undefined, null, '', 'Dec 22, 2026', '2026-13-01', '2026-02-30', '2026-12-22T00:00:00Z', 20261222]) {
+    const r = await loadRates({ fetchImpl: serving({ 2026: year(good({ lastVerified: d })) }), today });
+    assert.equal(r.from, 'figures', String(d)); assert.equal(r.lastVerified, '2027-01-05', String(d));
+  }
 });
 
 test('a caller cannot change the built-in copy', async () => {

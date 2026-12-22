@@ -5,17 +5,17 @@ const NO_TAX = 'No tax figures for this holding yet.';
 const NOT_STANDARD = "Tax figures for this kind of holding aren't published in a standard form.";
 const POOL = 'Futures funds are taxed each year on gains, paid out or not; not estimated here.';
 const PHYSICAL = 'Holds the asset itself; no yearly distributions.';
-const MUNI_BOND = 'Interest on municipal bonds is free of federal income tax.';
+const MUNI_BOND = 'Interest on municipal bonds is generally free of federal income tax.';
 const DEBIT = 'A debit or pending amount; no tax on it.';
 const ESTIMATE = 'Estimated from broad stand-in funds.';
-const TAX_FREE_CASH = 'Tax-exempt money market fund; its income is free of federal tax.';
+const TAX_FREE_CASH = 'Tax-exempt money market fund; its income is generally free of federal tax.';
 
 const SHELTERED = new Set(['traditional', 'roth', 'hsa']);
 const PHYSICAL_ASSETS = new Set(['gold', 'silver', 'platinum', 'palladium', 'bitcoin', 'ether']);   // grantor trusts: no distributions
 const POOL_ASSETS = new Set(['commodities', 'oil', 'natural gas', 'agriculture']);                  // futures pools: taxed on gains yearly
 const TAXABLE_BONDS = new Set(['treasury', 'agency', 'corporate', 'cd', 'foreign']);
 const UNPUBLISHED_BONDS = new Set(['annuity', 'structured', 'private']);
-const TAX_FREE_NAME = /munic|tax[- ]?exempt|tax[- ]?free|\bmuni\b/i;   // a money market fund or cash position that holds munis
+const TAX_FREE_NAME = /\bmunic|tax[- ]?exempt|tax[- ]?free|\bmuni\b/i;   // a money market fund or cash position that holds munis
 const STAND_KEYS = ['us_stock', 'intl_stock', 'bond', 'muni', 'cash'];
 // Each stand-in counts as all of its own kind, written as a holdings doc so the same rules read it.
 const STAND_DOCS = {
@@ -32,12 +32,13 @@ const share = v => Math.max(0, num(v) ?? 0);   // a missing or negative share co
 const found = (drag, src, note) => ({ drag, src, note });
 const missing = note => ({ drag: null, src: null, note });
 
-// What a holdings doc says about the fund's make-up; null without one.
+// What a holdings doc says about the fund's make-up; null without one. A futures-hedged fund's long side can add up
+// to more than the fund, so its stock and exempt shares are held to 1.
 function profileOf(doc) {
   const long = doc?.x?.alloc?.long;
   if (!long || typeof long !== 'object') return null;
   const muni = Math.min(1, share(doc.x.bondmix?.muni));
-  return { long, muni, exempt: share(long.bond) * muni, stock: share(long.us_stock) + share(long.intl_stock) };
+  return { long, muni, exempt: Math.min(1, share(long.bond) * muni), stock: Math.min(1, share(long.us_stock) + share(long.intl_stock)) };
 }
 const MMF = profileOf({ x: { alloc: { long: { cash: 1 } } } });   // a money market fund: all cash, income ordinary
 
@@ -153,7 +154,7 @@ export function taxes(h, res, docs, tax, stand, rates, opts) {
   const memo = new Map();
   const standIn = k => { if (!memo.has(k)) memo.set(k, standInDrag(k, stand?.get?.(k) ?? null, c)); return memo.get(k); };
   const accts = new Map((h.accounts || []).map(a => [a.id, a]));
-  let taxableUsd = 0, taxableBase = 0, shelteredUsd = 0, uCount = 0, uUsd = 0;
+  let taxableUsd = 0, taxableBase = 0, shelteredUsd = 0, uCount = 0, uUsd = 0, dCount = 0, dUsd = 0;
   const rows = [];
   for (const x of h.holdings || []) {
     const value = num(x.value) ?? 0;
@@ -170,7 +171,7 @@ export function taxes(h, res, docs, tax, stand, rates, opts) {
       kind: r?.kind ?? null, asset: r?.kind === 'trust' ? r.asset ?? null : null, ...shapeOf(r, p, taxFree),
       drag: null, usd: 0, sheltered, src: null, note: null, tcr: reportedOf(rec)?.t ?? null };
     rows.push(row);
-    if (value < 0) { row.note = DEBIT; continue; }   // a debit or pending outflow: no tax, and not a missing figure
+    if (value < 0) { row.note = DEBIT; dCount += 1; dUsd += -value; continue; }   // a debit or pending outflow: no tax, and not a missing figure
     const d = dragOf(r, rec, p, c, stand, standIn, taxFree);
     row.drag = d.drag; row.src = d.src; row.note = d.note;
     if (d.drag === null) { uCount += 1; uUsd += value; continue; }
@@ -178,5 +179,5 @@ export function taxes(h, res, docs, tax, stand, rates, opts) {
     row.usd = value * d.drag;
     taxableUsd += row.usd; taxableBase += value;
   }
-  return { rows, taxableUsd, taxableBase, sheltered: { usd: shelteredUsd }, unknown: { count: uCount, usd: uUsd } };
+  return { rows, taxableUsd, taxableBase, sheltered: { usd: shelteredUsd }, unknown: { count: uCount, usd: uUsd }, debits: { count: dCount, usd: dUsd } };
 }

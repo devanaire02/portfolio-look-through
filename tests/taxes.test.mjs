@@ -40,6 +40,14 @@ test('top bracket matches the spec rates', () => {
   near(oneFund({ yld: 0.02, mix: mix({ qdi: 1, s199a: 0 }) }, all).drag, 0.00476);
   near(oneFund({ yld: 0.02, mix: mix({ qdi: 0, s199a: 0 }) }, all).drag, 0.00816);
   near(oneFund({ yld: 0.02, mix: mix({ qdi: 0, s199a: 1 }) }, all).drag, 0.00668);
+  // 24% bracket, 15% qualified, without the 3.8%
+  near(oneFund({ yld: 0.02, mix: mix({ qdi: 1, s199a: 0 }) }, all, LOW).drag, 0.003);
+  near(oneFund({ yld: 0.02, mix: mix({ qdi: 0, s199a: 0 }) }, all, LOW).drag, 0.0048);
+  near(oneFund({ yld: 0.02, mix: mix({ qdi: 0, s199a: 1 }) }, all, LOW).drag, 0.00384);
+  const low = run({ holdings: [hold('h1', 'AAPL', 1000), hold('h2', 'UST', 1000)], res: { h1: { kind: 'stock' }, h2: { kind: 'bond', bondType: 'treasury' } },
+    stand: STAND, opts: LOW }).rows;
+  near(low[0].drag, 0.0125 * 0.15, 'a held stock');
+  near(low[1].drag, 0.038 * 0.24, 'a single taxable bond');
   const r = oneFund({ yld: 0.02, mix: mix({ qdi: 1, s199a: 0 }) }, all);
   assert.equal(r.src, 'distributions');
   assert.equal(r.note, "From the fund's distributions over the last year and its 2025 tax makeup.");
@@ -118,7 +126,7 @@ test('sheltered rows carry drag but no dollars', () => {
   assert.deepEqual(t.unknown, { count: 0, usd: 0 });
 });
 
-test('negative and unknown rows are counted, never zero', () => {
+test('unknown rows are counted with their dollars; debits are left out of unknown and counted on their own', () => {
   // A holding with no figure is left out of the totals and counted, with its dollars.
   const t = run({
     holdings: [hold('h1', 'F', 100000), hold('h2', 'NOFIG', 40000), hold('h3', 'ZZZ', 3000), hold('h4', 'ANN', 25000),
@@ -131,6 +139,7 @@ test('negative and unknown rows are counted, never zero', () => {
   assert.equal(by('h4').drag, null);
   assert.equal(by('h4').note, "Tax figures for this kind of holding aren't published in a standard form.");
   assert.deepEqual(t.unknown, { count: 5, usd: 40000 + 3000 + 25000 + 2000 + 7000 });
+  assert.deepEqual(t.debits, { count: 2, usd: 6000 });
   near(t.taxableUsd, 100000 * 0.004 * 0.238 / 0.20); assert.equal(t.taxableBase, 100000);
   assert.equal(t.sheltered.usd, 0);
 });
@@ -224,7 +233,7 @@ test("held stocks, single bonds and cash use the stand-ins' yields", () => {
   near(by('h1').drag, 0.0125 * 0.238); assert.equal(by('h1').src, 'estimate');
   for (const id of ['h2', 'h3', 'h4', 'h5']) near(by(id).drag, 0.038 * 0.408, id);
   assert.equal(by('h6').drag, 0); assert.equal(by('h6').src, 'estimate');
-  assert.equal(by('h6').note, 'Interest on municipal bonds is free of federal income tax.');
+  assert.equal(by('h6').note, 'Interest on municipal bonds is generally free of federal income tax.');
   for (const id of ['h7', 'h8']) assert.equal(by(id).note, "Tax figures for this kind of holding aren't published in a standard form.");
   assert.equal(by('h9').drag, null); assert.equal(by('h9').note, NO_TAX);
   near(by('h10').drag, D_CASH);
@@ -290,7 +299,9 @@ test('debits and pending amounts are left out, not counted', () => {
     assert.equal(r.drag, null); assert.equal(r.usd, 0); assert.equal(r.note, 'A debit or pending amount; no tax on it.'); assert.equal(r.src, null);
   }
   assert.deepEqual(t.unknown, { count: 0, usd: 0 });
+  assert.deepEqual(t.debits, { count: 2, usd: 800 }, 'counted on their own, as positive dollars');
   assert.equal(t.taxableBase, 1000); assert.equal(t.sheltered.usd, 0);
+  assert.deepEqual(run({ holdings: [hold('h1', 'F', 1000)], res: { h1: fund('C1', 'S1') }, tax: { C1: { tcr: { 10: 0.004 } } } }).debits, { count: 0, usd: 0 });
 });
 
 test('a fund waits for its holdings doc before using its distributions', () => {
@@ -312,15 +323,15 @@ test("tcr carries the fund's own reported figure", () => {
 });
 
 test('tax-exempt money market funds pay no federal tax', () => {
-  const NOTE = 'Tax-exempt money market fund; its income is free of federal tax.';
+  const NOTE = 'Tax-exempt money market fund; its income is generally free of federal tax.';
   const mmf = (cls, name) => ({ kind: 'cash', cls, mmf: true, by: 'library', ...(name ? { name } : {}) });
   const ordinary = { yld: 0.03, mix: mix({ qdi: 0, s199a: 0 }), tcr: { 10: 0.01 } };   // figures that would tax it as ordinary income
   const t = run({
     holdings: [hold('h1', 'VMSXX', 10000), { ...hold('h2', 'MMX', 10000), desc: 'MUNICIPAL MONEY MARKET' },
       hold('h3', 'BCTXX', 10000), { ...hold('h4', 'CORE', 10000), desc: 'TAX-EXEMPT MONEY MARKET' }, hold('h5', 'GOVT', 10000),
-      { ...hold('h6', 'CORE', 10000), desc: 'MONEY MARKET (SWEEP)' }],
+      { ...hold('h6', 'CORE', 10000), desc: 'MONEY MARKET (SWEEP)' }, { ...hold('h7', 'TEL', 10000), desc: 'COMMUNICATIONS TREASURY MONEY MARKET' }],
     res: { h1: mmf('VMS', 'Vanguard Municipal Money Market Fund'), h2: mmf('MX'), h3: mmf('BCT', 'California Tax-Free Money Market Fund'),
-      h4: { kind: 'cash', by: 'rule' }, h5: mmf('GV', 'Government Money Market Fund'), h6: { kind: 'cash', by: 'rule' } },
+      h4: { kind: 'cash', by: 'rule' }, h5: mmf('GV', 'Government Money Market Fund'), h6: { kind: 'cash', by: 'rule' }, h7: mmf('TL') },
     tax: { VMS: ordinary, MX: ordinary, BCT: ordinary }, stand: STAND });
   const by = id => t.rows.find(r => r.id === id);
   for (const id of ['h1', 'h2', 'h3', 'h4']) {
@@ -329,6 +340,15 @@ test('tax-exempt money market funds pay no federal tax', () => {
   }
   near(by('h5').drag, D_CASH); assert.equal(by('h5').exempt, 0); assert.equal(by('h5').src, 'estimate');
   near(by('h6').drag, D_CASH); assert.equal(by('h6').exempt, 0);
+  near(by('h7').drag, D_CASH, '"Communications" is not "municipal"'); assert.equal(by('h7').exempt, 0);
   assert.equal(by('h1').tcr, 0.01, 'the reported figure still shows for the cross-check');
-  near(t.taxableUsd, 20000 * D_CASH); assert.equal(t.taxableBase, 60000);
+  near(t.taxableUsd, 30000 * D_CASH); assert.equal(t.taxableBase, 70000);
+});
+
+test('stock and exempt shares stay between 0 and 1', () => {
+  // a futures-hedged fund's long side can sum above 1: long bond 1.05 x muni .99 = 1.04
+  const r = oneFund({ tcr: { 10: 0 } }, doc({ bond: 1.05, cash: 0.02 }, { muni: 0.99 }));
+  assert.equal(r.exempt, 1);
+  const s = oneFund({ tcr: { 10: 0.004 } }, doc({ us_stock: 0.8, intl_stock: 0.45, cash: -0.25 }));
+  assert.ok(s.stock <= 1); assert.equal(s.stock, 1);
 });

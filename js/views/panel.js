@@ -2,6 +2,7 @@
 // html; every string from the data is escaped, and links from the data are kept only when they are https.
 import { usd, pct, date, esc, safeUrl } from '../format.js';
 import { costs } from '../engine/costs.js';
+import { taxes } from '../engine/taxes.js';
 import { overlapOf, pairs } from '../engine/overlap.js';
 import { BOND_LABELS } from '../import/bonds.js';
 import { TYPE_LABELS } from './holdings.js';
@@ -74,6 +75,16 @@ const COSTS = new WeakMap();
 export function costsOf(ctx) {
   if (!COSTS.has(ctx)) COSTS.set(ctx, costs(ctx.h, ctx.res, ctx.lib));
   return COSTS.get(ctx);
+}
+
+// One tax summary per household and bracket (the Taxes & location tab's ctx: rates, tax, stand and bracket).
+const TAXES = new WeakMap();
+export function taxesOf(ctx) {
+  const o = ctx.bracket.opts, key = `${o.ord}|${o.qual}|${o.niit}`;
+  let m = TAXES.get(ctx.h);
+  if (!m) TAXES.set(ctx.h, (m = new Map()));
+  if (!m.has(key)) m.set(key, taxes(ctx.h, ctx.res, ctx.docs, ctx.tax, ctx.stand, ctx.rates, o));
+  return m.get(key);
 }
 
 // The company that comes through the most funds (the larger one on a tie).

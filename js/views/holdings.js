@@ -80,6 +80,16 @@ export function parseTotal(s) {
   return n > 0 ? n : null;
 }
 
+// A typed cost basis: "182,000", "$182k" or "1.2M" to dollars; blank is null (no basis). Anything else, or below
+// zero, is undefined, so the field can say it wasn't read.
+export function parseBasis(s) {
+  const t = String(s ?? '').replace(/[$,\s]/g, '');
+  if (!t) return null;
+  const m = t.match(/^(\d+(?:\.\d+)?|\.\d+)([kKmM])?$/);
+  return m ? Math.round(Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2]?.toLowerCase()] || 1) * 100) / 100 : undefined;
+}
+const basisText = v => (typeof v === 'number' && Number.isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '');
+
 // The column preview never shows a run of 4 or more digits (an account number, most likely).
 export const maskDigits = s => String(s ?? '').replace(/\d{4,}/g, d => '•'.repeat(d.length));
 
@@ -270,6 +280,14 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
     return out.join('');
   }
 
+  // An optional cost basis, for holdings in a taxable account only. It stays in the household (and so in a saved
+  // client file) and is never sent anywhere.
+  const taxable = x => (account(x.acct)?.type || 'taxable') === 'taxable';
+  const basisHtml = x => {
+    const sym = x.sym || x.cusip || x.desc || 'this holding';
+    return `<label class="bas"${taxable(x) ? '' : ' hidden'}><span>Cost basis</span><input data-act="basis" inputmode="decimal" autocomplete="off" placeholder="Optional" aria-label="Cost basis for ${esc(sym)}" value="${esc(basisText(x.basis))}"></label>`;
+  };
+
   function rowHtml(x) {
     const s = statusHtml(x), name = x.sym || x.cusip || x.desc || '', ch = changeHtml(x);
     sigs.set(x.id, ch);
@@ -277,7 +295,7 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
       <td class="ho"><b>${esc(name)}</b>${x.desc && x.desc !== name ? `<span>${esc(x.desc)}</span>` : ''}</td>
       <td class="val">${usd(x.value)}</td>
       <td class="st tone-${s.tone}">${s.html}</td>
-      <td class="ch">${ch}</td></tr>`;
+      <td class="ch"><span class="pick">${ch}</span>${basisHtml(x)}</td></tr>`;
   }
 
   function paintRow(id) {
@@ -288,7 +306,7 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
     const html = changeHtml(x);
     if (sigs.get(id) !== html) {
       const had = tr.contains(document.activeElement) ? document.activeElement.dataset.act : null;
-      tr.querySelector('.ch').innerHTML = html; sigs.set(id, html);
+      tr.querySelector('.ch .pick').innerHTML = html; sigs.set(id, html);
       if (had) tr.querySelector(`[data-act="${had}"]`)?.focus();
     }
   }
@@ -520,7 +538,21 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
     else if (t.matches('input[data-in="saved"]')) { const f = t.files?.[0]; t.value = ''; if (f) openSaved(f); }
     else if (t.matches('select[data-act="kind"]') && x) setKind(x, t.value);
     else if (t.matches('select[data-act="bond"]') && x) setBond(x, t.value);
-    else if (t.matches('select[data-act="type"]')) { const a = account(t.dataset.acct); if (a) { a.type = t.value; notify(); } }
+    else if (t.matches('select[data-act="type"]')) {
+      const a = account(t.dataset.acct);
+      if (a) {
+        a.type = t.value;
+        for (const r of el.querySelectorAll('tr.hrow')) { const h = holding(r.dataset.id); if (h?.acct === a.id) r.querySelector('label.bas').hidden = !taxable(h); }
+        notify();
+      }
+    }
+    else if (t.matches('input[data-act="basis"]') && x) {
+      const v = parseBasis(t.value);
+      if (v === undefined) { t.setAttribute('aria-invalid', 'true'); t.title = 'A dollar amount, such as 182,000'; return; }
+      t.removeAttribute('aria-invalid'); t.removeAttribute('title');
+      x.basis = v; t.value = basisText(v);
+      msg('save', ''); notify();
+    }
     else if (t.matches('input[data-act="name"]')) {
       const a = account(t.dataset.acct);
       if (a) { a.name = cleanName(t.value) || a.name; t.value = a.name; notify(); }
@@ -547,6 +579,8 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
     repaint: paintActs,
     // The growth setting rides in the client file, so a saved file matches what the Costs tab shows.
     setGrowth: g => { if (st.h) st.h.settings = { ...st.h.settings, growth: g }; },
+    // So does each holding's holding period, set on the Taxes & location tab.
+    setTerm: (id, term) => { const x = holding(id); if (x) x.term = term === 'short' ? 'short' : 'long'; },
     get ready() { return canLook(); },
     whenLib,
   };

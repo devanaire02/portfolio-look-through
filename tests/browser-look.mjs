@@ -17,6 +17,9 @@ import { stockGroups, pairs, grid, shared, dotRem, overlapOf, contrast } from '.
 import { costs, costOverTime } from '../js/engine/costs.js';
 import { SAMPLE } from '../js/sample.js';
 import { usd, kd, pct } from '../js/format.js';
+import { taxes as taxEngine, basis as basisEngine } from '../js/engine/taxes.js';
+import { loadRates } from '../js/rates.js';
+import { taxInputs, ranked } from '../js/views/taxes.js';
 
 const PW = process.env.PW;
 if (!PW) { console.error('Set PW to a Playwright package folder.'); process.exit(2); }
@@ -40,6 +43,17 @@ const COSTS = costs(SAMPLE, res, fixLib);
 const COT = g => costOverTime(COSTS.base, COSTS.ratio, g);
 const TOP3 = COSTS.rows.filter(r => r.yearly > 0).sort((a, b) => b.yearly - a.yearly).slice(0, 3).map(r => r.id);
 const rx = s => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+// The Taxes & location tab: the figures file the page is answered with, and what the engines make of it.
+const FIG = { years: { 2026: { lastVerified: '2026-12-19', rates: { ordinary: [0.10, 0.12, 0.22, 0.24, 0.32, 0.35, 0.37], qualified: [0, 0.15, 0.20],
+  niit: 0.038, reitDeduction: 0.20, src: 'IRC sections as filed (test figures)', lastVerified: '2026-12-19' } } } };
+const RATES_FIG = await loadRates({ fetchImpl: async () => new Response(JSON.stringify(FIG), { status: 200 }) });
+const RATES_OWN = await loadRates({ fetchImpl: async () => { throw new Error('blocked'); } });
+const TIN = await taxInputs(fixLib, res);
+const BR = { top: { ord: 0.37, qual: 0.20, niit: true }, 24: { ord: 0.24, qual: 0.15, niit: false }, '24n': { ord: 0.24, qual: 0.15, niit: true } };
+const TAX = (o, h = SAMPLE, r = RATES_FIG) => taxEngine(h, res, docs, TIN.tax, TIN.stand, r, o);
+const GAINS = (o, h = SAMPLE) => basisEngine(TAX(o, h).rows, h, RATES_FIG, o);
+const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+const TAXABLE_HELD = SAMPLE.holdings.filter(x => SAMPLE.accounts.find(a => a.id === x.acct)?.type === 'taxable');
 const BIG = LT.companies[0];
 const nice = n => n.replace(/\s+(Inc|Corp)$/, '');
 
@@ -1517,6 +1531,249 @@ try {
           return { kTop: kb.top - sh.top, hBottom: sh.bottom - hb.bottom, right: Math.max(kb.right, hb.right) - sh.right, ks: parseFloat(getComputedStyle(k).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize) }; });
         assert.ok(r.kTop >= 0 && r.hBottom >= 0 && r.right <= 1, `${w}x${h} part ${id}: ${JSON.stringify(r)}`);
         assert.ok(r.ks >= 0.79, `${w}x${h}: kicker never below .8rem: ${r.ks}`);
+      }
+      assert.deepEqual(S.log.errors, []);
+      await S.ctx.close();
+    }
+  });
+  // ----- the Taxes & location tab -----
+  const TAX_SHOTS = join(root, '.superpowers/sdd/2026-12-22-portfolio-taxes-location-plan/shots');
+  const figHits = [];
+  const figRoute = ['https://devanaire02.github.io/**', route => { figHits.push(route.request().url());
+    return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(FIG) }); }];
+  const taxesUp = page => until(async () => (await page.locator('#tab-taxes').getAttribute('aria-current')) === 'page'
+    && (await page.locator('#view-t1 table.dragt').count()) > 0, 'the Taxes & location tab', 10000);
+  const order = page => page.locator('#view-t1 tbody tr[data-id]').evaluateAll(rs => rs.map(r => r.dataset.id));
+  const bigText = page => page.locator('#panel .big').innerText();
+  const saved = page => page.evaluate(() => { try { return JSON.parse(localStorage.getItem('lt:bracket')); } catch { return null; } });
+  const pressedSeg = page => page.locator('#view-t1 .ctl button[aria-pressed="true"]').evaluateAll(bs => bs.map(b => `${b.dataset.br ?? ''}${b.dataset.q ?? ''}${b.dataset.n ?? ''}`));
+  const T = await open({ routes: [figRoute] });
+
+  await step('Taxes & location: the tab opens with the sample household, the figures file\'s rates and the engine\'s figures', async () => {
+    const page = T.page;
+    await looked(page);
+    assert.equal(await page.locator('#tab-taxes').isEnabled(), true);
+    await page.locator('#tab-taxes').click();
+    await taxesUp(page);
+    const TOPX = TAX(BR.top);
+    await until(async () => (await bigText(page)) === usd(TOPX.taxableUsd), `the big number ${usd(TOPX.taxableUsd)}`);
+    assert.equal(await page.locator('#view-t1 .ratesline').innerText(), 'Federal rates for 2026, last verified Dec 19, 2026');
+    assert.deepEqual(await order(page), ranked(TOPX.rows).map(r => r.id), 'ranked by tax drag, the holdings with no figure last');
+    assert.deepEqual(await page.locator('#parts button').evaluateAll(bs => bs.map(b => b.dataset.part)), ['t1', 't3']);
+    assert.deepEqual(await page.locator('#parts button span').allInnerTexts(), ['1', '2'], 'parts are numbered as shown');
+    assert.equal(await page.locator('#view-t1 tr.sh td.ty').first().innerText(), 'sheltered');
+    assert.equal(await page.locator('#view-t1 tr.unk').count(), TOPX.rows.filter(r => r.drag == null).length);
+    await text(page.locator('#foot'), /^Federal rates for 2026, last verified Dec 19, 2026\. Trailing yields from Tiingo/);
+    await text(page.locator('#panel'), /The same drag, if taxed each year/);
+    assert.match(await page.locator('#panel').innerText(), rx(usd(TOPX.sheltered.usd)));
+    if (TOPX.unknown.count) assert.match(await page.locator('#panel').innerText(), rx(`${TOPX.unknown.count} holdings, ${usd(TOPX.unknown.usd)}, have no tax figures yet`));
+    assert.deepEqual(await saved(page), null, 'nothing is saved until a switch is pressed');
+  });
+
+  await step('the bracket switches: 24% changes the big number and brings 15% and no 3.8% along, the order stays ranked, focus stays, the choice is remembered', async () => {
+    const page = T.page;
+    const before = await bigText(page);
+    await page.locator('#view-t1 button[data-br="24"]').click();
+    const X24 = TAX(BR[24]);
+    await until(async () => (await bigText(page)) === usd(X24.taxableUsd), 'the big number at 24%');
+    assert.notEqual(before, usd(X24.taxableUsd));
+    assert.deepEqual(await pressedSeg(page), ['24', '0.15', '0']);
+    assert.deepEqual(await order(page), ranked(X24.rows).map(r => r.id));
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.br), '24', 'the pressed switch keeps focus');
+    assert.deepEqual(await saved(page), { br: '24', qual: 0.15, niit: false });
+    // the 3.8% set by hand stays through other brackets
+    await page.locator('#view-t1 button[data-n="1"]').click();
+    await page.locator('#view-t1 button[data-br="35"]').click();
+    await page.locator('#view-t1 button[data-br="24"]').click();
+    await until(async () => (await bigText(page)) === usd(TAX(BR['24n']).taxableUsd), 'the big number at 24% with the 3.8%');
+    assert.deepEqual(await pressedSeg(page), ['24', '0.15', '1']);
+    // a pressed switch pressed again does nothing; a keyboard press works like a click
+    await page.locator('#view-t1 button[data-br="top"]').focus();
+    await page.keyboard.press('Enter');
+    await until(async () => (await bigText(page)) === usd(TAX(BR.top).taxableUsd), 'back to the top bracket');
+    await page.reload();
+    await looked(page);
+    await page.locator('#tab-taxes').click();
+    await taxesUp(page);
+    assert.deepEqual(await pressedSeg(page), ['top', '0.2', '1'], 'remembered across a reload');
+    assert.deepEqual(T.log.errors, []);
+  });
+
+  await step('Present on Taxes & location: three steps, PageDown advances, the table quiet on step one, If sold today last', async () => {
+    const page = T.page;
+    await page.locator('#present').click();
+    assert.deepEqual(await page.locator('#rail button').allInnerTexts(), ['What taxes take a year', 'Holding by holding', 'If sold today']);
+    assert.equal(await current(page), 0);
+    await text(page.locator('#notes'), rx(`about ${usd(TAX(BR.top).taxableUsd)} a year in federal tax`));
+    await until(async () => (await page.locator('#view-t1 .tx-table').evaluate(e => getComputedStyle(e).opacity)) === '0', 'the table to be quiet');
+    await page.keyboard.press('PageDown');
+    await until(() => settled(page), 'the step to settle');
+    assert.equal(await current(page), 1);
+    await until(async () => (await page.locator('#view-t1 .tx-table').evaluate(e => getComputedStyle(e).opacity)) === '1', 'the table to show');
+    assert.equal(await page.locator('#view-t1 .tx-table').evaluate(e => e.classList.contains('drawn')), true, 'the bars drew');
+    await text(page.locator('#notes'), /^Ranked by tax drag/);
+    // clicks on the switches change nothing while presenting
+    await page.locator('#view-t1 button[data-br="32"]').click();
+    assert.deepEqual(await pressedSeg(page), ['top', '0.2', '1']);
+    await page.keyboard.press('PageDown');
+    await until(() => settled(page), 'the step to settle');
+    assert.equal(await current(page), 2);
+    assert.equal(await page.locator('#view-t3').isVisible(), true);
+    assert.equal(await page.locator('#parts button[data-part="t3"]').getAttribute('aria-current'), 'true');
+    await text(page.locator('#panel'), /Illustrated federal tax on a sale today/);
+    await page.keyboard.press('PageDown');
+    assert.equal(await current(page), 2, 'the last step stays');
+    await page.keyboard.press('PageUp'); await until(() => settled(page), 'settle');
+    assert.equal(await page.locator('#view-t1').isVisible(), true);
+    await page.keyboard.press('PageUp'); await until(() => settled(page), 'settle');
+    assert.equal(await current(page), 0);
+    await page.keyboard.press('F');
+    assert.equal(await current(page), 1, 'Full view is the last step of the part shown');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.body.classList.contains('presenting')), false);
+  });
+
+  await step('part 3: each taxable holding\'s gain, the tax on a sale at the rates shown, the years of drag; Short-term rides in the saved client file', async () => {
+    const page = T.page;
+    await goPart(page, 't3');
+    const o = { ...BR.top }, G = GAINS(o);
+    const gains = sum(G, g => Math.max(0, g.gain));
+    assert.equal(G.length, TAXABLE_HELD.length, 'every taxable holding in the sample has a basis');
+    await text(page.locator('#view-t3 h2'), rx(`The taxable holdings carry ${usd(gains)} of gains.`));
+    await until(async () => (await bigText(page)) === usd(sum(G, g => g.taxIfSold)), 'the sale tax in the panel');
+    assert.deepEqual(await page.locator('#view-t3 tbody tr').evaluateAll(rs => rs.map(r => r.dataset.id)), [...G].sort((a, b) => b.gain - a.gain).map(g => g.id));
+    const voo = G.find(g => g.id === 'h1');
+    assert.match(await page.locator('#view-t3 tr[data-id="h1"] td.tx').innerText(), rx(usd(voo.taxIfSold)));
+    if (voo.years) assert.match(await page.locator('#view-t3 tr[data-id="h1"] td.yy').innerText(), rx(String(Math.round(voo.years))));
+    await page.locator('#view-t3 tr[data-id="h1"] button[data-term="short"]').click();
+    const h2 = structuredClone(SAMPLE); h2.holdings.find(x => x.id === 'h1').term = 'short';
+    const G2 = GAINS(o, h2);
+    await until(async () => (await bigText(page)) === usd(sum(G2, g => g.taxIfSold)), 'the sale tax with VOO short-term');
+    assert.match(await page.locator('#view-t3 tr[data-id="h1"] td.tx').innerText(), /at 40\.8%/);
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.term), 'short');
+    await page.locator('#holdings').click();
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('[data-act="save"]').click()]);
+    const file = JSON.parse(await readFile(await dl.path(), 'utf8'));
+    const h1 = file.holdings.find(x => x.id === 'h1');
+    assert.equal(h1.term, 'short'); assert.equal(h1.basis, 182000);
+    assert.equal(file.holdings.find(x => x.id === 'h2').basis, 151000);
+  });
+
+  await step('the cost basis field: taxable accounts only, an edit shows on the Taxes tab, a bad entry is not read', async () => {
+    const page = T.page;
+    assert.equal(await page.locator('#view-holdings label.bas:not([hidden])').count(), TAXABLE_HELD.length);
+    const field = id => page.locator(`#view-holdings tr[data-id="${id}"] input[data-act="basis"]`);
+    assert.equal(await field('h1').inputValue(), '182,000');
+    await field('h1').fill('$250k'); await field('h1').press('Tab');
+    assert.equal(await field('h1').inputValue(), '250,000');
+    await field('h2').fill('lots'); await field('h2').press('Tab');
+    assert.equal(await field('h2').getAttribute('aria-invalid'), 'true');
+    // an account switched away from taxable hides its fields, and back again shows them
+    const type = page.locator('#view-holdings select[data-act="type"][data-acct="a1"]');
+    await type.selectOption('roth');
+    assert.equal(await page.locator('#view-holdings label.bas:not([hidden])').count(), 0);
+    await type.selectOption('taxable');
+    assert.equal(await page.locator('#view-holdings label.bas:not([hidden])').count(), TAXABLE_HELD.length);
+    await page.locator('#tab-taxes').click();
+    await taxesUp(page);
+    await goPart(page, 't3');
+    await text(page.locator('#view-t3 tr[data-id="h1"] td.gn'), rx(usd(310000 - 250000)));
+    await text(page.locator('#view-t3 tr[data-id="h1"] td.tx'), /at 40\.8%/);   // still short-term: the switch stayed with the holding
+    await text(page.locator('#view-t3 tr[data-id="h2"] td.gn'), rx(usd(240000 - 151000)));   // the bad entry kept the basis it had
+    assert.deepEqual(T.log.errors, []);
+  });
+
+  await step('the figures request goes only to devanaire02.github.io, for the figures file, once per visit; no other outside request, no errors', async () => {
+    assert.ok(figHits.length >= 1, 'the figures file was asked for');
+    for (const u of figHits) { const x = new URL(u); assert.equal(x.hostname, 'devanaire02.github.io'); assert.equal(x.pathname, '/figures/limits.json'); }
+    assert.equal(figHits.length, 2, 'once before the reload and once after it');
+    assert.deepEqual(T.log.outside, []); assert.deepEqual(T.log.errors, []); assert.deepEqual(T.log.bad, []);
+    await T.ctx.close();
+  });
+
+  await step('with the figures request aborted, the page shows the built-in year and date, and the same figures', async () => {
+    const asked = [];
+    const A2 = await open({ routes: [['https://devanaire02.github.io/**', r => { asked.push(r.request().url()); return r.abort(); }]] });
+    await looked(A2.page);
+    await A2.page.locator('#tab-taxes').click();
+    await taxesUp(A2.page);
+    assert.equal(RATES_OWN.from, 'builtin');
+    const line = `Federal rates for ${RATES_OWN.year}, last verified Dec 22, 2026`;
+    assert.equal(await A2.page.locator('#view-t1 .ratesline').innerText(), line);
+    await text(A2.page.locator('#foot'), rx(line));
+    await text(A2.page.locator('#panel .src'), /IRC §1\(j\)/);
+    await until(async () => (await bigText(A2.page)) === usd(TAX(BR.top, SAMPLE, RATES_OWN).taxableUsd), 'the big number with the built-in rates');
+    assert.equal(asked.length, 1);
+    assert.deepEqual(A2.log.errors, []); assert.deepEqual(A2.log.outside, []);
+    await A2.ctx.close();
+  });
+
+  await step('Taxes & location headlines: a gold kicker over a plain statement; no i or em in any h2 or h3, bold only in Newsreader 500', async () => {
+    const H = await open({ routes: [figRoute] });
+    await looked(H.page);
+    await H.page.locator('#tab-taxes').click();
+    await taxesUp(H.page);
+    for (const id of ['t1', 't3']) {
+      if (id === 't3') await goPart(H.page, 't3');
+      await H.page.waitForTimeout(300);
+      const r = await H.page.evaluate(() => [...document.querySelectorAll('h2, h3')].filter(h => h.getClientRects().length).map(h => ({
+        t: h.textContent, ie: h.querySelectorAll('i, em').length, italic: [h, ...h.querySelectorAll('*')].some(e => getComputedStyle(e).fontStyle === 'italic'),
+        b: [...h.querySelectorAll('b')].map(b => getComputedStyle(b).fontWeight), color: [...h.querySelectorAll('b')].map(b => getComputedStyle(b).color),
+        ink: getComputedStyle(h).color, k: h.previousElementSibling?.className })));
+      assert.ok(r.length >= 2, `${id}: headings found`);
+      for (const x of r) {
+        assert.equal(x.ie, 0, `${id}: no i or em in "${x.t}"`); assert.equal(x.italic, false, `${id}: no italic in "${x.t}"`);
+        for (const [i, w] of x.b.entries()) { assert.equal(w, '500', `${id}: bold is Newsreader 500 in "${x.t}"`); assert.equal(x.color[i], x.ink, 'a bold word is never gold'); }
+      }
+      const h2 = r.find(x => x.k === 'kicker');
+      assert.ok(h2, `${id}: the statement has its kicker right above it`);
+    }
+    assert.deepEqual(H.log.errors, []);
+    await H.ctx.close();
+  });
+
+  await step('Print after the tab is opened: Taxes & location pages follow Costs, bars drawn, no switch that looks pressable', async () => {
+    const P = await open({ routes: [figRoute], init: stubPrint });
+    await looked(P.page);
+    await P.page.locator('#tab-taxes').click();
+    await taxesUp(P.page);
+    await P.page.locator('#print').click();
+    assert.deepEqual(await P.page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), ['a', 'b', 'c', 'costs', 't1', 't3']);
+    await P.page.emulateMedia({ media: 'print' });
+    await P.page.waitForTimeout(150);
+    const info = await P.page.evaluate(() => {
+      const s1 = document.querySelector('#pp > section[data-sec="t1"]'), s3 = document.querySelector('#pp > section[data-sec="t3"]');
+      const shown = b => [...b.querySelectorAll('.ctl button, .term button')].filter(x => getComputedStyle(x).display !== 'none').map(x => x.getAttribute('aria-pressed'));
+      return { rows: s1.querySelectorAll('.dragt tbody tr[data-id]').length, bar: getComputedStyle(s1.querySelector('.dgb i')).transform, vbar: getComputedStyle(s3.querySelector('.vbar')).transform,
+        shown: [...shown(s1), ...shown(s3)], heads: [s1, s3].map(s => s.querySelector('thead').innerText), foot: s1.querySelector('tfoot').innerText };
+    });
+    assert.equal(info.rows, SAMPLE.holdings.length);
+    assert.equal(info.bar, 'none'); assert.equal(info.vbar, 'none');
+    assert.ok(info.shown.every(p => p === 'true'), `only the chosen switches print: ${info.shown}`);
+    assert.ok(info.heads.every(h => /Taxes & location/.test(h)), info.heads.join(' | '));
+    assert.match(info.foot, /Federal rates for 2026/);
+    await P.page.emulateMedia({ media: 'screen' });
+    assert.deepEqual(P.log.errors, []); assert.deepEqual(P.log.outside, []);
+    await P.ctx.close();
+  });
+
+  await step('Taxes & location at every window size: tables inside the sheet, nothing wider than the window, the header within it at 911x512', async () => {
+    for (const [w, h] of [[1720, 1440], [1920, 1080], [1366, 768], [1147, 960], [1280, 720], [911, 512]]) {
+      const S = await open({ viewport: { width: w, height: h }, routes: [figRoute] });
+      await looked(S.page);
+      await S.page.locator('#tab-taxes').click();
+      await taxesUp(S.page);
+      for (const id of ['t1', 't3']) {
+        if (id === 't3') await goPart(S.page, 't3');
+        await S.page.waitForTimeout(400);
+        const r = await S.page.evaluate(id => {
+          const sh = document.getElementById('sheet').getBoundingClientRect(), blk = document.querySelector(`#view-${id} .tx-table, #view-${id} .p3`), t = blk.querySelector('table').getBoundingClientRect();
+          const top = document.querySelector('.top').getBoundingClientRect();
+          return { over: t.right - sh.right, left: sh.left - t.left, side: blk.scrollWidth - blk.clientWidth, page: document.documentElement.scrollWidth - innerWidth, top: top.right - innerWidth };
+        }, id);
+        assert.ok(r.over <= 1 && r.left <= 1 && r.side <= 1, `${w}x${h} ${id}: the table fits on the sheet, with no sideways scroll ${JSON.stringify(r)}`);
+        assert.ok(r.page <= 0 && r.top <= 1, `${w}x${h} ${id}: nothing wider than the window ${JSON.stringify(r)}`);
+        if ((w === 1720 && h === 1440) || (w === 1366 && h === 768) || (w === 911)) await S.page.screenshot({ path: join(TAX_SHOTS, `taxes-${w}x${h}-${id}.png`) });
       }
       assert.deepEqual(S.log.errors, []);
       await S.ctx.close();

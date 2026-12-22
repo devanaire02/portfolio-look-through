@@ -1,7 +1,7 @@
 // Entry point: draws the frame, loads the fund library, and moves between the holdings screen and the tabs.
-// There are two tabs: Look-through, made of parts, and Costs, one view with its own steps.
-// The Look-through tab is made of parts (PARTS below); each part is a view that follows the contract in
-// js/views/threads.js. Present steps through every part's beats; the presenter sets the pace.
+// There are three tabs: Look-through and Taxes & location, each made of parts, and Costs, one view with its own steps.
+// Each part is a view that follows the contract in js/views/threads.js (PARTS and TAX_PARTS below). Present steps
+// through every part's beats on the tab shown; the presenter sets the pace.
 import { TOOL_NAME, libBase, sampleWanted } from './config.js';
 import { Library } from './library.js';
 import { mountHoldings } from './views/holdings.js';
@@ -9,13 +9,16 @@ import { lookThrough } from './engine/lookthrough.js';
 import { stockGroups } from './engine/overlap.js';
 import { createPresenter } from './present.js';
 import { buildPrint, clearPrint } from './print.js';
-import { footLine, costsFootLine, openSources, closeSources, sourcesOpen } from './views/sources.js';
+import { footLine, costsFootLine, taxesFootLine, openSources, closeSources, sourcesOpen } from './views/sources.js';
 import { costsOf } from './views/panel.js';
+import { loadRates } from './rates.js';
 import { esc } from './format.js';
 import * as threads from './views/threads.js';
 import * as overlap from './views/overlap.js';
 import * as mosaic from './views/mosaic.js';
 import * as costsView from './views/costs.js';
+import * as taxesView from './views/taxes.js';
+import * as saleView from './views/sale.js';
 
 const $ = id => document.getElementById(id);
 const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -23,6 +26,11 @@ const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'
 // The parts of the Look-through tab, in order.
 const PARTS = [{ id: 'a', n: 1, name: 'Follow the money', view: threads }, { id: 'b', n: 2, name: 'Where funds overlap', view: overlap },
   { id: 'c', n: 3, name: 'Pick and compare', view: mosaic }];
+// The parts of the Taxes & location tab, in order; a part whose view says it doesn't apply is left out. Parts are
+// numbered as shown. Part 2, the same holdings placed differently, goes between these two.
+const TAX_PARTS = [{ id: 't1', name: 'What taxes take', view: taxesView }, { id: 't3', name: 'If sold today', view: saleView }];
+const TAX_TAB = 'Taxes & location';
+const isTaxPart = id => TAX_PARTS.some(p => p.id === id);
 
 document.title = `${TOOL_NAME} · A.A.I. Research Intelligence`;
 $('tool-name').textContent = TOOL_NAME;
@@ -52,9 +60,14 @@ loaded.catch(() => {});
 // looked: the household, resolutions and holdings documents from the last Look through.
 // look: what the Look-through tab draws from them ({ ctx, views, part }), or null.
 // costs: the Costs tab ({ ctx, view }), or null.
-const state = { screen: null, looked: null, look: null, costs: null };
-const screens = { holdings: $('view-holdings'), look: $('view-main'), costs: $('view-costs') };
-const onTab = () => state.screen === 'look' || state.screen === 'costs';
+// taxes: the Taxes & location tab ({ ctx, parts, views, part }), or null until its figures have come in.
+const state = { screen: null, looked: null, look: null, costs: null, taxes: null };
+const screens = { holdings: $('view-holdings'), look: $('view-main'), costs: $('view-costs'), taxes: $('view-taxes') };
+const onTab = () => state.screen === 'look' || state.screen === 'costs' || state.screen === 'taxes';
+// The bracket chosen on the Taxes & location tab: one for the page, kept across households.
+const bracket = taxesView.bracketChoice();
+// The federal rates, asked for once; taxLoad: { look, p } while one household's tax figures are on their way.
+let ratesP = null, taxLoad = null;
 // #costs: the page opens on the Costs tab alone. "All tabs" brings the other one back.
 let costsOnly = location.hash === '#costs', pendingTab = null;
 $('view-main').replaceChildren();   // its loading line is only for a page whose scripts didn't run
@@ -69,10 +82,12 @@ function syncTabs() {
   const ready = state.screen === 'holdings' ? holdings.ready : !!state.looked;
   $('tab-look').disabled = !ready;
   $('tab-costs').disabled = !ready;
+  $('tab-taxes').disabled = !ready;
 }
 
 function applyMode() {
   $('tab-look').hidden = costsOnly;
+  $('tab-taxes').hidden = costsOnly;
   $('alltabs').hidden = !costsOnly;
   holdings?.repaint();   // the holdings button reads "See the costs" in this mode
 }
@@ -81,6 +96,16 @@ function applyMode() {
 const lookBeats = () => PARTS.flatMap(p => state.look.views[p.id].beats().map((b, i) => ({ part: p.id, i, name: b.name, say: b.say })));
 const costsBeats = () => state.costs.view.beats().map((b, i) => ({ part: 'costs', i, name: b.name,
   get say() { return state.costs?.view.beats()[i]?.say ?? ''; } }));
+const taxBeats = () => state.taxes.parts.flatMap(p => state.taxes.views[p.id].beats().map((b, i) => ({ part: p.id, i, name: b.name,
+  get say() { return state.taxes?.views[p.id]?.beats()[i]?.say ?? ''; } })));
+
+// The parts row: the parts of the tab shown, numbered as shown.
+function paintParts(name) {
+  const tax = name === 'taxes', list = tax ? state.taxes?.parts || [] : name === 'look' && state.look ? PARTS : [];
+  const cur = tax ? state.taxes?.part : state.look?.part;
+  $('parts').setAttribute('aria-label', tax ? 'Parts of taxes and location' : 'Parts of the look-through');
+  $('parts').innerHTML = list.map((p, k) => `<button type="button" data-part="${p.id}" aria-current="${p.id === cur}"><span>${k + 1}</span>${esc(p.name)}</button>`).join('');
+}
 
 function show(name) {
   if (name !== state.screen) { presenter.stop(); closeSources(); }
@@ -90,12 +115,17 @@ function show(name) {
   mark($('holdings'), name === 'holdings');
   mark($('tab-look'), name === 'look');
   mark($('tab-costs'), name === 'costs');
-  $('parts').hidden = name !== 'look';
-  $('present').hidden = !((name === 'look' && state.look) || (name === 'costs' && state.costs));
+  mark($('tab-taxes'), name === 'taxes');
+  paintParts(name);
+  $('parts').hidden = !(name === 'look' || (name === 'taxes' && state.taxes));
+  $('present').hidden = !((name === 'look' && state.look) || (name === 'costs' && state.costs) || (name === 'taxes' && state.taxes));
   $('print').hidden = !(onTab() && state.look);
   syncTabs();
   if (name === 'holdings') { setFoot(''); holdings.shown(); }
-  else if (state.look) {
+  else if (name === 'taxes') {
+    setFoot(state.taxes ? taxesFootLine(state.taxes.ctx, lib) : '');
+    presenter.setBeats(state.taxes ? taxBeats() : []);
+  } else if (state.look) {
     const { lt, docs } = state.look.ctx;
     setFoot(name === 'costs' ? costsFootLine(lt, lib, docs, costsOf(state.look.ctx)) : footLine(lt, lib, docs));
     presenter.setBeats(name === 'costs' ? costsBeats() : lookBeats());
@@ -105,6 +135,7 @@ function show(name) {
 // Opens a tab with its view showing whole and its panel set.
 function openTab(name) {
   if (name === 'costs') { show('costs'); wholeCosts(); return; }
+  if (name === 'taxes') { show('taxes'); openTaxes(); return; }
   show('look');
   showPart(state.look.part);
   whole(state.look.part);
@@ -128,6 +159,10 @@ const presenter = createPresenter({
   rail: $('rail'), notes: $('notes'),
   onShow: (b, instant) => {
     if (b.part === 'costs') return state.costs.view.beat(b.i, instant || reduced());
+    if (isTaxPart(b.part)) {
+      if (b.part !== state.taxes.part) showTaxPart(b.part);
+      return state.taxes.views[b.part].beat(b.i, instant || reduced());
+    }
     if (b.part !== state.look?.part) showPart(b.part);
     return state.look.views[b.part].beat(b.i, instant || reduced());
   },
@@ -136,6 +171,7 @@ const presenter = createPresenter({
     $('full').hidden = true;
     $('present').textContent = 'Present';
     if (part === 'costs') { if (state.costs && state.screen === 'costs') wholeCosts(); }
+    else if (isTaxPart(part)) { if (state.taxes && state.screen === 'taxes') wholeTax(part); }
     else if (state.look && part && state.screen === 'look') whole(part);
   },
   onBusy: on => { document.body.classList.toggle('busy', on); if (!on && relayout) redraw(); },
@@ -143,13 +179,13 @@ const presenter = createPresenter({
 
 function present(on) {
   const tab = state.screen;
-  if (!((tab === 'look' && state.look) || (tab === 'costs' && state.costs))) return;
+  if (!((tab === 'look' && state.look) || (tab === 'costs' && state.costs) || (tab === 'taxes' && state.taxes))) return;
   if (!on) { presenter.stop(); return; }
   closeSources();
   document.body.classList.add('presenting');
   $('full').hidden = false;
   $('present').textContent = 'Stop presenting';
-  presenter.start(tab === 'costs' ? 'costs' : state.look.part);
+  presenter.start(tab === 'costs' ? 'costs' : tab === 'taxes' ? state.taxes.part : state.look.part);
 }
 
 $('present').addEventListener('click', () => present(!presenter.presenting));
@@ -189,13 +225,15 @@ function wholeCosts() {
 function dropViews() {
   for (const v of Object.values(state.look?.views || {})) v.destroy?.();
   state.costs?.view.destroy?.();
+  for (const v of Object.values(state.taxes?.views || {})) v.destroy?.();
 }
 
 function mountLook(household, res, docs) {
   dropViews();
   const lt = lookThrough(household, res, docs);
   const ctx = { h: household, res, docs, lt, groups: stockGroups(household, res, docs), lib, setPanel };
-  $('parts').innerHTML = PARTS.map(p => `<button type="button" data-part="${p.id}"><span>${p.n}</span>${esc(p.name)}</button>`).join('');
+  state.taxes = null; taxLoad = null;   // a new household: the Taxes & location tab reads its figures again when opened
+  $('view-taxes').replaceChildren();
   $('view-main').innerHTML = PARTS.map(p => `<section class="pv" id="view-${p.id}" data-part="${p.id}" hidden></section>`).join('');
   const views = Object.fromEntries(PARTS.map(p => [p.id, p.view.create($(`view-${p.id}`), ctx)]));
   state.look = { ctx, views, part: PARTS[0].id };
@@ -212,13 +250,68 @@ function mountCosts() {
   state.costs = { ctx, view: costsView.create($('view-costs'), ctx) };
 }
 
+// ----- the Taxes & location tab -----
+// Its figures (the federal rates, and the tax records of the funds held and of the stand-ins) are asked for when
+// the tab first opens, and the parts are drawn only once all of them are in, so nothing on it jumps.
+function setTerm(id, term) { holdings.setTerm(id, term); }
+
+async function mountTaxes(look) {
+  ratesP ||= loadRates();
+  const [rates, { tax, stand }] = await Promise.all([ratesP, taxesView.taxInputs(lib, look.ctx.res)]);
+  if (state.look !== look) return false;   // Start over, or another household, while they were on their way
+  const ctx = { ...look.ctx, rates, tax, stand, bracket, setTerm };
+  const parts = TAX_PARTS.filter(p => !p.view.applies || p.view.applies(ctx));
+  $('view-taxes').innerHTML = parts.map(p => `<section class="pv" id="view-${p.id}" data-part="${p.id}" hidden></section>`).join('');
+  const views = Object.fromEntries(parts.map(p => [p.id, p.view.create($(`view-${p.id}`), ctx)]));
+  state.taxes = { ctx, parts, views, part: parts[0].id };
+  return true;
+}
+
+function openTaxes() {
+  if (state.taxes) { showTaxPart(state.taxes.part); wholeTax(state.taxes.part); return; }
+  const look = state.look;
+  if (!look) return;
+  setPanel(`<p class="k">${esc(TAX_TAB)}</p><p class="say">Reading the tax figures…</p>`);
+  if (taxLoad?.look === look) return;   // already on their way
+  $('view-taxes').innerHTML = '<p class="lead tx-wait" role="status">Reading the tax figures…</p>';
+  const p = mountTaxes(look);
+  taxLoad = { look, p };
+  p.then(ok => {
+    if (taxLoad?.p === p) taxLoad = null;
+    if (ok && state.screen === 'taxes') openTab('taxes');
+  }, () => {
+    if (taxLoad?.p !== p) return;
+    taxLoad = null;
+    $('view-taxes').innerHTML = '<p class="lead tx-wait" role="status">The tax figures couldn’t be read just now.</p>';
+  });
+}
+
+function showTaxPart(id) {
+  const T = state.taxes;
+  T.part = id;
+  for (const b of $('parts').querySelectorAll('button')) b.setAttribute('aria-current', String(b.dataset.part === id));
+  for (const p of T.parts) $(`view-${p.id}`).hidden = p.id !== id;
+  T.views[id].render();
+}
+
+// A Taxes & location part shown whole: its last step, at once, with its panel.
+function wholeTax(id) {
+  const v = state.taxes.views[id];
+  v.beat(v.beats().length - 1, true);
+  setPanel(v.panel());
+}
+
 $('parts').addEventListener('click', e => {
   const b = e.target.closest('button[data-part]');
-  if (!b || !state.look) return;
+  const tax = state.screen === 'taxes';
+  if (!b || !(tax ? state.taxes : state.look)) return;
   const id = b.dataset.part;
   const at = presenter.beats.findIndex(x => x.part === id);
   if (presenter.presenting && at >= 0) presenter.go(at, true);
-  else { if (presenter.presenting) presenter.stop(); showPart(id); whole(id); }   // a part with no steps is shown whole
+  else {   // a part with no steps is shown whole
+    if (presenter.presenting) presenter.stop();
+    if (tax) { showTaxPart(id); wholeTax(id); } else { showPart(id); whole(id); }
+  }
 });
 
 $('foot').addEventListener('click', e => {
@@ -240,16 +333,19 @@ new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(r
 // ----- Print -----
 // The pages are built into #pp from fresh views (js/print.js) and left there, so the browser's own Print command
 // finds them as well. They are built when Print is clicked and again just before any print, so they match the
-// screen's household and growth rate. #costs prints the Costs page alone.
+// screen's household and growth rate. #costs prints the Costs page alone. The Taxes & location pages print once that
+// tab has been opened, since its figures are asked for only then.
 const quiet = () => {};
 function preparePrint() {
   if (!onTab() || !state.look || !state.costs) { clearPrint($('pp')); return false; }
   if (presenter.presenting) present(false);   // Present's quiet blocks and notes are not for paper
   const { ctx } = state.look, { lt, docs } = ctx, { setGrowth: _, ...cctx } = state.costs.ctx;
   const parts = costsOnly ? [] : PARTS.map(p => ({ key: p.id, tag: `${p.n} of 3 · ${p.name}`, foot: footLine(lt, lib, docs), view: p.view, ctx: { ...ctx, setPanel: quiet } }));
+  const T = state.taxes;
+  const taxSecs = costsOnly || !T ? [] : T.parts.map(p => ({ key: p.id, tag: `${TAX_TAB} · ${p.name}`, flow: true, foot: taxesFootLine(T.ctx, lib), view: p.view, ctx: { ...T.ctx, setPanel: quiet } }));
   buildPrint($('pp'), {
     tool: TOOL_NAME, label: String(state.looked?.household?.label ?? '').trim(), seal: $('seal').innerHTML, legal: LEGAL,
-    sections: [...parts, { key: 'costs', tag: 'Costs', flow: true, foot: costsFootLine(lt, lib, docs, costsOf(ctx)), view: costsView, ctx: { ...cctx, setPanel: quiet } }],
+    sections: [...parts, { key: 'costs', tag: 'Costs', flow: true, foot: costsFootLine(lt, lib, docs, costsOf(ctx)), view: costsView, ctx: { ...cctx, setPanel: quiet } }, ...taxSecs],
   });
   return true;
 }
@@ -268,8 +364,10 @@ function forget() {
   dropViews();
   state.looked = null; state.look = null;
   state.costs = null;
+  state.taxes = null; taxLoad = null;
   $('view-main').replaceChildren();
   $('view-costs').replaceChildren();
+  $('view-taxes').replaceChildren();
   $('parts').replaceChildren();
   $('present').hidden = true;
   $('print').hidden = true;
@@ -313,6 +411,7 @@ function goTab(name) {
 }
 $('tab-look').addEventListener('click', () => goTab('look'));
 $('tab-costs').addEventListener('click', () => goTab('costs'));
+$('tab-taxes').addEventListener('click', () => goTab('taxes'));
 $('alltabs').addEventListener('click', e => {
   e.preventDefault();
   history.replaceState(null, '', location.pathname + location.search);

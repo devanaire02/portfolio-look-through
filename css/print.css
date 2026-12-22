@@ -87,3 +87,14 @@
 .pp-pic .own td{padding:.06rem 0;line-height:1.15}.pp-pic .own th{padding-bottom:.25rem}.pp-pic .own h3{margin-bottom:.3rem}
 .pp-pic .own .usd{font-size:1.05rem}.pp-pic .own .usd small{display:inline;margin-left:.4rem}
 .pp-pic .own .nf{font-size:1.05rem}
+
+/* Taxes & location on paper: the tables run on from page to page; no switches look pressable */
+.pp-sec.flow .txp{min-height:0;gap:.7rem;padding-top:0}
+.pp-sec.flow .txp h2{font-size:2.4rem}
+.pp-sec.flow .txp .lead{font-size:1.05rem}
+.pp-sec.flow .dragt tr,.pp-sec.flow .st3 tr{break-inside:avoid}
+.pp-sec.flow .dragt thead,.pp-sec.flow .st3 thead{display:table-header-group}
+.pp-sec.flow .dragt td{padding-top:.12rem;padding-bottom:.12rem}
+.pp-sec.flow .st3 td{padding-top:.35rem;padding-bottom:.35rem}
+.pp-sec.flow .ctl .seg button:not([aria-pressed=true]),.pp-sec.flow .term .seg button:not([aria-pressed=true]){display:none}
+.pp-sec.flow .ctl .seg button,.pp-sec.flow .term .seg button{border:0}

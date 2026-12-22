@@ -36,6 +36,23 @@ export function costsFootLine(lt, lib, docs, cs) {
   return out.join(' ');
 }
 
+// The Taxes & location tab's line: the federal rates and when they were checked, where the yields, tax makeup and
+// reported tax costs come from, and when the library was built. ctx carries rates, tax and stand (js/views/taxes.js).
+export function taxesFootLine(ctx, lib) {
+  const r = ctx.rates, out = [`Federal rates for ${r.year}, last verified ${date(r.lastVerified) || 'on an unknown date'}.`];
+  const asof = [...(ctx.tax?.values() || []), ...(ctx.stand?.values() || [])].map(x => x?.yld_asof).filter(d => date(d)).sort();
+  const from = ['tax makeup from fund companies’ year-end tax documents', 'reported tax costs from fund prospectuses filed with the SEC'];
+  if (asof.length) {
+    const a = date(asof[0]), b = date(asof[asof.length - 1]);
+    from.unshift(`trailing yields from Tiingo (${a === b ? a : `${a} to ${b}`})`);
+  }
+  const s = from.join('; ');
+  out.push(`${s[0].toUpperCase()}${s.slice(1)}.`);
+  const built = date(lib?.manifest?.built);
+  if (built) out.push(`Library built ${built}${lib.saved ? ' (saved copy)' : ''}.`);
+  return out.join(' ');
+}
+
 const DASH = '<span class="dim">—</span>';
 
 function cells(r, ctx) {

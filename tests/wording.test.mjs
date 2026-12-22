@@ -32,3 +32,8 @@ test('banned words appear nowhere in the site files', () => {
   });
   assert.deepEqual(bad, []);
 });
+
+test('part 2 of Taxes & location never sells or advises: no sell, should or need in its view', () => {
+  const bad = text('js/views/location.js').split('\n').map((l, i) => [i + 1, l.match(/\b(sell|should|need)\b/i)]).filter(([, m]) => m);
+  assert.deepEqual(bad.map(([i, m]) => `js/views/location.js:${i} "${m[0]}"`), []);
+});

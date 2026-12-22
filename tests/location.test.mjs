@@ -96,7 +96,7 @@ test('munis stay taxable', () => {
 test('a muni held in an IRA stays there and uses up its room', () => {
   const out = at([row('muni', 10000, 0, 'tr', { exempt: 1 }), row('bond', 10000, 0.01), row('low', 10000, 0.001, 'ro')]);
   assert.equal(move(out, 'muni'), undefined);
-  assert.deepEqual(out.fixed, [{ id: 'muni', why: 'Municipal income is generally tax-free, so it stays in the traditional account.' }]);
+  assert.deepEqual(out.fixed, [{ id: 'muni', why: 'Municipal income is generally tax-free, so it is left where it is.' }]);
   assert.deepEqual(move(out, 'bond').to, to(['roth', 10000]));
 });
 

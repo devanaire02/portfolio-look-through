@@ -13,15 +13,18 @@ const WORTH_SHOWING = 1;   // dollars a year; a smaller saving moves nothing
 const MUNI_SHARE = 0.5;   // at least this much tax-free and the holding stays where it is
 const DUST = 0.005;       // under half a cent is float noise, not money
 const NO_TAX = 'No tax figures for this holding yet.';
-const ACCOUNT = { taxable: 'taxable account', traditional: 'traditional account', roth: 'Roth account', hsa: 'HSA' };
 
 const sum = list => list.reduce((t, v) => t + v, 0);
 const zeros = () => Object.fromEntries(TYPES.map(t => [t, 0]));
 
-// Why a holding stays in its own account; null if it can be placed anywhere.
+// Why a holding stays in its own account; null if it can be placed anywhere. A muni already sheltered is simply left
+// where it is: its income being tax-free is the reason it stays taxable, not a reason for an IRA.
 function fixedWhy(r, type) {
-  if (r.drag === null) return NO_TAX;
-  if ((r.exempt ?? 0) >= MUNI_SHARE) return `Municipal income is generally tax-free, so it stays in the ${ACCOUNT[type]}.`;
+  if (r.drag == null) return NO_TAX;
+  if ((r.exempt ?? 0) >= MUNI_SHARE) {
+    return type === 'taxable' ? 'Municipal income is generally tax-free, so it stays in the taxable account.'
+      : 'Municipal income is generally tax-free, so it is left where it is.';
+  }
   return null;
 }
 
@@ -33,7 +36,7 @@ const benefit = r => r.drag - (r.ftc ?? 0);   // what sheltering a dollar of it 
 function costOf(held, dollars) {
   let all = 0, ftc = 0;
   for (const h of held) {
-    if (h.r.drag === null) continue;
+    if (h.r.drag == null) continue;
     for (const type of TYPES) {
       const usd = dollars(h, type) * costIn(h.r, type);
       all += usd;

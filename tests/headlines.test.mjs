@@ -19,7 +19,7 @@ test('no h2 or h3 in any view holds an i or em', async () => {
 
 test('each statement h2 and the drawer h3 has its kicker right above it', async () => {
   let seen = 0;
-  for (const f of ['threads.js', 'overlap.js', 'mosaic.js', 'costs.js', 'holdings.js', 'sources.js', 'taxes.js', 'sale.js']) {
+  for (const f of ['threads.js', 'overlap.js', 'mosaic.js', 'costs.js', 'holdings.js', 'sources.js', 'taxes.js', 'location.js', 'sale.js']) {
     const src = await readFile(new URL(f, dir), 'utf8');
     for (const m of src.matchAll(/<(h2|h3 id="drawer-h")>/g)) {
       const before = src.slice(Math.max(0, m.index - 140), m.index);

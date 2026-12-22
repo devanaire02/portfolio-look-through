@@ -18,6 +18,7 @@ import * as overlap from './views/overlap.js';
 import * as mosaic from './views/mosaic.js';
 import * as costsView from './views/costs.js';
 import * as taxesView from './views/taxes.js';
+import * as locationView from './views/location.js';
 import * as saleView from './views/sale.js';
 
 const $ = id => document.getElementById(id);
@@ -27,8 +28,10 @@ const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'
 const PARTS = [{ id: 'a', n: 1, name: 'Follow the money', view: threads }, { id: 'b', n: 2, name: 'Where funds overlap', view: overlap },
   { id: 'c', n: 3, name: 'Pick and compare', view: mosaic }];
 // The parts of the Taxes & location tab, in order; a part whose view says it doesn't apply is left out. Parts are
-// numbered as shown. Part 2, the same holdings placed differently, goes between these two.
-const TAX_PARTS = [{ id: 't1', name: 'What taxes take', view: taxesView }, { id: 't3', name: 'If sold today', view: saleView }];
+// numbered as shown. Part 2's picture fills its page in print; the other two run on from page to page.
+const TAX_PARTS = [{ id: 't1', name: 'What taxes take', view: taxesView },
+  { id: 't2', name: 'Same holdings, placed differently', view: locationView, page: true },
+  { id: 't3', name: 'If sold today', view: saleView }];
 const TAX_TAB = 'Taxes & location';
 const isTaxPart = id => TAX_PARTS.some(p => p.id === id);
 
@@ -188,6 +191,7 @@ function present(on) {
   document.body.classList.add('presenting');
   $('full').hidden = false;
   $('present').textContent = 'Stop presenting';
+  if (tab === 'taxes') presenter.setBeats(taxBeats());   // part 2's steps follow the bracket chosen: one when nothing is placed
   presenter.start(tab === 'costs' ? 'costs' : tab === 'taxes' ? state.taxes.part : state.look.part);
 }
 
@@ -322,16 +326,21 @@ $('foot').addEventListener('click', e => {
   if (sourcesOpen()) closeSources(); else openSources(state.look.ctx, { returnTo: $('sources') });
 });
 
-// The sheet changes size with the window and when Present's notes come and go: lay the part out again.
-// A change in the middle of a step waits for the step to settle, so its motion is never cut short.
+// The sheet changes size with the window and when Present's notes come and go: lay the part out again (on Taxes &
+// location, only a part with a picture, through its relayout). A change in the middle of a step waits for the step
+// to settle, so its motion is never cut short.
 let resizeTimer = 0, relayout = false;
 function redraw() {
-  if (state.screen !== 'look' || !state.look) return;
+  const tax = state.screen === 'taxes' && state.taxes;
+  if (!tax && (state.screen !== 'look' || !state.look)) return;
   if (presenter.busy) { relayout = true; return; }
   relayout = false;
-  state.look.views[state.look.part].render(state.look.ctx.lt);
+  if (tax) state.taxes.views[state.taxes.part].relayout?.();
+  else state.look.views[state.look.part].render(state.look.ctx.lt);
 }
-new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 120); }).observe($('view-main'));
+const sized = new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 120); });
+sized.observe($('view-main'));
+sized.observe($('view-taxes'));
 
 // ----- Print -----
 // The pages are built into #pp from fresh views (js/print.js) and left there, so the browser's own Print command
@@ -345,7 +354,7 @@ function preparePrint() {
   const { ctx } = state.look, { lt, docs } = ctx, { setGrowth: _, ...cctx } = state.costs.ctx;
   const parts = costsOnly ? [] : PARTS.map(p => ({ key: p.id, tag: `${p.n} of 3 · ${p.name}`, foot: footLine(lt, lib, docs), view: p.view, ctx: { ...ctx, setPanel: quiet } }));
   const T = state.taxes;
-  const taxSecs = costsOnly || !T ? [] : T.parts.map(p => ({ key: p.id, tag: `${TAX_TAB} · ${p.name}`, flow: true, foot: taxesFootLine(T.ctx, lib), view: p.view, ctx: { ...T.ctx, setPanel: quiet } }));
+  const taxSecs = costsOnly || !T ? [] : T.parts.map(p => ({ key: p.id, tag: `${TAX_TAB} · ${p.name}`, flow: !p.page, foot: taxesFootLine(T.ctx, lib), view: p.view, ctx: { ...T.ctx, setPanel: quiet } }));
   buildPrint($('pp'), {
     tool: TOOL_NAME, label: String(state.looked?.household?.label ?? '').trim(), seal: $('seal').innerHTML, legal: LEGAL,
     sections: [...parts, { key: 'costs', tag: 'Costs', flow: true, foot: costsFootLine(lt, lib, docs, costsOf(ctx)), view: costsView, ctx: { ...cctx, setPanel: quiet } }, ...taxSecs],

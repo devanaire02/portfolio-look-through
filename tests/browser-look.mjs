@@ -20,6 +20,8 @@ import { usd, kd, pct } from '../js/format.js';
 import { taxes as taxEngine, basis as basisEngine } from '../js/engine/taxes.js';
 import { loadRates } from '../js/rates.js';
 import { taxInputs, ranked, leftOut, leftNotes } from '../js/views/taxes.js';
+import { place } from '../js/engine/location.js';
+import { NOTHING, bpsText } from '../js/views/location.js';
 
 const PW = process.env.PW;
 if (!PW) { console.error('Set PW to a Playwright package folder.'); process.exit(2); }
@@ -52,6 +54,8 @@ const TIN = await taxInputs(fixLib, res);
 const BR = { top: { ord: 0.37, qual: 0.20, niit: true }, 24: { ord: 0.24, qual: 0.15, niit: false }, '24n': { ord: 0.24, qual: 0.15, niit: true } };
 const TAX = (o, h = SAMPLE, r = RATES_FIG) => taxEngine(h, res, docs, TIN.tax, TIN.stand, r, o);
 const GAINS = (o, h = SAMPLE) => basisEngine(TAX(o, h).rows, h, RATES_FIG, o);
+const PLACE = (o, h = SAMPLE) => place(TAX(o, h).rows, h.accounts);
+const P2_BEATS = ['Today’s accounts', 'Today’s federal tax', 'Where the dollars go', 'The illustration', 'The saving'];
 const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
 const TAXABLE_HELD = SAMPLE.holdings.filter(x => SAMPLE.accounts.find(a => a.id === x.acct)?.type === 'taxable');
 const BIG = LT.companies[0];
@@ -1559,8 +1563,9 @@ try {
     await until(async () => (await bigText(page)) === usd(TOPX.taxableUsd), `the big number ${usd(TOPX.taxableUsd)}`);
     assert.equal(await page.locator('#view-t1 .ratesline').innerText(), 'Federal rates for 2026, last verified Dec 19, 2026');
     assert.deepEqual(await order(page), ranked(TOPX.rows).map(r => r.id), 'ranked by tax drag, the holdings with no figure last');
-    assert.deepEqual(await page.locator('#parts button').evaluateAll(bs => bs.map(b => b.dataset.part)), ['t1', 't3']);
-    assert.deepEqual(await page.locator('#parts button span').allInnerTexts(), ['1', '2'], 'parts are numbered as shown');
+    assert.deepEqual(await page.locator('#parts button').evaluateAll(bs => bs.map(b => b.dataset.part)), ['t1', 't2', 't3']);
+    assert.deepEqual(await page.locator('#parts button span').allInnerTexts(), ['1', '2', '3'], 'parts are numbered as shown');
+    assert.deepEqual(await page.locator('#parts button').evaluateAll(bs => bs.map(b => b.textContent)), ['1What taxes take', '2Same holdings, placed differently', '3If sold today']);
     assert.equal(await page.locator('#view-t1 tr.sh td.ty').first().innerText(), 'sheltered');
     assert.equal(await page.locator('#view-t1 tr.unk').count(), TOPX.rows.filter(r => r.drag == null).length);
     await text(page.locator('#foot'), /^Federal rates for 2026, last verified Dec 19, 2026\. Trailing yields from Tiingo/);
@@ -1606,10 +1611,10 @@ try {
     assert.deepEqual(T.log.errors, []);
   });
 
-  await step('Present on Taxes & location: three steps, PageDown advances, the table quiet on step one, If sold today last', async () => {
+  await step('Present on Taxes & location: part 1\'s two steps, part 2\'s five, If sold today last; PageDown advances, the table quiet on step one', async () => {
     const page = T.page;
     await page.locator('#present').click();
-    assert.deepEqual(await page.locator('#rail button').allInnerTexts(), ['What taxes take a year', 'Holding by holding', 'If sold today']);
+    assert.deepEqual(await page.locator('#rail button').allInnerTexts(), ['What taxes take a year', 'Holding by holding', ...P2_BEATS, 'If sold today']);
     assert.equal(await current(page), 0);
     await text(page.locator('#notes'), rx(`about ${usd(TAX(BR.top).taxableUsd)} a year in federal tax`));
     { const L = leftOut(TAX(BR.top)); await text(page.locator('#notes'), rx(`of the ${usd(TAX(BR.top).taxableBase)} with tax figures. ${leftNotes(L.taxable, true).join(' ')}`)); }
@@ -1623,33 +1628,137 @@ try {
     // clicks on the switches change nothing while presenting
     await page.locator('#view-t1 button[data-br="32"]').click();
     assert.deepEqual(await pressedSeg(page), ['top', '0.2', '1']);
+    for (let i = 2; i <= 6; i++) { await page.keyboard.press('PageDown'); await until(() => settled(page), 'the step to settle'); assert.equal(await current(page), i); }
+    assert.equal(await page.locator('#view-t2').isVisible(), true);
     await page.keyboard.press('PageDown');
     await until(() => settled(page), 'the step to settle');
-    assert.equal(await current(page), 2);
+    assert.equal(await current(page), 7);
     assert.equal(await page.locator('#view-t3').isVisible(), true);
     assert.equal(await page.locator('#parts button[data-part="t3"]').getAttribute('aria-current'), 'true');
     await text(page.locator('#panel'), /Illustrated federal tax on a sale today/);
     await page.keyboard.press('PageDown');
-    assert.equal(await current(page), 2, 'the last step stays');
+    assert.equal(await current(page), 7, 'the last step stays');
+    // a step back from part 3 lands on part 2's last step, with part 2's whole panel
     await page.keyboard.press('PageUp'); await until(() => settled(page), 'settle');
+    assert.equal(await current(page), 6);
+    assert.equal(await page.locator('#view-t2').isVisible(), true);
+    await text(page.locator('#panel .k'), /^Illustrated, a year$/);
+    assert.equal(await page.locator('#panel .big').innerText().then(t => t.split('\n')[0].replace(/less.*/, '').trim()), usd(PLACE(BR.top).saved));
+    assert.doesNotMatch(await page.locator('#panel').innerText(), /sale today/);
+    assert.equal(await page.locator('#view-t2 .txp').getAttribute('class'), 'txp t2 k1 k2 k3 k4', 'the whole picture');
+    for (let i = 5; i >= 1; i--) { await page.keyboard.press('PageUp'); await until(() => settled(page), 'settle'); }
     assert.equal(await page.locator('#view-t1').isVisible(), true);
     await text(page.locator('#panel .k'), /^Federal tax a year, taxable account$/);   // part 1's panel comes back with its table
-    assert.doesNotMatch(await page.locator('#panel').innerText(), /sale today/);
     await page.keyboard.press('PageUp'); await until(() => settled(page), 'settle');
     assert.equal(await current(page), 0);
     await page.keyboard.press('F');
     assert.equal(await current(page), 1, 'Full view is the last step of the part shown');
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.body.classList.contains('presenting')), false);
-    // started from part 3, a step back brings part 1's panel too
+    // started from part 3, a step back brings part 2's panel
     await goPart(page, 't3');
     await page.locator('#present').click();
-    assert.equal(await current(page), 2);
+    assert.equal(await current(page), 7);
     await text(page.locator('#panel .k'), /sale today/);
     await page.keyboard.press('ArrowLeft'); await until(() => settled(page), 'settle');
-    assert.equal(await current(page), 1);
-    await text(page.locator('#panel .k'), /^Federal tax a year, taxable account$/);
+    assert.equal(await current(page), 6);
+    await text(page.locator('#panel .k'), /^Illustrated, a year$/);
     await page.keyboard.press('Escape');
+    await goPart(page, 't1');
+  });
+
+  await step('part 2: the engine\'s figures in the panel; today\'s bar and the illustrated one keep each account\'s size; a split holding draws two threads', async () => {
+    const page = T.page;
+    await goPart(page, 't2');
+    const P = PLACE(BR.top);
+    assert.equal(P.nothing, null, 'the fixture household has something to place');
+    await text(page.locator('#panel .k'), /^Illustrated, a year$/);
+    assert.match(await page.locator('#panel .big').innerText(), rx(usd(P.saved)));
+    assert.match(await page.locator('#panel .say').innerText(), rx(`${bpsText(P.savedBps)} basis points of the household’s ${usd(2300000)}`));
+    assert.match(await page.locator('#panel .range').innerText(), /^That is below the range published research finds, about 0\.05% to 0\.30% a year \(5 to 30 basis points\)\.$/);
+    assert.deepEqual(await page.locator('#panel .pair b').allInnerTexts(), [usd(P.today), usd(P.illustrated)]);
+    await text(page.locator('#panel .src'), /^Each account keeps its size\. An illustration at the rates shown, not a forecast; a conversation for your advisor team and CPA\.$/);
+    await text(page.locator('#view-t2 h2'), /^Where a holding sits changes the tax it carries\.$/);
+    assert.equal(await page.locator('#view-t2 .kicker').innerText().then(t => t.toLowerCase()), 'same holdings, placed differently');
+    // the bars: each account's outline is the same width above and below, and the blocks inside it fill it
+    const bars = await page.evaluate(() => {
+      const g = s => [...document.querySelectorAll(`#view-t2 .pic ${s} rect.ab-acct`)].map(r => +r.getAttribute('width'));
+      const fill = s => [...document.querySelectorAll(`#view-t2 .pic ${s} rect.ab-acct`)].map(o => {
+        const x0 = +o.getAttribute('x'), x1 = x0 + +o.getAttribute('width');
+        return [...document.querySelectorAll(`#view-t2 .pic ${s} rect.ab-blk`)].filter(b => +b.getAttribute('x') >= x0 - 0.01 && +b.getAttribute('x') < x1 - 0.01)
+          .reduce((t, b) => t + +b.getAttribute('width') + 1, 0) / (x1 - x0);
+      });
+      return { top: g('.bar-t'), bottom: g('g.ill'), fillT: fill('.bar-t'), fillB: fill('g.ill'),
+        names: [...document.querySelectorAll('#view-t2 .pic .nm-t .ab-an')].map(t => t.textContent),
+        mv: document.querySelector('#view-t2 .silk.mv').getAttribute('d').split('M').length - 1 };
+    });
+    assert.deepEqual(bars.top.map(Math.round), bars.bottom.map(Math.round), 'each account keeps its size');
+    for (const f of [...bars.fillT, ...bars.fillB]) assert.ok(Math.abs(f - 1) < 0.01, `the blocks fill their account: ${f}`);
+    assert.deepEqual(bars.names, ['Joint brokerage', 'Rollover IRA', 'Roth IRA', 'HSA']);
+    assert.ok(bars.mv > 0, 'some dollars are placed in another account');
+    const qqq = P.moves.find(m => m.id === 'h4');
+    assert.deepEqual(qqq?.to.map(x => x.type), ['taxable', 'hsa'], 'QQQ is split between the brokerage and the HSA');
+    const blocks = await page.locator('#view-t2 .pic g.ill rect.ab-blk title').allTextContents();
+    assert.equal(blocks.filter(t => t.startsWith('QQQ ·')).length, 2, 'QQQ shows in two accounts, illustrated');
+    assert.ok(blocks.some(t => /^VTI · \$40,000 in the Joint brokerage/.test(t)));
+    const notes = await page.locator('#view-t2 .p2notes').innerText();
+    assert.match(notes, /^Stay where they are\. AGTHX, VXUS, VWIUX, DODGX, CHAT, VGT and AVUV: No tax figures for these holdings yet\./);
+    assert.match(notes, /At the top 37% bracket, 20% on qualified dividends and long-term gains, with the 3\.8% tax \(set in part 1\)\. Federal rates for 2026, last verified Dec 19, 2026\./);
+    assert.equal(await page.locator('#view-t2 .gauge').evaluate(e => getComputedStyle(e).opacity), '1');
+    await text(page.locator('#view-t2 .gauge'), /Published research: about 0\.05% to 0\.30% a year/);
+    // the bracket chosen in part 1 carries to part 2
+    await goPart(page, 't1');
+    await page.locator('#view-t1 button[data-br="24"]').click();
+    await goPart(page, 't2');
+    const P24 = PLACE(BR[24]);
+    await until(async () => (await page.locator('#panel .pair b').allInnerTexts()).join('|') === `${usd(P24.today)}|${usd(P24.illustrated)}`, 'part 2 at 24%');
+    await goPart(page, 't1');
+    await page.locator('#view-t1 button[data-br="top"]').click();
+    assert.deepEqual(T.log.errors, []);
+  });
+
+  await step('part 2 in Present: five steps, each settling before the next; today\'s copper, then the threads, the illustration, the saving and the gauge', async () => {
+    const page = T.page;
+    await goPart(page, 't2');
+    await page.locator('#present').click();
+    assert.equal(await current(page), 2, 'Present starts at part 2\'s first step');
+    const cls = () => page.locator('#view-t2 .txp').getAttribute('class');
+    const op = sel => page.locator(sel).first().evaluate(e => getComputedStyle(e).opacity);
+    assert.equal(await cls(), 'txp t2');
+    await text(page.locator('#panel .k'), /^Today’s accounts$/);
+    await text(page.locator('#notes'), /^Today’s accounts, each drawn at its size: the Joint brokerage, \$1,180,000, taxed each year/);
+    assert.equal(await op('#view-t2 .pic g.ill'), '0', 'no illustrated bar yet');
+    assert.equal(await op('#view-t2 .gauge'), '0', 'no gauge yet');
+    const P = PLACE(BR.top);
+    const want = [
+      ['txp t2 k1', /^Federal tax a year, today$/, rx(`The copper above each holding is its federal tax a year where it sits today: ${usd(P.today)}`)],
+      ['txp t2 k1 k2', /^Federal tax a year, today$/, /^With the same holdings placed differently, the threads carry each holding’s dollars/],
+      ['txp t2 k1 k2 k3', /^Federal tax a year, today$/, rx(`Illustrated, the same holdings carry ${usd(P.illustrated)} a year`)],
+      ['txp t2 k1 k2 k3 k4', /^Illustrated, a year$/, rx(`That is ${usd(P.saved)} less a year`)],
+    ];
+    for (const [i, [c, k, say]] of want.entries()) {
+      await page.keyboard.press('PageDown');
+      assert.equal(await page.evaluate(() => document.body.classList.contains('busy')), true, 'the step is moving');
+      await page.keyboard.press('PageDown');   // pressed again while it moves: waits, not skipped ahead
+      assert.equal(await current(page), 3 + i, 'a key while a step moves is not taken');
+      await until(() => settled(page), 'the step to settle', 8000);
+      assert.equal(await cls(), c);
+      await text(page.locator('#panel .k'), k);
+      await text(page.locator('#notes'), say);
+      if (i === 1) {   // the threads drew themselves
+        const t = await page.evaluate(() => [...document.querySelectorAll('#view-t2 .cl rect')].map(r => getComputedStyle(r).transform));
+        assert.ok(t.every(x => x === 'none' || x === 'matrix(1, 0, 0, 1, 0, 0)'), `the threads are drawn: ${t}`);
+      }
+      if (i < want.length - 1) { await page.keyboard.press('PageUp'); await until(() => settled(page), 'back'); await page.keyboard.press('PageDown'); await until(() => settled(page), 'forward again', 8000); assert.equal(await cls(), c); }
+    }
+    assert.equal(await op('#view-t2 .gauge'), '1');
+    assert.equal(await op('#view-t2 .pic g.ill'), '1');
+    // clicking the sheet changes nothing while presenting
+    await page.locator('#view-t2 .pic').click({ position: { x: 20, y: 20 } });
+    assert.equal(await current(page), 6);
+    await page.keyboard.press('Escape');
+    assert.equal(await cls(), 'txp t2 k1 k2 k3 k4', 'shown outside Present, the whole picture');
+    await text(page.locator('#panel .k'), /^Illustrated, a year$/);
     await goPart(page, 't1');
   });
 
@@ -1755,8 +1864,8 @@ try {
     await looked(H.page);
     await H.page.locator('#tab-taxes').click();
     await taxesUp(H.page);
-    for (const id of ['t1', 't3']) {
-      if (id === 't3') await goPart(H.page, 't3');
+    for (const id of ['t1', 't2', 't3']) {
+      if (id !== 't1') await goPart(H.page, id);
       await H.page.waitForTimeout(300);
       const r = await H.page.evaluate(() => [...document.querySelectorAll('h2, h3')].filter(h => h.getClientRects().length).map(h => ({
         t: h.textContent, ie: h.querySelectorAll('i, em').length, italic: [h, ...h.querySelectorAll('*')].some(e => getComputedStyle(e).fontStyle === 'italic'),
@@ -1780,7 +1889,7 @@ try {
     await P.page.locator('#tab-taxes').click();
     await taxesUp(P.page);
     await P.page.locator('#print').click();
-    assert.deepEqual(await P.page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), ['a', 'b', 'c', 'costs', 't1', 't3']);
+    assert.deepEqual(await P.page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), ['a', 'b', 'c', 'costs', 't1', 't2', 't3']);
     await P.page.emulateMedia({ media: 'print' });
     await P.page.waitForTimeout(150);
     const info = await P.page.evaluate(() => {
@@ -1794,32 +1903,115 @@ try {
     assert.ok(info.shown.every(p => p === 'true'), `only the chosen switches print: ${info.shown}`);
     assert.ok(info.heads.every(h => /Taxes & location/.test(h)), info.heads.join(' | '));
     assert.match(info.foot, /Federal rates for 2026/);
+    // part 2's page: its own page (not one that runs on), the whole picture drawn inside it, gauge and all
+    const p2 = await P.page.evaluate(() => {
+      const s2 = document.querySelector('#pp > section[data-sec="t2"]'), pic = s2.querySelector('.pic').getBoundingClientRect(), body = s2.querySelector('.pp-pic').getBoundingClientRect();
+      return { flow: s2.classList.contains('flow'), cls: s2.querySelector('.txp').className, paths: s2.querySelectorAll('.silk').length, blocks: s2.querySelectorAll('.ab-blk').length,
+        gauge: getComputedStyle(s2.querySelector('.gauge')).opacity, ill: getComputedStyle(s2.querySelector('.pic g.ill')).opacity,
+        inside: pic.width > 100 && pic.height > 100 && pic.right <= body.right + 1 && pic.bottom <= body.bottom + 1, head: s2.querySelector('thead').innerText };
+    });
+    assert.equal(p2.flow, false); assert.equal(p2.cls, 'txp t2 k1 k2 k3 k4');
+    assert.equal(p2.paths, 2); assert.ok(p2.blocks > SAMPLE.holdings.length, 'both bars drawn');
+    assert.equal(p2.gauge, '1'); assert.equal(p2.ill, '1'); assert.ok(p2.inside, 'the picture sits inside its page');
+    assert.match(p2.head, /Taxes & location · Same holdings, placed differently/);
     await P.page.emulateMedia({ media: 'screen' });
     assert.deepEqual(P.log.errors, []); assert.deepEqual(P.log.outside, []);
     await P.ctx.close();
   });
 
-  await step('Taxes & location at every window size: tables inside the sheet, nothing wider than the window, the header within it at 911x512', async () => {
+  await step('Taxes & location at every window size: tables and part 2\'s picture inside the sheet, threads on it, no labels on top of each other, nothing wider than the window', async () => {
     for (const [w, h] of [[1720, 1440], [1920, 1080], [1366, 768], [1147, 960], [1280, 720], [911, 512]]) {
       const S = await open({ viewport: { width: w, height: h }, routes: [figRoute] });
       await looked(S.page);
       await S.page.locator('#tab-taxes').click();
       await taxesUp(S.page);
-      for (const id of ['t1', 't3']) {
-        if (id === 't3') await goPart(S.page, 't3');
+      for (const id of ['t1', 't2', 't3']) {
+        if (id !== 't1') await goPart(S.page, id);
         await S.page.waitForTimeout(400);
         const r = await S.page.evaluate(id => {
-          const sh = document.getElementById('sheet').getBoundingClientRect(), blk = document.querySelector(`#view-${id} .tx-table, #view-${id} .p3`), t = blk.querySelector('table').getBoundingClientRect();
-          const top = document.querySelector('.top').getBoundingClientRect();
+          const sh = document.getElementById('sheet').getBoundingClientRect(), blk = document.querySelector(`#view-${id} .tx-table, #view-${id} .p3, #view-${id} .pic`);
+          const t = (blk.querySelector('table') || blk).getBoundingClientRect(), top = document.querySelector('.top').getBoundingClientRect();
           return { over: t.right - sh.right, left: sh.left - t.left, side: blk.scrollWidth - blk.clientWidth, page: document.documentElement.scrollWidth - innerWidth, top: top.right - innerWidth };
         }, id);
-        assert.ok(r.over <= 1 && r.left <= 1 && r.side <= 1, `${w}x${h} ${id}: the table fits on the sheet, with no sideways scroll ${JSON.stringify(r)}`);
+        assert.ok(r.over <= 1 && r.left <= 1 && r.side <= 1, `${w}x${h} ${id}: the table or picture fits on the sheet, with no sideways scroll ${JSON.stringify(r)}`);
         assert.ok(r.page <= 0 && r.top <= 1, `${w}x${h} ${id}: nothing wider than the window ${JSON.stringify(r)}`);
+        if (id === 't2') {
+          const bad = await S.page.evaluate(() => {
+            const v = document.getElementById('view-t2'), sh = document.getElementById('sheet').getBoundingClientRect(), out = [];
+            const fits = v.scrollHeight <= v.clientHeight + 1;   // a picture taller than the sheet scrolls inside it: then only the sides
+            const inside = (q, what) => { if (q.left < sh.left - 0.5 || q.right > sh.right + 0.5 || (fits && (q.top < sh.top - 0.5 || q.bottom > sh.bottom + 0.5))) out.push(what); };
+            const silks = document.querySelector('#view-t2 .pic g.silks');
+            if (!silks || silks.getBBox().height < 20) out.push('no threads drawn');
+            else inside(silks.getBoundingClientRect(), 'the threads leave the sheet');
+            for (const el of document.querySelectorAll('#view-t2 .pic text, #view-t2 .gauge, #view-t2 .p2notes, #view-t2 .pkey')) if (el.textContent) inside(el.getBoundingClientRect(), `off the sheet: ${el.textContent.slice(0, 40)}`);
+            const boxes = [...document.querySelectorAll('#view-t2 .pic text')].filter(t => t.textContent).map(t => ({ t: t.textContent, r: t.getBoundingClientRect() }));
+            for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+              const a = boxes[i].r, b = boxes[j].r;
+              if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(`overlap: ${boxes[i].t} / ${boxes[j].t}`);
+            }
+            const sv = document.querySelector('#view-t2 .pic .sv text').getBoundingClientRect(), ill = document.querySelector('#view-t2 .pic g.ill .ab-row').getBoundingClientRect();
+            if (sv.bottom > ill.top + 1) out.push('the saving runs into the illustrated row');
+            return out;
+          });
+          assert.deepEqual(bad, [], `${w}x${h} part 2`);
+        }
         if ((w === 1720 && h === 1440) || (w === 1366 && h === 768) || (w === 911)) await S.page.screenshot({ path: join(TAX_SHOTS, `taxes-${w}x${h}-${id}.png`) });
       }
       assert.deepEqual(S.log.errors, []);
       await S.ctx.close();
     }
+  });
+
+  await step('part 2 with only taxable accounts: the plain sentence in the picture\'s place, no saving claimed, one Present step', async () => {
+    const tx = { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }, { id: 'a2', name: 'Trust', type: 'taxable' }],
+      holdings: [holdRow('h1', 'VOO', 300000), { ...holdRow('h2', 'BND', 200000), acct: 'a2' }] };
+    const txPath = await file('taxable-only.json', tx);
+    const N = await open({ query: '?lib=/tests/fixtures/lib/', routes: [figRoute] });
+    const np = N.page;
+    await np.locator('input[data-in="saved"]').setInputFiles(txPath);
+    await until(async () => (await np.locator('#view-holdings tr.hrow').count()) === 2, 'two rows');
+    await until(async () => await np.locator('[data-act="look"]').isEnabled(), 'the button');
+    await np.locator('[data-act="look"]').click();
+    await looked(np);
+    await np.locator('#tab-taxes').click();
+    await taxesUp(np);
+    const r2 = await resolveAll(structuredClone(tx), fixLib, { lookups: '', storage: memory(), fetchImpl: async () => new Response('{}', { status: 404 }) });
+    const ti = await taxInputs(fixLib, r2);
+    const P = place(taxEngine(tx, r2, await collectDocs(r2, x => fixLib.doc(x)), ti.tax, ti.stand, RATES_FIG, BR.top).rows, tx.accounts);
+    assert.equal(P.nothing, 'no-sheltered');
+    await goPart(np, 't2');
+    await text(np.locator('#view-t2 .nothing'), rx(NOTHING['no-sheltered']));
+    await text(np.locator('#view-t2 .nothing'), /No saving is shown: the illustration is today’s picture\./);
+    assert.equal(await np.locator('#view-t2 .pic, #view-t2 .gauge, #view-t2 .pkey').count(), 0, 'no picture, gauge or legend');
+    await text(np.locator('#panel .say'), rx(NOTHING['no-sheltered']));
+    const sheet = await np.locator('#view-t2').innerText(), panel = await np.locator('#panel').innerText();
+    assert.doesNotMatch(sheet + panel, /\$0\b|saved|less a year/, 'no saving is claimed');
+    assert.match(panel.replace(/\s+/g, ' '), rx(`Federal tax a year, today ${usd(P.today)}`));
+    await np.locator('#present').click();
+    // no cost basis entered, so If sold today is left out
+    assert.deepEqual(await np.locator('#rail button').allInnerTexts(), ['What taxes take a year', 'Holding by holding', 'Same holdings, placed differently']);
+    assert.equal(await current(np), 2);
+    await text(np.locator('#notes'), rx(`${NOTHING['no-sheltered']} Today the holdings carry ${usd(P.today)} a year in federal tax at the rates shown. No saving is shown.`));
+    await np.keyboard.press('Escape');
+    assert.deepEqual(N.log.errors, []);
+    await N.ctx.close();
+  });
+
+  await step('part 2 with reduced motion: every step is instant, nothing waits', async () => {
+    const R = await open({ routes: [figRoute], reducedMotion: 'reduce' });
+    await looked(R.page);
+    await R.page.locator('#tab-taxes').click();
+    await taxesUp(R.page);
+    await goPart(R.page, 't2');
+    await R.page.locator('#present').click();
+    for (let i = 3; i <= 6; i++) {
+      await R.page.keyboard.press('PageDown');
+      assert.equal(await settled(R.page), true, 'no step keeps the presenter busy');
+      assert.equal(await current(R.page), i);
+    }
+    assert.equal(await R.page.locator('#view-t2 .txp').getAttribute('class'), 'txp t2 k1 k2 k3 k4');
+    assert.deepEqual(R.log.errors, []);
+    await R.ctx.close();
   });
 } catch { /* reported by step() */ }
 finally {

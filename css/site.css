@@ -19,6 +19,9 @@ h2{font:300 clamp(1.8rem,5.6cqh,3.5rem)/1.06 var(--serif);letter-spacing:-.018em
 .top{height:4.6rem}
 .brand{display:flex;align-items:center;gap:.9rem;font-size:.82rem;font-stretch:122%;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);white-space:nowrap}.brand b{font-weight:500;color:var(--ink)}
 .brand em{font:normal 300 1.25rem/1 var(--serif);letter-spacing:0;text-transform:none;color:var(--ink);margin-left:1.2rem;padding-left:1.3rem;border-left:1px solid var(--gold)}
+.home{display:flex;align-items:center;gap:.9rem;flex:none;color:inherit;text-decoration:none;cursor:pointer}
+.top{min-width:0}.brand{min-width:0}.brand .label{min-width:0;overflow:hidden;text-overflow:ellipsis}.tools{flex:none}   /* a narrow window shortens the household label, never the page */
+.home:focus-visible{outline:1px solid var(--gold);outline-offset:6px}
 #seal{width:2.5rem;height:2.5rem;overflow:visible}#seal path{fill:none;stroke:var(--gold);stroke-width:.9;vector-effect:non-scaling-stroke}
 .tools{display:flex;gap:.8rem;align-items:center}
 .seg{display:flex;border:1px solid var(--hair)}.seg button{padding:.6rem 1.05rem;font-size:.95rem;color:var(--idle);white-space:nowrap;transition:color .25s,background .25s}.seg button+button{border-left:1px solid var(--faint)}.seg button:hover{color:var(--ink)}.seg [aria-pressed=true]{background:rgba(220,188,124,.16);color:var(--ink);font-weight:500}

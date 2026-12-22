@@ -293,6 +293,17 @@ const holdings = mountHoldings(screens.holdings, {
 });
 
 $('holdings').addEventListener('click', () => { if (state.screen !== 'holdings') show('holdings'); });
+// The seal and name go home: out of Present, to the holdings screen at its top. Nothing entered is lost, so
+// the page is not reloaded. A click that asks for a new tab or window is left to the browser.
+$('home').addEventListener('click', e => {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  if (presenter.presenting) presenter.stop();
+  closeSources();
+  if (state.screen !== 'holdings') show('holdings');
+  screens.holdings.scrollTop = 0;
+  window.scrollTo(0, 0);
+});
 // From the holdings screen a tab does what Look through does, so it never shows a stale household.
 function goTab(name) {
   if (state.screen === name) return;

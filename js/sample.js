@@ -9,14 +9,14 @@ const ACCOUNTS = [
   { id: 'a4', name: 'HSA', type: 'hsa' },
 ];
 
-// [account id, ticker, description, value]
+// [account id, ticker, description, value, cost basis (taxable account only)]
 const ROWS = [
-  ['a1', 'VOO', 'Sample 500 index ETF', 310000],
-  ['a1', 'VTSAX', 'Total market index fund', 240000],
-  ['a1', 'AGTHX', 'Large-cap growth fund', 165000],
-  ['a1', 'QQQ', 'Nasdaq-100 trust', 120000],
-  ['a1', 'VXUS', 'Total international ETF', 140000],
-  ['a1', 'VWIUX', 'Intermediate tax-exempt fund', 205000],
+  ['a1', 'VOO', 'Sample 500 index ETF', 310000, 182000],
+  ['a1', 'VTSAX', 'Total market index fund', 240000, 151000],
+  ['a1', 'AGTHX', 'Large-cap growth fund', 165000, 118000],
+  ['a1', 'QQQ', 'Nasdaq-100 trust', 120000, 46000],
+  ['a1', 'VXUS', 'Total international ETF', 140000, 128000],
+  ['a1', 'VWIUX', 'Intermediate tax-exempt fund', 205000, 199000],
   ['a2', 'VFIFX', 'Target retirement 2050 fund', 380000],
   ['a2', 'BND', 'Total bond market ETF', 210000],
   ['a2', 'DODGX', 'Stock fund', 230000],
@@ -28,8 +28,8 @@ const ROWS = [
 
 export const SAMPLE = newHousehold(
   ACCOUNTS,
-  ROWS.map(([acct, sym, desc, value], i) => ({
-    id: `h${i + 1}`, acct, sym, cusip: null, desc, value, qty: null, basis: null, cash: false, kind: null, bond: null,
+  ROWS.map(([acct, sym, desc, value, basis], i) => ({
+    id: `h${i + 1}`, acct, sym, cusip: null, desc, value, qty: null, basis: basis ?? null, cash: false, kind: null, bond: null,
   })),
 );
 SAMPLE.label = 'Sample household';

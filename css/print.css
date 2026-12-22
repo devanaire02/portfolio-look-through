@@ -49,6 +49,8 @@
 .pp-sec.flow .ct thead{display:table-header-group}
 .pp-sec.flow .cst-bars{break-inside:avoid}
 .pp-sec.flow .track{height:6rem}
+/* a page that stands in for others with one line, such as Taxes & location printed before its figures came in */
+.pp-note{font:300 1.6rem/1.3 var(--serif);color:var(--soft);max-width:48ch;padding:3rem 0 4rem}
 
 @media print{
   html{font-size:13px!important;background:#fff}
@@ -87,3 +89,26 @@
 .pp-pic .own td{padding:.06rem 0;line-height:1.15}.pp-pic .own th{padding-bottom:.25rem}.pp-pic .own h3{margin-bottom:.3rem}
 .pp-pic .own .usd{font-size:1.05rem}.pp-pic .own .usd small{display:inline;margin-left:.4rem}
 .pp-pic .own .nf{font-size:1.05rem}
+
+/* Taxes & location on paper: the tables run on from page to page; no switches look pressable */
+.pp-sec.flow .txp{min-height:0;gap:.7rem;padding-top:0}
+.pp-sec.flow .txp h2{font-size:2.4rem}
+.pp-sec.flow .txp .lead{font-size:1.05rem}
+.pp-sec.flow .dragt tr,.pp-sec.flow .st3 tr{break-inside:avoid}
+.pp-sec.flow .dragt thead,.pp-sec.flow .st3 thead{display:table-header-group}
+.pp-sec.flow .dragt td{padding-top:.12rem;padding-bottom:.12rem}
+.pp-sec.flow .st3 td{padding-top:.35rem;padding-bottom:.35rem}
+.pp-sec.flow .ctl .seg button:not([aria-pressed=true]),.pp-sec.flow .term .seg button:not([aria-pressed=true]){display:none}
+.pp-sec.flow .ctl .seg button,.pp-sec.flow .term .seg button{border:0}
+
+/* part 2 of Taxes & location on paper: a page of its own, whole. The picture takes all the width the page can give
+   it, so the smaller accounts' blocks stay wide enough to carry their tickers; the figures beside it sit in a
+   narrower column, its two totals one above the other. The sentence under the headline stays: the page's 43rem box
+   trips the short-sheet rule that hides it on screen. */
+.pp-body:has(.txp.t2){grid-template-columns:minmax(0,1fr) 13rem;column-gap:1.2rem}
+.pp-body:has(.txp.t2) .pp-panel.panel{padding-left:1rem}
+.pp-body:has(.txp.t2) .pp-panel .pair{grid-template-columns:1fr;gap:.35rem}
+.pp-body:has(.txp.t2) .pp-panel .pair b{display:inline;margin:0 0 0 .6rem;font-size:1.7rem}
+.pp-pic .txp.t2{gap:.6rem;padding-top:0}
+.pp-pic .txp.t2>header .lead{display:block;font-size:1rem;margin-top:.25rem;max-width:none}
+.pp-body:has(.txp.t2) .pp-panel .big .unit{white-space:normal}

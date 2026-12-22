@@ -72,3 +72,26 @@ test('usedTickerInside with no documents is false, not an error', async () => { 
 test('the library remembers whether it opened from the saved copy', async () => {
   const L = lib(); assert.equal(L.saved, false); await L.load(); assert.equal(L.saved, false);
   const off = lib({ offline: true }); await off.load(); assert.equal(off.saved, true); });
+
+test('taxOf fetches tax.json once, on first use, and again after a reload', async () => {
+  let calls = 0;
+  const fetchImpl = async url => {
+    if (url === base + 'tax.json') { calls++; return new Response('{"C1":{"yld":0.012}}'); }
+    return new Response(await readFile(new URL(url.slice(base.length), dir), 'utf8'));
+  };
+  const L = new Library({ base, fetchImpl, cacheStore: cacheOver(store) });
+  await L.load(); assert.equal(calls, 0);
+  const [a, b] = await Promise.all([L.taxOf('C1'), L.taxOf('C7')]);
+  assert.deepEqual(a, { yld: 0.012 }); assert.equal(b, null); assert.deepEqual(await L.taxOf('C1'), a); assert.equal(calls, 1);
+  await L.load(); await L.taxOf('C1'); assert.equal(calls, 2);
+});
+
+test('taxOf reads the saved copy when offline, and tries again after finding nothing', async () => {
+  let offline = true;
+  const fetchImpl = async () => { if (offline) throw new TypeError('down'); return new Response('{"C1":{"yld":0.012}}'); };
+  const L = new Library({ base, fetchImpl, cacheStore: cacheOver(store) });
+  assert.equal(await L.taxOf('C1'), null);
+  offline = false; assert.deepEqual(await L.taxOf('C1'), { yld: 0.012 });
+  offline = true;
+  assert.deepEqual(await new Library({ base, fetchImpl, cacheStore: cacheOver(store) }).taxOf('C1'), { yld: 0.012 });
+});

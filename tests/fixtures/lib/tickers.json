@@ -59,5 +59,17 @@
   "c": "C7",
   "k": "mf",
   "n": "Sample Fund With No Fee Record"
+ },
+ "MUB": {
+  "s": "S10",
+  "c": "C10",
+  "k": "etf",
+  "n": "Sample National Muni Bond ETF"
+ },
+ "VMFXX": {
+  "s": "S11",
+  "c": "C11",
+  "k": "mmf",
+  "n": "Sample Federal Money Market Fund"
  }
 }

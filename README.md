@@ -15,4 +15,4 @@ No build step and no runtime packages: plain ES modules, SVG and CSS.
 
 ## Where the data comes from
 
-The fund library at https://devanaire02.github.io/fund-library/ (schema 1). The page reads it with plain GETs. Anything else that leaves the browser is a bare ticker or CUSIP sent to a lookup service. Names, accounts, dollar amounts, weights and cost basis never leave.
+The fund library at https://devanaire02.github.io/fund-library/ (schema 1). The page reads it with plain GETs. When a household is looked through (in the costs-only view, `#costs`, once All tabs is chosen) it also GETs the shared federal rates file, https://devanaire02.github.io/figures/limits.json, and the library's tax records, `tax.json`; neither request carries anything about the household. Anything else that leaves the browser is a bare ticker or CUSIP sent to a lookup service. Names, accounts, dollar amounts, weights and cost basis never leave.

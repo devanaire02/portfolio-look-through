@@ -11,19 +11,20 @@ const made = [];   // the views behind the pages now in #pp
 export const PRINT_REM = 13;   // px: the root size css/print.css sets in print
 
 const sectionHtml = (s, o) => `
-  <section class="pp-sec${s.flow ? ' flow' : ''}" data-sec="${esc(s.key)}">
+  <section class="pp-sec${s.flow ? ' flow' : ''}${s.note ? ' note' : ''}" data-sec="${esc(s.key)}">
     <table class="pp-t">
       <thead><tr><td><div class="pp-head">
         <span class="pp-brand"><svg viewBox="-52 -52 104 104" aria-hidden="true">${o.seal}</svg><span><b>A.A.I.</b> Research Intelligence</span><em>${esc(o.tool)}</em></span>
         <span class="pp-where">${o.label ? `<span class="pp-label">${esc(o.label)}</span>` : ''}<span>${esc(s.tag)}</span></span>
       </div></td></tr></thead>
-      <tbody><tr><td><div class="pp-body"><div class="pp-pic"><div class="pp-view pv"></div></div><aside class="panel pp-panel"></aside></div></td></tr></tbody>
+      <tbody><tr><td>${s.note ? `<p class="pp-note">${esc(s.note)}</p>` : '<div class="pp-body"><div class="pp-pic"><div class="pp-view pv"></div></div><aside class="panel pp-panel"></aside></div>'}</td></tr></tbody>
       <tfoot><tr><td><div class="pp-foot">${s.foot ? `<p class="srcline">${esc(s.foot)}</p>` : ''}<p class="legal">${esc(o.legal)}</p></div></td></tr></tfoot>
     </table>
   </section>`;
 
 // Builds the pages into root. o = { tool, label, seal, legal, sections: [{ key, tag, foot, flow, view, ctx }] }.
 // Each section's ctx is the live one with setPanel silenced: a view only ever calls it to paint the live panel.
+// A section with note in place of a view is a page with that one line on it.
 export function buildPrint(root, o) {
   clearPrint(root);
   const html = document.documentElement, was = html.style.fontSize;
@@ -32,7 +33,9 @@ export function buildPrint(root, o) {
     root.setAttribute('aria-hidden', 'true');
     root.innerHTML = o.sections.map(s => sectionHtml(s, o)).join('');
     root.querySelectorAll('.pp-sec').forEach((sec, i) => {
-      const s = o.sections[i], v = s.view.create(sec.querySelector('.pp-view'), s.ctx);
+      const s = o.sections[i];
+      if (s.note) return;
+      const v = s.view.create(sec.querySelector('.pp-view'), s.ctx);
       made.push(v);
       v.render(s.ctx.lt);
       v.beat(Math.max(0, v.beats().length - 1), true);

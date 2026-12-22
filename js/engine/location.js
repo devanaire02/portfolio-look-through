@@ -4,7 +4,7 @@
 // is taxes().taxableUsd and sheltering a dollar saves its drag. The foreign tax credit is counted once, inside the
 // drag: rule 1 nets it from the distributions, a fund's reported tax cost already takes it into account, and an
 // estimate inherits the international stand-in's net drag. Inside an IRA, Roth or HSA no yearly federal tax is owed,
-// so there is nothing to credit; that is why an international fund leans taxable.
+// so there is nothing to credit: sheltering an international fund saves only its drag, net of the credit.
 // An illustration only. Pure: no fetching, no DOM.
 export const RESEARCH_RANGE = { lo: 0.0005, hi: 0.0030 };   // a year, as a fraction of the household
 

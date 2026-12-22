@@ -101,7 +101,7 @@ const SEVERAL = {
 };
 export const reasonFor = (why, n) => (n > 1 ? SEVERAL[why] ?? why : why);
 // The foreign tax credit, said once and without a figure: it is already in each holding's drag.
-export const FTC_NOTE = 'An international fund’s foreign tax credit is already counted in its tax drag. It can be claimed only in a taxable account, which is why international funds lean taxable.';
+export const FTC_NOTE = 'An international fund’s foreign tax credit is already counted in its tax drag. It can be claimed only in a taxable account, so sheltering an international fund saves less than its payout alone would suggest.';
 
 // What part 2's totals leave out, taxable and sheltered together: holdings with no tax figures yet, and debit or
 // pending amounts. Part 1's leftNotes words it.

@@ -79,7 +79,8 @@ test('the copper adds up to the engine\'s figures: drag in a taxable account, no
 test('the foreign tax credit note names no figure and makes no recommendation', () => {
   assert.doesNotMatch(FTC_NOTE, /\$|\d/);
   assert.match(FTC_NOTE, /already counted in its tax drag/);
-  assert.match(FTC_NOTE, /only in a taxable account/);
+  assert.match(FTC_NOTE, /only in a taxable account, so sheltering an international fund saves less than its payout alone would suggest\.$/);
+  assert.doesNotMatch(FTC_NOTE, /lean/, 'no direction: the picture decides where a fund goes');
   assert.doesNotMatch(FTC_NOTE, /\b(should|need|sell|recommend)/i);
 });
 

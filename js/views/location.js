@@ -268,6 +268,14 @@ export function create(el, ctx) {
       const f = Math.max(0, room - band) / (2 * (strip + bar));
       strip = Math.max(1 * r, strip * f); bar = Math.max(1.8 * r, bar * f);
     }
+    // A block too narrow for its ticker across carries it on its side, which takes a bar as tall as the name. The bar
+    // takes that height from the copper strip when it can (up to a six-letter name), so a thin block keeps its name:
+    // paper has no tooltips.
+    const side = [...L.today, ...L.ill].map(b => ({ w: b.usd * k, name: sym(b.id) }))
+      .filter(o => o.w >= 0.8 * r && o.w < measure(o.name, (narrow ? 0.72 : 0.8) * r, 600) + 10)
+      .reduce((m, o) => Math.max(m, measure(o.name, 0.68 * r, 600) + 8), 0);
+    const more = Math.max(0, Math.min(side, 3.4 * r) - bar), take = Math.min(more, Math.max(0, strip - 1 * r));
+    bar += take; strip -= take;
     const tTop = lab + clear + strip, tBot = tTop + bar, iBot = H - (both ? lab : 0.3 * r) - clear - strip, iTop = iBot - bar;
     const maxTax = Math.max(1e-9, ...[...L.today, ...L.ill].map(b => b.tax ?? 0));
 

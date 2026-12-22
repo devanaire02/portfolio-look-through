@@ -29,8 +29,10 @@ const HIGH_YIELD = 0.06, STOCK_FUND = 0.9;   // a stock fund yielding more than 
 
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const share = v => Math.max(0, num(v) ?? 0);   // a missing or negative share counts as 0
-const found = (drag, src, note) => ({ drag, src, note });
-const missing = note => ({ drag: null, src: null, note });
+// how: what the figure rests on, for the sources drawer ({ years, adjusted } for a reported cost, { stands } for an
+// estimate from stand-in funds, the kinds whose stand-ins it used); null otherwise.
+const found = (drag, src, note, how = null) => ({ drag, src, note, how });
+const missing = note => ({ drag: null, src: null, note, how: null });
 
 // What a holdings doc says about the fund's make-up; null without one. A futures-hedged fund's long side can add up
 // to more than the fund, so its stock and exempt shares are held to 1.
@@ -85,7 +87,7 @@ function ownFigures(rec, p, c) {
   const d1 = fromDistributions(rec, p, c);
   if (d1 !== null) return found(d1, 'distributions', distNote(rec.mix));
   const d2 = fromReported(rec, p, c);
-  return d2 ? found(d2.drag, 'reported', reportedNote(d2)) : null;
+  return d2 ? found(d2.drag, 'reported', reportedNote(d2), { years: d2.years, adjusted: d2.adjusted }) : null;
 }
 
 // A yield taxed at one rate; null without a yield.
@@ -97,8 +99,8 @@ function standInDrag(key, rec, c) {
   return ownFigures(rec, profileOf(STAND_DOCS[key]), c)?.drag ?? null;
 }
 
-// Rule 3 for a fund: its stand-ins weighted by its make-up. Null if a share it holds has no stand-in figure, or too
-// much of it is unclassified.
+// Rule 3 for a fund: its stand-ins weighted by its make-up, with the kinds used. Null if a share it holds has no
+// stand-in figure, or too much of it is unclassified.
 function estimateFund(p, standIn) {
   if (!p) return null;
   const L = p.long, bond = share(L.bond);
@@ -106,32 +108,39 @@ function estimateFund(p, standIn) {
   const known = STAND_KEYS.reduce((t, k) => t + parts[k], 0), loose = share(L.other) + share(L.not_classified);
   if (!(known > 0) || loose > LOOSE_MAX * (known + loose)) return null;
   let drag = 0;
+  const keys = [];
   for (const k of STAND_KEYS) {
     if (parts[k] === 0) continue;
     const d = standIn(k);
     if (d === null) return null;
     drag += (parts[k] / known) * d;
+    keys.push(k);
   }
-  return drag;
+  return { drag, keys };
 }
 
-const estimated = d => (d === null ? missing(NO_TAX) : found(d, 'estimate', ESTIMATE));
+const estimated = (d, keys) => (d === null ? missing(NO_TAX) : found(d, 'estimate', ESTIMATE, { stands: keys }));
 
 function dragOf(r, rec, p, c, stand, standIn, taxFree) {
   switch (r?.kind) {
-    case 'stock': return estimated(yieldAt(stand?.get?.('us_stock'), c.qual + c.n));
+    case 'stock': return estimated(yieldAt(stand?.get?.('us_stock'), c.qual + c.n), ['us_stock']);
     case 'bond':
       if (r.bondType === 'muni') return found(0, 'estimate', MUNI_BOND);
       if (UNPUBLISHED_BONDS.has(r.bondType)) return missing(NOT_STANDARD);
-      return TAXABLE_BONDS.has(r.bondType) ? estimated(yieldAt(stand?.get?.('bond'), c.ord + c.n)) : missing(NO_TAX);
+      return TAXABLE_BONDS.has(r.bondType) ? estimated(yieldAt(stand?.get?.('bond'), c.ord + c.n), ['bond']) : missing(NO_TAX);
     case 'cash':
       if (taxFree) return found(0, 'estimate', TAX_FREE_CASH);
-      return (r.cls != null && ownFigures(rec, MMF, c)) || estimated(standIn('cash'));
+      return (r.cls != null && ownFigures(rec, MMF, c)) || estimated(standIn('cash'), ['cash']);
     case 'trust':
       if (PHYSICAL_ASSETS.has(r.asset)) return found(0, 'estimate', PHYSICAL);
       if (POOL_ASSETS.has(r.asset)) return missing(POOL);
       return ownFigures(rec, p, c) ?? missing(NO_TAX);
-    case 'fund': return ownFigures(rec, p, c) ?? estimated(estimateFund(p, standIn));
+    case 'fund': {
+      const own = ownFigures(rec, p, c);
+      if (own) return own;
+      const e = estimateFund(p, standIn);
+      return estimated(e?.drag ?? null, e?.keys);
+    }
     default: return missing(NO_TAX);   // unidentified
   }
 }
@@ -177,11 +186,11 @@ export function taxes(h, res, docs, tax, stand, rates, opts) {
     const taxFree = r?.kind === 'cash' && TAX_FREE_NAME.test([r?.name, x.desc].filter(Boolean).join(' '));
     const row = { id: x.id, sym, name: r?.name || x.desc || sym, acct: a?.name ?? null, acctId: x.acct ?? null, acctType, value,
       kind: r?.kind ?? null, asset: r?.kind === 'trust' ? r.asset ?? null : null, ...shapeOf(r, p, taxFree),
-      drag: null, ftc: 0, usd: 0, sheltered, src: null, note: null, tcr: reportedOf(rec)?.t ?? null };
+      drag: null, ftc: 0, usd: 0, sheltered, src: null, note: null, how: null, tcr: reportedOf(rec)?.t ?? null };
     rows.push(row);
     if (value < 0) { row.note = DEBIT; dCount += 1; dUsd += -value; continue; }   // a debit or pending outflow: no tax, and not a missing figure
     const d = dragOf(r, rec, p, c, stand, standIn, taxFree);
-    row.drag = d.drag; row.src = d.src; row.note = d.note;
+    row.drag = d.drag; row.src = d.src; row.note = d.note; row.how = d.how;
     row.ftc = ftcOf(r, d.src, rec, p, stand);
     if (d.drag === null) { uCount += 1; uUsd += value; continue; }
     if (sheltered) { shelteredUsd += value * d.drag; continue; }

@@ -23,6 +23,8 @@ import { taxInputs, ranked, leftOut, leftNotes } from '../js/views/taxes.js';
 import { place } from '../js/engine/location.js';
 import { NOTHING, bpsText, leftAll } from '../js/views/location.js';
 import { RESEARCH_RANGE } from '../js/engine/location.js';
+import { taxSource, taxNotes } from '../js/views/sources.js';
+import { FIGURES } from '../js/rates.js';
 
 const PW = process.env.PW;
 if (!PW) { console.error('Set PW to a Playwright package folder.'); process.exit(2); }
@@ -1925,6 +1927,162 @@ try {
     await P.page.emulateMedia({ media: 'screen' });
     assert.deepEqual(P.log.errors, []); assert.deepEqual(P.log.outside, []);
     await P.ctx.close();
+  });
+
+  await step('part 2 on paper: the sentence under the headline stays, every Roth IRA and HSA block carries its ticker, nothing overlaps, the figures fit their column', async () => {
+    const P = await open({ routes: [figRoute], init: stubPrint });
+    await looked(P.page);
+    await P.page.locator('#tab-taxes').click();
+    await taxesUp(P.page);
+    await P.page.locator('#print').click();
+    await P.page.emulateMedia({ media: 'print' });
+    await P.page.waitForTimeout(150);
+    const r = await P.page.evaluate(() => {
+      const s2 = document.querySelector('#pp > section[data-sec="t2"]'), lead = s2.querySelector('.t2 > header .lead');
+      const pic = s2.querySelector('.pic').getBoundingClientRect(), lr = lead.getBoundingClientRect(), body = s2.querySelector('.pp-body').getBoundingClientRect();
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const sheltered = [...s2.querySelectorAll('.pic g.bar-t rect.ab-blk')].map(b => b.querySelector('title').textContent)
+        .filter(t => / in the (Roth IRA|HSA) · /.test(t)).map(t => t.split(' · ')[0]);
+      const widths = Object.fromEntries([...s2.querySelectorAll('.pic g.bar-t rect.ab-blk')].map(b => [b.querySelector('title').textContent.split(' · ')[0], b.getBoundingClientRect().width]));
+      const tickers = [...s2.querySelectorAll('.pic g.bar-t text.ab-tk')].map(t => t.textContent);
+      const boxes = [...s2.querySelectorAll('.pic text')].filter(t => t.textContent).map(t => ({ t: t.textContent, r: t.getBoundingClientRect() })), overlaps = [];
+      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i].r, b = boxes[j].r;
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) overlaps.push(`${boxes[i].t} / ${boxes[j].t}`);
+      }
+      const panel = s2.querySelector('.pp-panel');
+      const spill = [...panel.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > panel.getBoundingClientRect().right + 1).map(e => e.textContent.slice(0, 30));
+      return { lead: getComputedStyle(lead).display, leadText: lead.textContent, leadSize: parseFloat(getComputedStyle(lead).fontSize) / rem, above: lr.bottom <= pic.top,
+        inPage: pic.bottom <= body.bottom + 1, rem, sheltered, widths, tickers, overlaps, spill, tall: panel.scrollHeight - panel.clientHeight };
+    });
+    assert.equal(r.rem, 13);
+    assert.equal(r.lead, 'block', 'the sentence under the headline prints');
+    assert.match(r.leadText, /^With the same holdings placed differently, each account keeps its size/);
+    assert.ok(r.above && r.inPage && r.leadSize >= 0.95, `the sentence above the picture, the picture inside its page: ${JSON.stringify({ above: r.above, inPage: r.inPage, leadSize: r.leadSize })}`);
+    const want = SAMPLE.holdings.filter(x => ['roth', 'hsa'].includes(SAMPLE.accounts.find(a => a.id === x.acct).type)).map(x => x.sym);
+    assert.deepEqual([...r.sheltered].sort(), [...want].sort(), 'each Roth IRA and HSA holding is a block of today\'s bar');
+    for (const t of want) {
+      assert.ok(r.tickers.includes(t), `${t} carries its ticker on paper: ${r.tickers.join(', ')}`);
+      assert.ok(r.widths[t] + 1 >= 0.8 * r.rem, `${t}'s block is at least .8rem wide: ${r.widths[t]}px`);
+    }
+    assert.deepEqual(r.overlaps, [], 'no labels on top of each other');
+    assert.deepEqual(r.spill, [], 'nothing in the figures column runs past it');
+    assert.ok(r.tall <= 1, `the figures fit their column: ${r.tall}px over`);
+    await P.page.emulateMedia({ media: 'screen' });
+    assert.deepEqual(P.log.errors, []); assert.deepEqual(P.log.outside, []);
+    await P.ctx.close();
+  });
+
+  await step('print never shows a control that does nothing on paper: in the Taxes pages only the chosen switches, as a summary', async () => {
+    const P = await open({ routes: [figRoute], init: stubPrint });
+    await looked(P.page);
+    await P.page.locator('#tab-taxes').click();
+    await taxesUp(P.page);
+    await P.page.locator('#print').click();
+    await P.page.emulateMedia({ media: 'print' });
+    await P.page.waitForTimeout(150);
+    const shown = await P.page.evaluate(() => [...document.querySelectorAll('#pp > section[data-sec^="t"]')].flatMap(s => [...s.querySelectorAll('button, input, select, textarea, [role="button"], a[href]')]
+      .filter(x => getComputedStyle(x).display !== 'none' && x.getClientRects().length).map(x => `${s.dataset.sec}:${x.closest('.ctl, .term') ? 'switch' : x.tagName}:${x.getAttribute('aria-pressed')}`)));
+    assert.ok(shown.length > 0 && shown.every(x => /:switch:true$/.test(x)), shown.join(', '));
+    assert.equal(shown.filter(x => x.startsWith('t2:')).length, 0, 'part 2\'s page has no controls at all');
+    await P.page.emulateMedia({ media: 'screen' });
+    await P.ctx.close();
+  });
+
+  await step('with no cost basis, print has no If sold today page, and the Sources drawer leaves out the holding-period note', async () => {
+    const nb = { accounts: SAMPLE.accounts, holdings: SAMPLE.holdings.map(x => ({ ...x, basis: null })) };
+    const nbPath = await file('no-basis.json', nb);
+    const N = await open({ query: '?lib=/tests/fixtures/lib/', routes: [figRoute], init: stubPrint });
+    const np = N.page;
+    await np.locator('input[data-in="saved"]').setInputFiles(nbPath);
+    await until(async () => (await np.locator('#view-holdings tr.hrow').count()) === SAMPLE.holdings.length, 'every row');
+    await until(async () => await np.locator('[data-act="look"]').isEnabled(), 'the button');
+    await np.locator('[data-act="look"]').click();
+    await looked(np);
+    await np.locator('#tab-taxes').click();
+    await taxesUp(np);
+    assert.deepEqual(await np.locator('#parts button').evaluateAll(bs => bs.map(b => b.dataset.part)), ['t1', 't2']);
+    await np.locator('#print').click();
+    assert.deepEqual(await np.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), ['a', 'b', 'c', 'costs', 't1', 't2']);
+    await np.locator('#sources').click();
+    const d = np.locator('#drawer');
+    await d.waitFor({ state: 'visible' });
+    const notes = await d.locator('.dr-note').allInnerTexts();
+    assert.equal(notes.some(n => /purchase dates/.test(n)), false, notes.join(' | '));
+    assert.ok(taxNotes().every(n => notes.includes(n)), 'the other notes are all there');
+    await np.keyboard.press('Escape');
+    await d.waitFor({ state: 'hidden' });
+    assert.deepEqual(N.log.errors, []);
+    await N.ctx.close();
+  });
+
+  await step('the Sources drawer on the Taxes tab: each holding\'s tax source and date, the notes, the rates file; it closes on a click outside it', async () => {
+    const D = await open({ routes: [figRoute] });
+    const dp = D.page;
+    await looked(dp);
+    await dp.locator('#tab-taxes').click();
+    await taxesUp(dp);
+    await text(dp.locator('#foot'), /^Federal rates for 2026, last verified Dec 19, 2026\. Trailing yields from Tiingo/);
+    await dp.locator('#sources').click();
+    const d = dp.locator('#drawer');
+    await d.waitFor({ state: 'visible' });
+    await text(d.locator('#drawer-h'), /^Where each holding's tax figures come from\.$/);
+    assert.deepEqual(await d.locator('thead th').allInnerTexts(), ['Holding', 'Account', 'Figures', 'Tax source and date']);
+    const X = TAX(BR.top), rows = await d.locator('tbody tr.hold').evaluateAll(rs => rs.map(r => ({ id: r.dataset.id, cells: [...r.cells].map(c => c.innerText.trim()),
+      src: r.querySelector('.so').firstChild?.textContent ?? '', small: r.querySelector('.so small')?.textContent ?? '', href: r.querySelector('.so a')?.getAttribute('href') ?? null })));
+    assert.deepEqual(rows.map(r => r.id), X.rows.map(r => r.id), 'every holding, in the household\'s order');
+    const label = { distributions: 'Distributions', reported: 'Reported', estimate: 'Estimate' };
+    for (const [i, row] of X.rows.entries()) {
+      const want = taxSource(row, TIN.tax.get(res.get(row.id)?.cls) ?? null, TIN.stand), got = rows[i];
+      assert.equal(got.src, want.what, `${row.sym}: its source`);
+      assert.equal(got.small, want.detail, `${row.sym}: its date line`);
+      assert.equal(got.href, want.link, `${row.sym}: its link`);
+      assert.equal(got.cells[2], want.src ? label[want.src] : '—', `${row.sym}: the figures it rests on`);
+      assert.equal(got.cells[1], row.acct, `${row.sym}: its account`);
+      if (row.drag == null) assert.equal(got.src, row.note || 'No tax figures for this holding yet.', `${row.sym}: no figure says so`);
+    }
+    // the kinds there are in the sample, each worded as it should read
+    const by = id => rows.find(r => r.id === id), sym = s => SAMPLE.holdings.find(x => x.sym === s).id;
+    assert.equal(by(sym('VOO')).src, 'Vanguard’s 2025 tax figures');
+    assert.equal(by(sym('VOO')).href, 'https://advisors.vanguard.com/content/dam/fas/pdfs/sample-2025.pdf');
+    assert.equal(by(sym('VOO')).small, 'Trailing yield as of Dec 18, 2026');
+    assert.ok(rows.some(r => /^The fund company’s 2025 tax figures$/.test(r.src)), 'a family not named on the page reads as the fund company');
+    assert.equal(by(sym('QQQ')).src, 'Prospectus, Jan 30, 2026');
+    assert.equal(by(sym('QQQ')).small, 'Its 10-year tax cost, adjusted to the rates shown');
+    assert.ok(rows.some(r => /^Stand-in funds?: /.test(r.src)), 'an estimate names its stand-in funds');
+    assert.ok(rows.some(r => r.src === 'No tax figures for this holding yet.' && r.cells[2] === '—'), 'a holding with no figure says so');
+    const hrefs = await d.locator('a').evaluateAll(as => as.map(a => a.getAttribute('href')));
+    assert.ok(hrefs.every(h => h.startsWith('https://')), hrefs.join(', '));
+    // the notes, the rates file and its date, the footer line without its rates sentence
+    const notes = await d.locator('.dr-note').allInnerTexts();
+    assert.deepEqual(notes.slice(0, taxNotes({ sale: true }).length), taxNotes({ sale: true }));
+    const rates = notes.find(n => n.startsWith('Federal rates for 2026 from the shared figures file'));
+    assert.match(rates, /last verified Dec 19, 2026: IRC sections as filed \(test figures\)\.$/);
+    assert.equal(await d.locator(`.dr-note a[href="${FIGURES}"]`).count(), 1, 'the figures file is linked');
+    assert.match(notes.at(-1), /^Trailing yields from Tiingo \(Dec 17, 2026 to Dec 18, 2026\);/);
+    assert.doesNotMatch(await d.innerText(), /\b(sell|should|need)\b/i);
+    // a click outside it closes it, with a real mouse; Esc too; another tab too
+    const box = await d.boundingBox();
+    await dp.mouse.click(Math.max(20, box.x - 300), box.y + 200);
+    await d.waitFor({ state: 'hidden' });
+    await dp.locator('#sources').click();
+    await d.waitFor({ state: 'visible' });
+    await dp.keyboard.press('Escape');
+    await d.waitFor({ state: 'hidden' });
+    await dp.locator('#sources').click();
+    await d.waitFor({ state: 'visible' });
+    await dp.locator('#tab-look').click();
+    await d.waitFor({ state: 'hidden' });
+    // the Look-through tab's drawer is the same as before
+    await dp.locator('#sources').click();
+    await d.waitFor({ state: 'visible' });
+    await text(d.locator('#drawer-h'), /^Where each holding's figures come from\.$/);
+    assert.equal(await d.locator('thead th').first().innerText(), 'Holding');
+    assert.equal(await d.locator('table.srcs.tx').count(), 0);
+    await dp.keyboard.press('Escape');
+    await d.waitFor({ state: 'hidden' });
+    assert.deepEqual(D.log.errors, []); assert.deepEqual(D.log.outside, []);
+    await D.ctx.close();
   });
 
   await step('Taxes & location at every window size: tables and part 2\'s picture inside the sheet, threads on it, no labels on top of each other, nothing wider than the window', async () => {

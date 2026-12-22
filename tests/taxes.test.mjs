@@ -374,3 +374,21 @@ test('ftc: the foreign tax credit a taxable account can use', () => {
     res: { b: { kind: 'bond', bondType: 'treasury' }, s: { kind: 'stock' } }, stand }).rows;
   assert.deepEqual(others.map(r => r.ftc), [0, 0, 0]);
 });
+
+test('how: what each figure rests on, for the sources drawer', () => {
+  const all = doc({ us_stock: 1 });
+  assert.equal(oneFund({ yld: 0.02, mix: mix({ qdi: 1, s199a: 0 }) }, all).how, null, 'distributions name their source in the record');
+  assert.deepEqual(oneFund({ tcr: { 1: 0.02, 5: 0.01 } }, all).how, { years: '5', adjusted: true }, 'the longest period reported');
+  assert.deepEqual(oneFund({ tcr: { 10: 0.01 } }, doc({ other: 1 })).how, { years: '10', adjusted: false }, 'no stock or bond share: as reported');
+  const est = run({ holdings: [hold('h1', 'F', 1000), hold('h2', 'AAPL', 1000), hold('h3', 'UST', 1000), hold('h4', 'CASH', 1000), hold('h5', 'MUNI', 1000), hold('h6', 'X', 1000)],
+    res: { h1: fund('C1', 'S1'), h2: { kind: 'stock' }, h3: { kind: 'bond', bondType: 'treasury' }, h4: { kind: 'cash' }, h5: { kind: 'bond', bondType: 'muni' } },
+    docs: { S1: doc({ us_stock: 0.6, intl_stock: 0.3, cash: 0.1 }) }, stand: STAND }).rows;
+  assert.deepEqual(est.map(r => r.src), ['estimate', 'estimate', 'estimate', 'estimate', 'estimate', null]);
+  assert.deepEqual(est[0].how, { stands: ['us_stock', 'intl_stock', 'cash'] }, 'only the kinds the fund holds');
+  assert.deepEqual(est[1].how, { stands: ['us_stock'] });
+  assert.deepEqual(est[2].how, { stands: ['bond'] });
+  assert.deepEqual(est[3].how, { stands: ['cash'] });
+  assert.equal(est[4].how, null, 'a muni bond: its note says why the tax is zero');
+  assert.equal(est[5].how, null, 'no figure');
+  assert.equal(run({ holdings: [{ ...hold('h1', 'F', -50) }], res: { h1: fund('C1') } }).rows[0].how, null, 'a debit');
+});

@@ -186,6 +186,14 @@ svg text{font-family:var(--sans)}
 .srcs .r{text-align:right}.srcs small{display:block;font-size:.8rem;line-height:1.35;color:var(--idle);max-width:28ch}
 .srcs a{color:var(--gold);text-underline-offset:.18em}
 .dr-note{font-size:.86rem;line-height:1.5;color:var(--mute);margin-top:1rem;max-width:82ch}
+.dr-note a{color:var(--gold);text-underline-offset:.18em}
+/* the Taxes & location drawer: each holding's tax source; a holding with no figure reads in grey */
+.srcs.tx small{max-width:46ch}
+.srcs.tx td:nth-child(3){white-space:nowrap}
+.srcs.tx tr.none td.so{color:var(--idle)}
+.srcs.tx .sr{font-size:.9rem;color:var(--soft)}
+.srcs.tx+.dr-note{margin-top:1.3rem}
+.srcs.tx~.dr-note+.dr-note{margin-top:.55rem}
 
 /* skeleton additions */
 .parts:empty{display:none}

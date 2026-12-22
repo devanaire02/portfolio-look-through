@@ -68,6 +68,8 @@ test('every held class and every stand-in is read together; cash takes the first
   assert.deepEqual([...tax.keys()], ['C1'], 'a class with no record is left out');
   assert.deepEqual([...stand.keys()].sort(), ['bond', 'cash', 'intl_stock', 'muni', 'us_stock']);
   assert.equal(stand.get('cash').yld, 0.045, 'the money market record has no yield, so the T-bill fund stands in');
+  assert.equal(stand.get('cash').sym, 'BIL', 'each stand-in carries its ticker, for the sources drawer');
+  assert.equal(stand.get('us_stock').sym, 'VTI');
   assert.equal(lib.asked.filter(c => c === 'C1').length, 1, 'each class asked for once');
   // a library without the stand-ins: those kinds are simply missing
   const bare = await taxInputs(fakeLib({}, { C1: { yld: 0.01 } }), res);

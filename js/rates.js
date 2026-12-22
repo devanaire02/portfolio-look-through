@@ -19,7 +19,7 @@ export const BRACKETS = [
 ];
 // ---- end of year-specific figures ----
 
-const FIGURES = 'https://devanaire02.github.io/figures/limits.json';
+export const FIGURES = 'https://devanaire02.github.io/figures/limits.json';
 
 const share = x => typeof x === 'number' && x >= 0 && x <= 1;
 const shares = (a, n) => Array.isArray(a) && a.length === n && a.every(share);

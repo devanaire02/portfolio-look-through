@@ -9,7 +9,7 @@ import { lookThrough } from './engine/lookthrough.js';
 import { stockGroups } from './engine/overlap.js';
 import { createPresenter } from './present.js';
 import { buildPrint, clearPrint } from './print.js';
-import { footLine, costsFootLine, taxesFootLine, openSources, closeSources, sourcesOpen } from './views/sources.js';
+import { footLine, costsFootLine, taxesFootLine, openSources, openTaxSources, closeSources, sourcesOpen } from './views/sources.js';
 import { costsOf } from './views/panel.js';
 import { loadRates } from './rates.js';
 import { esc } from './format.js';
@@ -321,9 +321,13 @@ $('parts').addEventListener('click', e => {
   }
 });
 
+// Sources: on the Taxes & location tab, each holding's tax source; elsewhere, where each holding's figures come from.
 $('foot').addEventListener('click', e => {
   if (!e.target.closest('#sources') || !state.look) return;
-  if (sourcesOpen()) closeSources(); else openSources(state.look.ctx, { returnTo: $('sources') });
+  if (sourcesOpen()) { closeSources(); return; }
+  const T = state.screen === 'taxes' ? state.taxes : null;
+  if (T) openTaxSources(T.ctx, { returnTo: $('sources'), sale: T.parts.some(p => p.id === 't3') });
+  else openSources(state.look.ctx, { returnTo: $('sources') });
 });
 
 // The sheet changes size with the window and when Present's notes come and go: lay the part out again (on Taxes &

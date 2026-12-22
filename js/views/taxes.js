@@ -70,7 +70,8 @@ export function bracketChoice(store = pageStore) {
 export const STAND_TICKERS = { us_stock: ['VTI'], intl_stock: ['VXUS'], bond: ['BND'], muni: ['MUB'], cash: ['VMFXX', 'BIL'] };
 
 // Every held class's tax record and every stand-in's, asked for together (the library fetches tax.json once).
-// { tax: class -> record, stand: kind -> record }; a class or stand-in with no record is left out.
+// { tax: class -> record, stand: kind -> record, with the stand-in's ticker as sym }; a class or stand-in with no
+// record is left out.
 export async function taxInputs(lib, res) {
   const classes = [...new Set([...res.values()].map(r => r?.cls).filter(c => c != null))];
   const kinds = Object.entries(STAND_TICKERS);
@@ -80,9 +81,9 @@ export async function taxInputs(lib, res) {
   ]);
   const tax = new Map(classes.map((c, i) => [c, recs[i]]).filter(([, r]) => r));
   const stand = new Map();
-  kinds.forEach(([k], i) => {
-    const rec = picks[i].find(r => r && (k !== 'cash' || (typeof r.yld === 'number' && Number.isFinite(r.yld))));
-    if (rec) stand.set(k, rec);
+  kinds.forEach(([k, list], i) => {
+    const at = picks[i].findIndex(r => r && (k !== 'cash' || (typeof r.yld === 'number' && Number.isFinite(r.yld))));
+    if (at >= 0) stand.set(k, { ...picks[i][at], sym: list[at] });
   });
   return { tax, stand };
 }

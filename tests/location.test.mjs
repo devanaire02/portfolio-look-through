@@ -34,38 +34,38 @@ test('fills sheltered space highest drag first', () => {
 });
 
 test('roth gets the highest stock share', () => {
-  const out = at([row('bonds', 100, 0.015, 'ro', { stock: 0 }), row('stocks', 100, 0.010, 'tx', { stock: 1 }),
-    row('unknownShare', 100, 0.012, 'tr', { stock: null }), row('cashlike', 100, 0.001, 'tx')]);
+  const out = at([row('bonds', 10000, 0.015, 'ro', { stock: 0 }), row('stocks', 10000, 0.010, 'tx', { stock: 1 }),
+    row('unknownShare', 10000, 0.012, 'tr', { stock: null }), row('cashlike', 10000, 0.001, 'tx')]);
   // Sheltered space is 200: the two highest drags. Of them, neither has stock, so Roth takes the higher drag.
   assert.equal(move(out, 'bonds'), undefined);
   assert.equal(move(out, 'unknownShare'), undefined);
-  const two = at([row('mixed', 100, 0.015, 'ro', { stock: 0.2 }), row('stocks', 100, 0.010, 'tx', { stock: 1 }),
-    row('other', 100, 0.001, 'tr', { stock: null })]);
-  assert.deepEqual(move(two, 'stocks'), { id: 'stocks', from: 'taxable', to: to(['roth', 100]) });
-  assert.deepEqual(move(two, 'mixed'), { id: 'mixed', from: 'roth', to: to(['traditional', 100]) });
-  assert.deepEqual(move(two, 'other'), { id: 'other', from: 'traditional', to: to(['taxable', 100]) });
+  const two = at([row('mixed', 10000, 0.015, 'ro', { stock: 0.2 }), row('stocks', 10000, 0.010, 'tx', { stock: 1 }),
+    row('other', 10000, 0.001, 'tr', { stock: null })]);
+  assert.deepEqual(move(two, 'stocks'), { id: 'stocks', from: 'taxable', to: to(['roth', 10000]) });
+  assert.deepEqual(move(two, 'mixed'), { id: 'mixed', from: 'roth', to: to(['traditional', 10000]) });
+  assert.deepEqual(move(two, 'other'), { id: 'other', from: 'traditional', to: to(['taxable', 10000]) });
 });
 
 test('HSA room fills with Roth room, before traditional', () => {
-  const out = at([row('a', 100, 0.02, 'tx', { stock: 1 }), row('b', 100, 0.01, 'tx', { stock: 0 }),
-    row('x', 100, 0.001, 'hs'), row('y', 100, 0.001, 'tr')]);
-  assert.deepEqual(move(out, 'a').to, to(['hsa', 100]));
-  assert.deepEqual(move(out, 'b').to, to(['traditional', 100]));
+  const out = at([row('a', 10000, 0.02, 'tx', { stock: 1 }), row('b', 10000, 0.01, 'tx', { stock: 0 }),
+    row('x', 10000, 0.001, 'hs'), row('y', 10000, 0.001, 'tr')]);
+  assert.deepEqual(move(out, 'a').to, to(['hsa', 10000]));
+  assert.deepEqual(move(out, 'b').to, to(['traditional', 10000]));
 });
 
 test('splits the boundary holding', () => {
-  const out = at([row('big', 300, 0.01), row('small', 100, 0.001, 'tr')]);
-  assert.deepEqual(move(out, 'big'), { id: 'big', from: 'taxable', to: to(['taxable', 200], ['traditional', 100]) });
-  assert.deepEqual(move(out, 'small'), { id: 'small', from: 'traditional', to: to(['taxable', 100]) });
-  near(out.today, 3);
-  near(out.illustrated, 200 * 0.01 + 100 * 0.001);
-  near(out.saved, 0.9);
+  const out = at([row('big', 30000, 0.01), row('small', 10000, 0.001, 'tr')]);
+  assert.deepEqual(move(out, 'big'), { id: 'big', from: 'taxable', to: to(['taxable', 20000], ['traditional', 10000]) });
+  assert.deepEqual(move(out, 'small'), { id: 'small', from: 'traditional', to: to(['taxable', 10000]) });
+  near(out.today, (3) * 100);
+  near(out.illustrated, (200 * 0.01 + 100 * 0.001) * 100);
+  near(out.saved, (0.9) * 100);
 });
 
 test('equal drags go larger value first, then id, so the result never depends on input order', () => {
-  const rows = [row('c', 100, 0.01), row('b', 100, 0.01), row('a', 50, 0.01), row('z', 100, 0.001, 'tr')];
+  const rows = [row('c', 10000, 0.01), row('b', 10000, 0.01), row('a', 5000, 0.01), row('z', 10000, 0.001, 'tr')];
   const out = at(rows);
-  assert.deepEqual(move(out, 'b'), { id: 'b', from: 'taxable', to: to(['traditional', 100]) });
+  assert.deepEqual(move(out, 'b'), { id: 'b', from: 'taxable', to: to(['traditional', 10000]) });
   assert.equal(move(out, 'c'), undefined);
   assert.equal(move(out, 'a'), undefined);
   const byId = o => [...o.moves].sort((x, y) => x.id.localeCompare(y.id));   // the list itself follows the rows
@@ -73,35 +73,35 @@ test('equal drags go larger value first, then id, so the result never depends on
 });
 
 test('munis stay taxable', () => {
-  const out = at([row('muni', 100, 0.02, 'tx', { exempt: 0.9 }), row('half', 100, 0.02, 'tx', { exempt: 0.5 }),
-    row('bond', 100, 0.01), row('low', 100, 0.001, 'tr')]);
+  const out = at([row('muni', 10000, 0.02, 'tx', { exempt: 0.9 }), row('half', 10000, 0.02, 'tx', { exempt: 0.5 }),
+    row('bond', 10000, 0.01), row('low', 10000, 0.001, 'tr')]);
   assert.equal(move(out, 'muni'), undefined);
   assert.equal(move(out, 'half'), undefined);
-  assert.deepEqual(move(out, 'bond').to, to(['traditional', 100]));
+  assert.deepEqual(move(out, 'bond').to, to(['traditional', 10000]));
   const why = 'Municipal income is generally tax-free, so it stays in the taxable account.';
   assert.deepEqual(out.fixed, [{ id: 'muni', why }, { id: 'half', why }]);
-  near(out.illustrated, 100 * 0.02 + 100 * 0.02 + 100 * 0.001);
+  near(out.illustrated, (100 * 0.02 + 100 * 0.02 + 100 * 0.001) * 100);
 });
 
 test('a muni held in an IRA stays there and uses up its room', () => {
-  const out = at([row('muni', 100, 0, 'tr', { exempt: 1 }), row('bond', 100, 0.01), row('low', 100, 0.001, 'ro')]);
+  const out = at([row('muni', 10000, 0, 'tr', { exempt: 1 }), row('bond', 10000, 0.01), row('low', 10000, 0.001, 'ro')]);
   assert.equal(move(out, 'muni'), undefined);
   assert.deepEqual(out.fixed, [{ id: 'muni', why: 'Municipal income is generally tax-free, so it stays in the traditional account.' }]);
-  assert.deepEqual(move(out, 'bond').to, to(['roth', 100]));
+  assert.deepEqual(move(out, 'bond').to, to(['roth', 10000]));
 });
 
 test('no sheltered space says so', () => {
-  const out = at([row('a', 100, 0.01), row('b', 100, 0.02)]);
+  const out = at([row('a', 10000, 0.01), row('b', 10000, 0.02)]);
   assert.equal(out.nothing, 'no-sheltered');
   assert.equal(out.saved, 0);
   assert.equal(out.savedBps, 0);
-  near(out.today, 3);
-  near(out.illustrated, 3);
+  near(out.today, (3) * 100);
+  near(out.illustrated, (3) * 100);
   assert.deepEqual(out.moves, []);
 });
 
 test('no taxable account says so', () => {
-  const out = at([row('a', 100, 0.01, 'tr', { stock: 1 }), row('b', 100, 0.02, 'ro')]);
+  const out = at([row('a', 10000, 0.01, 'tr', { stock: 1 }), row('b', 10000, 0.02, 'ro')]);
   assert.equal(out.nothing, 'no-taxable');
   assert.equal(out.saved, 0);
   assert.equal(out.savedBps, 0);
@@ -111,7 +111,7 @@ test('no taxable account says so', () => {
 });
 
 test('nothing moves when the placement is already there', () => {
-  const out = at([row('a', 100, 0.02, 'tr'), row('b', 100, 0.001)]);
+  const out = at([row('a', 10000, 0.02, 'tr'), row('b', 10000, 0.001)]);
   assert.equal(out.nothing, 'nothing-moves');
   assert.equal(out.saved, 0);
   assert.equal(out.savedBps, 0);
@@ -119,20 +119,20 @@ test('nothing moves when the placement is already there', () => {
 });
 
 test('unknown holdings stay put and are listed', () => {
-  const out = at([row('mystery', 100, null, 'tr', { stock: null }), row('lost', 100, null), row('high', 100, 0.01), row('low', 100, 0.001, 'ro')]);
+  const out = at([row('mystery', 10000, null, 'tr', { stock: null }), row('lost', 10000, null), row('high', 10000, 0.01), row('low', 10000, 0.001, 'ro')]);
   assert.equal(move(out, 'mystery'), undefined);
   assert.equal(move(out, 'lost'), undefined);
   const why = 'No tax figures for this holding yet.';
   assert.deepEqual(out.fixed, [{ id: 'mystery', why }, { id: 'lost', why }]);
-  assert.deepEqual(move(out, 'high').to, to(['roth', 100]));   // the IRA room is taken
-  near(out.today, 1);
-  near(out.saved, 0.9);
+  assert.deepEqual(move(out, 'high').to, to(['roth', 10000]));   // the IRA room is taken
+  near(out.today, (1) * 100);
+  near(out.saved, (0.9) * 100);
   near(out.savedBps, 0.9 / 400 * 10000);
 });
 
 test('debit and zero rows are left out entirely', () => {
-  const rows = [row('high', 100, 0.01), row('low', 100, 0.001, 'tr')];
-  const out = at([...rows, row('debit', -500, null, 'tr'), row('empty', 0, null)]);
+  const rows = [row('high', 10000, 0.01), row('low', 10000, 0.001, 'tr')];
+  const out = at([...rows, row('debit', -50000, null, 'tr'), row('empty', 0, null)]);
   assert.deepEqual(out, at(rows));
   assert.deepEqual(out.fixed, []);
 });
@@ -142,6 +142,46 @@ test('nothing held: no claim, and no division by zero', () => {
   assert.equal(out.nothing, 'no-sheltered');
   assert.equal(out.saved, 0);
   assert.equal(out.savedBps, null);
+});
+
+test('the same fund in two accounts stays where it is', () => {
+  const out = at([row('vti-tx', 100, 0.003), row('vti-ro', 50, 0.003, 'ro')]);
+  assert.deepEqual(out.moves, []);
+  assert.equal(out.nothing, 'nothing-moves');
+  const big = at([row('vti-tx', 100000, 0.003), row('vti-ro', 50000, 0.003, 'ro')]);
+  assert.deepEqual(big.moves, []);
+  assert.equal(big.nothing, 'nothing-moves');
+});
+
+test('of two equal holdings, the one already sheltered stays', () => {
+  // Equal benefit from different drags and credits, within float noise; the sheltered one is the smaller and later id.
+  const out = at([row('a', 20000, 0.008), row('b', 10000, 0.009, 'tr', { ftc: 0.001 }), row('low', 10000, 0.001, 'tr')]);
+  assert.equal(move(out, 'b'), undefined);
+  assert.deepEqual(move(out, 'a').to, to(['taxable', 10000], ['traditional', 10000]));
+});
+
+test('equal stock shares keep their current account type', () => {
+  const out = at([row('a', 10000, 0.02, 'tr'), row('b', 10000, 0.015, 'ro'), row('c', 10000, 0.01), row('low', 10000, 0.001, 'ro')]);
+  // a, b and c tie on stock; a is in the IRA and b in the Roth, and both stay.
+  assert.equal(move(out, 'a'), undefined);
+  const two = at([row('a', 10000, 0.02, 'tr'), row('b', 10000, 0.015, 'ro'), row('c', 10000, 0.01), row('low', 10000, 0.001, 'tr')]);
+  assert.equal(move(two, 'a'), undefined);
+  assert.equal(move(two, 'b'), undefined);
+  assert.deepEqual(move(two, 'c').to, to(['traditional', 10000]));
+});
+
+test('a saving under a dollar a year is not shown', () => {
+  const out = at([row('high', 100, 0.01), row('low', 100, 0.001, 'tr')]);
+  assert.equal(out.nothing, 'nothing-moves');
+  assert.deepEqual(out.moves, []);
+  assert.equal(out.saved, 0);
+  assert.equal(out.savedBps, 0);
+  assert.equal(out.illustrated, out.today);
+  assert.equal(out.ftcIllustrated, out.ftcToday);
+  const real = at([row('high', 10000, 0.01), row('low', 10000, 0.001, 'tr')]);
+  assert.equal(real.nothing, null);
+  near(real.saved, 90);
+  assert.equal(real.moves.length, 2);
 });
 
 const RATES = { niit: 0.038 };
@@ -198,38 +238,38 @@ test('basis leaves out sheltered holdings, debits and holdings without a usable 
 });
 
 test('the credit given up counts against sheltering a foreign fund', () => {
-  const out = at([row('vxus', 100, 0.011, 'tx', { ftc: 0.003 }), row('vti', 100, 0.0027, 'tr', { ftc: 0 })]);
-  assert.deepEqual(move(out, 'vxus').to, to(['traditional', 100]));
-  assert.deepEqual(move(out, 'vti').to, to(['taxable', 100]));
-  near(out.today, 1.1);
-  near(out.illustrated, 0.27 + 0.3);
-  near(out.ftcToday, 0);
-  near(out.ftcIllustrated, 0.3);
-  near(out.saved, 0.53);
+  const out = at([row('vxus', 10000, 0.011, 'tx', { ftc: 0.003 }), row('vti', 10000, 0.0027, 'tr', { ftc: 0 })]);
+  assert.deepEqual(move(out, 'vxus').to, to(['traditional', 10000]));
+  assert.deepEqual(move(out, 'vti').to, to(['taxable', 10000]));
+  near(out.today, (1.1) * 100);
+  near(out.illustrated, (0.27 + 0.3) * 100);
+  near(out.ftcToday, (0) * 100);
+  near(out.ftcIllustrated, (0.3) * 100);
+  near(out.saved, (0.53) * 100);
 });
 
 test('a foreign fund whose credit beats its drag stays taxable', () => {
-  const out = at([row('intl', 100, 0.002, 'tr', { ftc: 0.0025 }), row('bond', 100, 0.004, 'tx', { ftc: 0 })]);
-  assert.deepEqual(move(out, 'bond').to, to(['traditional', 100]));
-  assert.deepEqual(move(out, 'intl').to, to(['taxable', 100]));
-  near(out.today, 0.4 + 0.25);
-  near(out.illustrated, 0.2);
-  near(out.ftcToday, 0.25);
-  near(out.ftcIllustrated, 0);
-  near(out.saved, 0.45);
+  const out = at([row('intl', 10000, 0.002, 'tr', { ftc: 0.0025 }), row('bond', 10000, 0.004, 'tx', { ftc: 0 })]);
+  assert.deepEqual(move(out, 'bond').to, to(['traditional', 10000]));
+  assert.deepEqual(move(out, 'intl').to, to(['taxable', 10000]));
+  near(out.today, (0.4 + 0.25) * 100);
+  near(out.illustrated, (0.2) * 100);
+  near(out.ftcToday, (0.25) * 100);
+  near(out.ftcIllustrated, (0) * 100);
+  near(out.saved, (0.45) * 100);
   near(out.savedBps, 0.45 / 200 * 10000);
 });
 
 test('order is by the benefit of sheltering, not by drag', () => {
   // The foreign fund has the higher drag (.006) but the smaller benefit (.001).
-  const out = at([row('intl', 100, 0.006, 'tr', { ftc: 0.005 }), row('bond', 100, 0.004, 'tx')]);
-  assert.deepEqual(move(out, 'bond').to, to(['traditional', 100]));
+  const out = at([row('intl', 10000, 0.006, 'tr', { ftc: 0.005 }), row('bond', 10000, 0.004, 'tx')]);
+  assert.deepEqual(move(out, 'bond').to, to(['traditional', 10000]));
 });
 
 test('a fixed holding in a sheltered account gives up its credit today and in the illustration', () => {
-  const out = at([row('muni', 100, 0, 'tr', { exempt: 1, ftc: 0.001 }), row('a', 100, 0.01, 'tx'), row('b', 100, 0.001, 'ro')]);
-  near(out.ftcToday, 0.1);
-  near(out.ftcIllustrated, 0.1);
-  near(out.today, 1.1);
-  near(out.illustrated, 0.2);
+  const out = at([row('muni', 10000, 0, 'tr', { exempt: 1, ftc: 0.001 }), row('a', 10000, 0.01, 'tx'), row('b', 10000, 0.001, 'ro')]);
+  near(out.ftcToday, (0.1) * 100);
+  near(out.ftcIllustrated, (0.1) * 100);
+  near(out.today, (1.1) * 100);
+  near(out.illustrated, (0.2) * 100);
 });

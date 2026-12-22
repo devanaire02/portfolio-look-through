@@ -7,6 +7,9 @@ export const RESEARCH_RANGE = { lo: 0.0005, hi: 0.0030 };   // a year, as a frac
 
 const TYPES = ['taxable', 'traditional', 'roth', 'hsa'];
 const SHELTERED_FILL = ['roth', 'hsa', 'traditional'];   // the order stock-heavy holdings fill sheltered room
+const TIERS = [['roth', 'hsa'], ['traditional']];         // Roth and HSA room count as one for stock
+const SAME = 1e-12;        // benefits or stock shares this close are equal
+const WORTH_SHOWING = 1;   // dollars a year; a smaller saving moves nothing
 const MUNI_SHARE = 0.5;   // at least this much tax-free and the holding stays where it is
 const DUST = 0.005;       // under half a cent is float noise, not money
 const NO_TAX = 'No tax figures for this holding yet.';
@@ -40,14 +43,45 @@ function costOf(held, dollars) {
   return { all, ftc };
 }
 
-// Most benefit first; ties go larger value first, then id, so the result never depends on input order.
-const byBenefit = (a, b) => benefit(b.r) - benefit(a.r) || b.r.value - a.r.value || (String(a.r.id) < String(b.r.id) ? -1 : 1);
+// Most benefit first. Ties go to the holding already sheltered, so nothing moves without a reason, then the larger
+// value, then id, so the result never depends on input order.
+function byBenefit(a, b) {
+  const d = benefit(b.r) - benefit(a.r);
+  if (Math.abs(d) > SAME) return d;
+  return (b.type !== 'taxable') - (a.type !== 'taxable') || b.r.value - a.r.value || (String(a.r.id) < String(b.r.id) ? -1 : 1);
+}
 
-// Puts up to `usd` of a holding into `type`, out of the room left there; returns what did not fit.
-function pour(h, type, usd, room) {
-  const take = Math.min(usd, room[type]);
-  if (take > DUST) { h.at[type] += take; room[type] -= take; return usd - take; }
-  return usd;
+// Splits sheltered holdings, sorted by stock share, into runs of equal share.
+function byStock(inside) {
+  const groups = [];
+  let last = null;
+  for (const x of [...inside].sort((a, b) => (b.h.r.stock ?? 0) - (a.h.r.stock ?? 0))) {
+    const stock = x.h.r.stock ?? 0;
+    if (last === null || last - stock > SAME) groups.push([]);
+    groups.at(-1).push(x);
+    last = stock;
+  }
+  return groups;
+}
+
+// Places holdings of equal stock share. Together they take Roth and HSA room first; within what they take, each
+// stays in the account type it is in where it can.
+function shelter(group, room) {
+  let left = sum(group.map(x => x.usd));
+  const quota = TIERS.map(tier => {
+    const take = Math.min(left, sum(tier.map(t => room[t])));
+    left -= take;
+    return take;
+  });
+  const pour = (x, type) => {
+    const i = TIERS.findIndex(tier => tier.includes(type));
+    if (i < 0) return;   // a taxable holding has no sheltered type of its own
+    const take = Math.min(x.usd, quota[i], room[type]);
+    if (take <= DUST) return;
+    x.h.at[type] += take; room[type] -= take; quota[i] -= take; x.usd -= take;
+  };
+  for (const x of group) pour(x, x.h.type);
+  for (const x of group) for (const type of SHELTERED_FILL) pour(x, type);
 }
 
 // Fills `room` (dollars left by account type) with the movable holdings, writing where each one lands in `at`.
@@ -61,9 +95,7 @@ function fill(movable, room) {
     if (usd > 0) inside.push({ h, usd });
     if (h.r.value - usd > DUST) h.at.taxable += h.r.value - usd;
   }
-  // A stable sort: equal stock shares keep their benefit order.
-  inside.sort((a, b) => (b.h.r.stock ?? 0) - (a.h.r.stock ?? 0));
-  for (const { h, usd } of inside) SHELTERED_FILL.reduce((left, type) => pour(h, type, left, room), usd);
+  for (const group of byStock(inside)) shelter(group, room);
 }
 
 export function place(rows, accounts) {
@@ -83,15 +115,17 @@ export function place(rows, accounts) {
 
   const now = costOf(held, (h, type) => (type === h.type ? h.r.value : 0));
   const then = costOf(held, (h, type) => h.at[type]);
-  const today = now.all, illustrated = then.all;
   const moves = held.filter(h => TYPES.some(t => t !== h.type && h.at[t] > DUST))
     .map(h => ({ id: h.r.id, from: h.type, to: TYPES.filter(t => h.at[t] > DUST).map(type => ({ type, usd: h.at[type] })) }));
+  // Nothing to move, or too little to show: the illustration is then today's picture, with no saving claimed.
   const nothing = SHELTERED_FILL.every(t => capacity[t] === 0) ? 'no-sheltered'
     : capacity.taxable === 0 ? 'no-taxable'
-      : moves.length === 0 ? 'nothing-moves' : null;
-  const saved = nothing ? 0 : Math.max(0, today - illustrated);
+      : moves.length === 0 || now.all - then.all < WORTH_SHOWING ? 'nothing-moves' : null;
+  const shown = nothing ? now : then;
+  const today = now.all, illustrated = shown.all;
+  const saved = nothing ? 0 : today - illustrated;
   const total = sum(held.map(h => h.r.value));
-  return { today, illustrated, ftcToday: now.ftc, ftcIllustrated: then.ftc, saved, savedBps: total > 0 ? saved / total * 10000 : null,
+  return { today, illustrated, ftcToday: now.ftc, ftcIllustrated: shown.ftc, saved, savedBps: total > 0 ? saved / total * 10000 : null,
     moves: nothing ? [] : moves,
     fixed: held.filter(h => h.why).map(h => ({ id: h.r.id, why: h.why })), nothing };
 }

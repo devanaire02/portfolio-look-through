@@ -6,15 +6,18 @@
 // site folder (local only, never committed).
 //
 // For each viewport: the sample household, then tests/fixtures/positions.csv, each looked through; every Present
-// step of parts 1 to 3 and of Costs; Sources; Print (window.print is stubbed, the print pages are built); a
-// screenshot of each part. Asserted: no console or page errors; every request goes to the site, the fund library,
-// TickerInside or (once LOOKUPS is set in the live js/config.js) the lookup host; no text overflows its box in
-// the panel, the Costs table or the Sources drawer; the household's amounts and label are never in a request.
+// step of parts 1 to 3, of Costs and of Taxes & location; Sources on each tab; Print (window.print is stubbed, the
+// print pages are built); a screenshot of each part. Asserted: no console or page errors; every request goes to the
+// site, the fund library, the shared rates file, TickerInside or (once LOOKUPS is set in the live js/config.js) the
+// lookup host; no text overflows its box in the panel, the Costs table, the Taxes views or the Sources drawer; no
+// holding's amount or cost basis, account name, account number or household label is ever in a request.
 // Then the two blocked-library cases: a saved copy after one good load, and a fresh profile with every library
 // request aborted. Clicks are real mouse clicks; keys are real key presses.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { SAMPLE } from '../js/sample.js';
+import { FIGURES } from '../js/rates.js';
 
 const PW = process.env.PW;
 if (!PW) { console.error('Set PW to a Playwright package folder.'); process.exit(2); }
@@ -40,8 +43,55 @@ if (LOOKUPS) ALLOWED.add(new URL(LOOKUPS).hostname);
 const hostOk = h => ALLOWED.has(h) || h.endsWith('.tickerinside.com');
 console.log(`Checking ${BASE}\nLOOKUPS: ${LOOKUPS || '(not set: bond lookups and the wanted list are off)'}\n`);
 
-// What must never appear in a request: the household's amounts, its label and its account names.
-const PRIVATE = ['310000', '310,000', '310%2C000', 'Sample household', 'Sample%20household', 'Joint WROS', 'Joint%20WROS', 'Joint brokerage', 'Rollover IRA'];
+function need(cond, msg) { if (!cond) throw new Error(msg); }
+
+// What must never appear in a request: every holding's amount and cost basis (both households), in plain digits and
+// with commas, the totals, the account names and numbers, and the household's label. Matched in the URL (as sent and
+// decoded) and the body, as whole tokens, so a figure inside a longer id or number isn't a match.
+const amounts = new Set(), names = new Set();
+const amount = v => { const n = Math.abs(Number(v)); if (n) amounts.add(n); };
+for (const h of SAMPLE.holdings) { amount(h.value); amount(h.basis); }
+for (const a of SAMPLE.accounts) names.add(a.name);
+names.add(SAMPLE.label);
+amount(SAMPLE.holdings.reduce((t, h) => t + h.value, 0));
+const cells = line => [...line.matchAll(/("(?:[^"]|"")*"|[^,]*)(,|$)/g)].map(m => m[1].replace(/^"|"$/g, ''));
+const rows = readFileSync(CSV, 'utf8').split(/\r?\n/).map(cells);
+const head = rows.findIndex(r => r.includes('Account Number'));
+const col = name => rows[head].indexOf(name);
+for (const r of rows.slice(head + 1)) {
+  if (!/^Z\d+$/.test(r[col('Account Number')] || '')) { if (/total/i.test(r[0] || '')) amount((r[col('Current Value')] || '').replace(/[$,]/g, '')); continue; }
+  for (const c of ['Current Value', 'Cost Basis Total']) amount((r[col(c)] || '').replace(/[^0-9.]/g, ''));
+  names.add(r[col('Account Number')]);
+  names.add(r[col('Account Name')]);
+  names.add(r[col('Account Name')].replace(/\s+X\d{4}$/, ''));
+}
+need(amounts.size > 20 && names.size > 8, `private values read from the fixtures (${amounts.size} amounts, ${names.size} names)`);
+const escRe = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PRIVATE = [
+  ...[...amounts].flatMap(n => [...new Set([String(n), n.toLocaleString('en-US')])])
+    .map(t => [t, new RegExp(`(?<![0-9A-Za-z]|\\d[.,])${escRe(t)}(?![0-9A-Za-z]|,\\d)`)]),
+  ...[...names].map(t => [t, new RegExp(`(?<![0-9A-Za-z])${escRe(t)}(?![0-9A-Za-z])`, 'i')]),
+];
+const decoded = t => { try { return decodeURIComponent(t.replace(/\+/g, ' ')); } catch { return t; } };
+const privateHits = requests => requests.flatMap(r => {
+  const seen = [r.url, decoded(r.url), r.body, decoded(r.body)];
+  return PRIVATE.filter(([, re]) => seen.some(t => re.test(t))).map(([p]) => `${p} in ${r.url.slice(0, 100)}`);
+});
+// Against a local BASE the lookup host turns this origin away (CORS): that one message, and the failed load the
+// browser logs with it, are expected there and nowhere else.
+const LOCAL = ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(BASE).hostname);
+const tolerated = [];
+function unexpected(errors) {
+  if (!LOCAL || !LOOKUPS) return errors;
+  const refused = e => e.startsWith(`Access to fetch at '${new URL(LOOKUPS).origin}/`)
+    && e.includes(`from origin '${new URL(BASE).origin}' has been blocked by CORS policy`);
+  let paired = errors.filter(refused).length;
+  return errors.filter(e => {
+    if (refused(e)) { tolerated.push(e); return false; }
+    if (paired && e === 'Failed to load resource: net::ERR_FAILED') { paired--; return false; }
+    return true;
+  });
+}
 
 const results = [];   // { viewport, name, ok, detail }
 const until = async (fn, what, timeout = 30000) => {
@@ -56,7 +106,6 @@ const text = async (loc, re, timeout = 30000) => {
   let last = '';
   await until(async () => { try { last = await loc.first().innerText({ timeout: 500 }); return re.test(last); } catch { return false; } }, `${re} (saw ${JSON.stringify(last.slice(0, 160))})`, timeout);
 };
-const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 
 const browser = await chromium.launch();
 
@@ -94,7 +143,9 @@ const overflow = (page, rootSel) => page.evaluate(sel => {
     const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
     if (!own) continue;
     const scroller = el.closest('[style*="overflow"], .scroll');
-    if (cs.display !== 'inline' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && !['auto', 'scroll'].includes(cs.overflowX))
+    // a long name cut short with an ellipsis is the design, not a spill
+    const cut = cs.textOverflow === 'ellipsis' && cs.overflowX === 'hidden';
+    if (!cut && cs.display !== 'inline' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && !['auto', 'scroll'].includes(cs.overflowX))
       bad.push(`${el.tagName.toLowerCase()}.${el.className}: text wider than its box (${el.scrollWidth} > ${el.clientWidth}) "${el.textContent.trim().slice(0, 40)}"`);
     else if (r.right > R.right + 1.5 || r.left < R.left - 1.5) {
       // a row of a table that scrolls sideways on its own is allowed
@@ -118,7 +169,7 @@ const beatNow = page => page.locator('#rail button').evaluateAll(bs => ({ at: bs
 
 // Steps through every Present step on the tab that is open, with the three step keys in turn, one key back and F.
 async function stepThrough(page, tab, problems) {
-  const box = tab === 'costs' ? '#view-costs' : '#view-main';
+  const box = tab === 'costs' ? '#view-costs' : tab === 'taxes' ? '#view-taxes' : '#view-main';
   await page.locator('#present').click();
   await until(async () => (await page.locator('#rail button').count()) > 0, 'the Present rail');
   let { at, n } = await beatNow(page);
@@ -151,11 +202,59 @@ async function stepThrough(page, tab, problems) {
   await page.keyboard.press('ArrowLeft');
   await until(async () => (await beatNow(page)).at === n - 2, 'back from the last step');
   await until(() => settled(page), 'the last step back to settle');
+  // F shows the last step of the part on screen; a part of one step (If sold today) leaves n - 2 in the part before
+  const nextPart = await page.locator('#rail button').evaluateAll((bs, from) => bs.findIndex((b, i) => i > from && b.classList.contains('part')), n - 2);
+  const full = nextPart < 0 ? n - 1 : nextPart - 1;
   await page.keyboard.press('f');
-  await until(async () => (await beatNow(page)).at === n - 1, 'Full view (F)');
+  await until(async () => (await beatNow(page)).at === full, 'Full view (F)');
   await page.keyboard.press('Escape');
   await until(async () => (await page.locator('#rail').isHidden()), 'Present to stop');
   return n;
+}
+
+// Print from whichever tab is open: the pages for the look-through, Costs and Taxes & location are all built. It
+// may wait for the tax figures first.
+async function printPages(page) {
+  const before = await page.evaluate(() => window.__printed);
+  await page.locator('#print').click();
+  await until(async () => (await page.evaluate(() => window.__printed)) === before + 1, 'Print to ask for the dialog');
+  const keys = await page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec));
+  need(keys.join() === 'a,b,c,costs,t1,t2,t3', `Print builds three parts, Costs and t1 to t3 (built ${keys.join()})`);
+  need((await page.locator('#pp > section.note').count()) === 0, 'no Taxes page is left out of print');
+}
+
+// The Taxes & location tab: each part whole, every Present step of the three, its Sources drawer and Print.
+async function taxes(page, which, shotName, problems) {
+  await page.locator('#tab-taxes').click();
+  await until(async () => (await page.locator('#tab-taxes').getAttribute('aria-current')) === 'page'
+    && (await page.locator('#view-t1 .txp').isVisible()), 'the Taxes & location tab');
+  const ids = await page.locator('#parts button').evaluateAll(bs => bs.map(b => b.dataset.part));
+  need(ids.join() === 't1,t2,t3', `Taxes & location has its three parts (saw ${ids.join()})`);
+  for (const id of ids) {
+    await page.locator(`#parts button[data-part="${id}"]`).click();
+    await until(async () => (await page.locator(`#view-${id}`).getAttribute('hidden')) === null, `part ${id}`);
+    await page.waitForTimeout(900);
+    const o = [...await overflow(page, '#panel'), ...await overflow(page, `#view-${id}`)];
+    if (o.length) problems.push(`${which} ${id} whole: ${o.slice(0, 3).join(' | ')}`);
+    if (!(await pageFits(page))) problems.push(`${which} ${id}: the page is wider than the window`);
+    await page.screenshot({ path: join(SHOTS, `${shotName}-${which}-taxes-${id}.png`) });
+  }
+  await page.locator('#parts button[data-part="t1"]').click();
+  await page.waitForTimeout(400);
+  const n = await stepThrough(page, 'taxes', problems);
+
+  await page.locator('#sources').click();
+  await page.locator('#drawer.open[data-kind="tax"]').waitFor();
+  await page.waitForTimeout(600);
+  const so = await overflow(page, '#drawer');
+  if (so.length) problems.push(`${which} tax Sources: ${so.slice(0, 3).join(' | ')}`);
+  need((await page.locator('#drawer tr.hold').count()) > 0, 'tax Sources lists the holdings');
+  await page.screenshot({ path: join(SHOTS, `${shotName}-${which}-taxes-sources.png`) });
+  await page.locator('#drawer [data-close]').click();
+  await until(async () => (await page.locator('#drawer').count()) === 0, 'Sources to close on Taxes & location', 5000);
+
+  await printPages(page);
+  return `taxes ${n} steps, sources, print`;
 }
 
 // One household, from the empty holdings screen to every check.
@@ -195,10 +294,7 @@ async function household(page, log, vp, which, shotName, problems) {
   done.push('sources');
 
   // Print: the pages are built; the browser's own dialog is stubbed
-  const printedBefore = await page.evaluate(() => window.__printed);
-  await page.locator('#print').click();
-  need((await page.evaluate(() => window.__printed)) === printedBefore + 1, 'Print asks for the dialog once');
-  need((await page.locator('#pp > section').count()) === 4, 'Print builds three parts and Costs');
+  await printPages(page);
   done.push('print');
 
   // Costs
@@ -214,6 +310,7 @@ async function household(page, log, vp, which, shotName, problems) {
   await page.locator('#drawer.open').waitFor();
   await page.locator('#drawer [data-close]').click();
   await until(async () => (await page.locator('#drawer').count()) === 0, 'Sources to close on Costs', 5000);
+  done.push(await taxes(page, which, shotName, problems));
   await page.locator('#tab-look').click();
   await looked(page);
   return done;
@@ -238,11 +335,15 @@ async function run(vp, w, h) {
   });
 
   // privacy and network
-  const hits = [];
-  for (const r of log.requests) for (const p of PRIVATE) if (r.url.includes(p) || r.body.includes(p)) hits.push(`${p} in ${r.url.slice(0, 100)}`);
+  const hits = privateHits(log.requests);
   if (hits.length) problems.push(`the household appears in a request: ${hits.slice(0, 3).join(' | ')}`);
+  // the shared rates file: asked for, and only from devanaire02.github.io
+  const figures = log.requests.filter(r => /\/figures\/|limits\.json/.test(new URL(r.url).pathname));
+  if (!figures.some(r => r.url === FIGURES)) problems.push('the shared rates file was never asked for');
+  if (figures.some(r => new URL(r.url).hostname !== 'devanaire02.github.io')) problems.push(`the rates were asked of another host: ${figures.map(r => r.url).join(', ')}`);
   if (log.outside.length) problems.push(`requests to hosts not allowed: ${[...new Set(log.outside.map(u => new URL(u).hostname))].join(', ')}`);
-  if (log.errors.length) problems.push(`console or page errors: ${log.errors.slice(0, 3).join(' | ')}`);
+  const errors = unexpected(log.errors);
+  if (errors.length) problems.push(`console or page errors: ${errors.slice(0, 3).join(' | ')}`);
   if (log.bad.length) problems.push(`failed responses: ${log.bad.slice(0, 4).join(', ')}`);
   const hosts = {};
   for (const r of log.requests) { const hs = new URL(r.url).hostname; hosts[hs] = (hosts[hs] || 0) + 1; }
@@ -310,6 +411,7 @@ try {
   await browser.close();
 }
 writeFileSync(join(SHOTS, 'live-results.json'), JSON.stringify({ base: BASE, lookups: LOOKUPS, when: new Date().toISOString(), results }, null, 2));
+if (tolerated.length) console.log(`\nexpected on a local BASE, ${tolerated.length} times: ${tolerated[0]}`);
 const failed = results.filter(r => !r.ok).length;
 console.log(failed ? `\n${failed} of ${results.length} failed` : `\nall ${results.length} passed`);
 process.exit(failed ? 1 : 0);

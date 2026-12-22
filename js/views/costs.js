@@ -88,9 +88,10 @@ export function create(el, ctx) {
   const rest = cs.rows.filter(r => !placed.has(r.id));
   if (rest.length) groups.push({ name: 'Other holdings', rows: rest });
   const body = groups.filter(x => x.rows.length).map(x => {
-    const counted = x.rows.filter(r => r.net !== null);
+    const counted = x.rows.filter(r => r.net !== null && r.value >= 0);
     const sub = counted.reduce((t, r) => t + r.yearly, 0), val = x.rows.reduce((t, r) => t + r.value, 0);
-    return `<tr class="acct"><th scope="rowgroup"><span class="an">${esc(x.name)}</span></th><td class="cv">${usd(val)}</td><td class="cn"></td><td class="cy">${counted.length ? usd(sub) : '—'}</td></tr>`
+    const cval = counted.reduce((t, r) => t + r.value, 0);   // the account's weighted average expense ratio, over holdings with fee data
+    return `<tr class="acct"><th scope="rowgroup"><span class="an">${esc(x.name)}</span></th><td class="cv">${usd(val)}</td><td class="cn">${cval > 0 ? `<span class="wa" title="Weighted average expense ratio">${pct(sub / cval, 2)}</span>` : ''}</td><td class="cy">${counted.length ? usd(sub) : '—'}</td></tr>`
       + x.rows.map(rowHtml).join('');
   }).join('');
 
@@ -157,7 +158,7 @@ export function create(el, ctx) {
     return `
     <p class="k">What the funds cost each year</p>
     <p class="big${bigClass(y)}">${y}</p>
-    <p class="say"><span class="n">${pct(cs.ratio, 2)}</span> of ${usd(cs.base)}</p>
+    <div class="wear"><p class="wl">Weighted average expense ratio</p><p class="wv">${pct(cs.ratio, 2)}</p><p class="wo">of ${usd(cs.base)}</p></div>
     ${u.count ? `<p class="pnote">${plural(u.count, 'holding')} with no fee data, ${usd(u.usd)}, left out of the average.</p>` : ''}
     ${c.length ? `<h3>Added up <span class="dim">at ${pct(g, 1)} growth</span></h3>
     <dl class="rows yrs">${c.map(t => `

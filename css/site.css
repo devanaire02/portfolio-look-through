@@ -313,7 +313,7 @@ svg text{font-family:var(--sans)}
 .alltabs{align-self:center;margin-left:-.9rem;font-size:.95rem;color:var(--gold);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.22em;white-space:nowrap}
 .alltabs:hover{color:var(--ink)}
 #view-costs{overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(60,48,20,.28) transparent}
-.cst{display:flex;flex-direction:column;gap:clamp(.7rem,2cqh,1.6rem);min-height:100%}
+.cst{display:flex;flex-direction:column;gap:clamp(.7rem,2cqh,1.6rem);min-height:100%;flex-shrink:0;padding-bottom:clamp(1.2rem,4cqh,2.6rem)}
 .cst .lead{font-size:clamp(1rem,2.4cqh,1.2rem);margin-top:clamp(.3rem,1cqh,.6rem)}
 @container (max-height:430px){.cst .lead{display:none}}
 .cst .blk h3{margin-bottom:.9rem}
@@ -360,6 +360,11 @@ svg text{font-family:var(--sans)}
 .gs output{font:300 1.7rem/1 var(--serif);min-width:4.6rem;text-align:center;color:var(--ink);font-variant-numeric:lining-nums}
 .presenting .gs{pointer-events:none}
 .gcap{font-size:.86rem;color:var(--mute)}
+.panel .wear{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.1rem 1rem;margin-top:clamp(.6rem,1.6cqh,1rem);padding-top:clamp(.6rem,1.6cqh,1rem);border-top:1px solid var(--faint)}
+.panel .wear .wl{font-size:.95rem;color:var(--mute)}
+.panel .wear .wv{font:300 clamp(1.6rem,3.6cqh,2.3rem)/1 var(--serif);color:var(--gold);grid-row:span 2;align-self:center}
+.panel .wear .wo{font-size:.85rem;color:var(--idle)}
+.cst tr.acct .wa{color:var(--gold);font-weight:500}
 .cst .none{font-size:1.1rem;color:var(--mute);max-width:56ch}
 .rows.yrs .g:not(:first-child){margin-top:.5rem}
 .rows .sub dt{padding-left:.9rem;font-size:.92rem}.rows .sub dd{font-size:1.05rem}

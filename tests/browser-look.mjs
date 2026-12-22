@@ -762,7 +762,15 @@ try {
     assert.equal(await page.locator('#present').isVisible(), true);
     await text(page.locator('#view-costs h2'), /What the funds cost each year/);
     await text(page.locator('#panel .big'), new RegExp('^' + rx(usd(COSTS.yearly)).source + '$'));
-    await text(page.locator('#panel'), rx(`${pct(COSTS.ratio, 2)} of ${usd(COSTS.base)}`));
+    await text(page.locator('#panel .wear .wl'), /^Weighted average expense ratio$/);
+    await text(page.locator('#panel .wear .wv'), new RegExp('^' + rx(pct(COSTS.ratio, 2)).source + '$'));
+    await text(page.locator('#panel .wear .wo'), new RegExp('^' + rx(`of ${usd(COSTS.base)}`).source + '$'));
+    // each account row carries its own weighted average over the holdings with fee data
+    for (const a of SAMPLE.accounts) {
+      const rs = COSTS.rows.filter(r => r.acct === a.name && r.net !== null && r.value >= 0), cv = rs.reduce((t, r) => t + r.value, 0);
+      const cell = page.locator('#view-costs tr.acct', { has: page.locator('.an', { hasText: a.name }) }).locator('.cn');
+      assert.equal((await cell.innerText()).trim(), cv > 0 ? pct(rs.reduce((t, r) => t + r.yearly, 0) / cv, 2) : '', `${a.name} weighted ratio`);
+    }
     await text(page.locator('#panel'), rx(`${COSTS.unknown.count} holdings with no fee data, ${usd(COSTS.unknown.usd)}, left out of the average`));
     assert.deepEqual(await page.locator('#view-costs tr.acct .an').allInnerTexts(), SAMPLE.accounts.map(a => a.name));
     assert.equal(await page.locator('#view-costs tr.cr').count(), SAMPLE.holdings.length);

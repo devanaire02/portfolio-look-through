@@ -181,3 +181,30 @@ export function taxes(h, res, docs, tax, stand, rates, opts) {
   }
   return { rows, taxableUsd, taxableBase, sheltered: { usd: shelteredUsd }, unknown: { count: uCount, usd: uUsd }, debits: { count: dCount, usd: dUsd } };
 }
+
+// The gain on each taxable holding with a cost basis, the federal tax on it at the rates chosen, and how many years
+// of the holding's own tax drag that equals. The download has no purchase dates, so a holding counts as long-term
+// unless marked short. Long-term gains on precious-metal trusts are taxed as collectibles.
+const COLLECTIBLES = new Set(['gold', 'silver', 'platinum', 'palladium']);
+const COLLECTIBLE_RATE = 0.28;   // the most a long-term collectibles gain is taxed, before the 3.8%
+
+function gainRate(r, term, rates, opts) {
+  const n = opts.niit ? rates.niit : 0;
+  if (term === 'short') return opts.ord + n;
+  return (COLLECTIBLES.has(r.asset) ? Math.min(COLLECTIBLE_RATE, opts.ord) : opts.qual) + n;
+}
+
+export function basis(rows, h, rates, opts) {
+  const held = new Map((h.holdings || []).map(x => [x.id, x]));
+  const out = [];
+  for (const r of rows) {
+    const x = held.get(r.id), cost = num(x?.basis);
+    if (r.sheltered || !(r.value > 0) || cost === null || cost < 0) continue;   // no tax on a sale inside a sheltered account
+    const gain = r.value - cost;
+    const term = x.term === 'short' ? 'short' : 'long';
+    const rate = gainRate(r, term, rates, opts);
+    const taxIfSold = Math.max(0, gain) * rate;
+    out.push({ id: r.id, gain, term, rate, taxIfSold, years: r.drag > 0 ? taxIfSold / (r.value * r.drag) : null });
+  }
+  return out;
+}

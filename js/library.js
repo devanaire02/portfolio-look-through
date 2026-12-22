@@ -5,7 +5,7 @@ const GONE = "The fund library couldn't be reached, and no saved copy is here ye
 export class Library {
   constructor({ base, fetchImpl = globalThis.fetch?.bind(globalThis), cacheStore = globalThis.caches, cacheName = 'lt-lib-v1', timeoutMs = 8000 } = {}) {
     this.base = base; this.fetchImpl = fetchImpl; this.cacheStore = cacheStore; this.cacheName = cacheName; this.timeoutMs = timeoutMs;
-    this._cache = null; this._m = null; this.saved = false; this._names = null; this._tickers = {}; this._fees = {}; this._stocks = null; this._docs = new Map();
+    this._cache = null; this._m = null; this.saved = false; this._names = null; this._tickers = {}; this._fees = {}; this._stocks = null; this._docs = new Map(); this._tax = null;
   }
 
   get manifest() { return this._m; }
@@ -42,7 +42,7 @@ export class Library {
     const [m, t, f, s] = await Promise.all(['manifest.json', 'tickers.json', 'fees.json', 'stocks.json'].map(x => this._get(x)));
     if (!m?.json || !t?.json || !f?.json) throw new Error(GONE);
     this._m = m.json; this._tickers = t.json; this._fees = f.json; this._stocks = s?.json || null;
-    this._docs.clear(); this._names = null;
+    this._docs.clear(); this._names = null; this._tax = null;
     this.saved = [m, t, f, s].some(r => r?.saved);
     return { saved: this.saved, built: m.json.built, version: m.json.version };
   }
@@ -57,6 +57,14 @@ export class Library {
     const doc = r?.json || null;
     if (doc) this._docs.set(series, doc);
     return doc;
+  }
+
+  // A class's tax record from tax.json, fetched on first use; null if unknown or unreachable.
+  async taxOf(cls) {
+    const pending = (this._tax ||= this._get('tax.json'));
+    const r = await pending;
+    if (!r && this._tax === pending) this._tax = null;   // nothing came back: ask again next time
+    return r?.json?.[cls] || null;
   }
 
   // A series by its tickers and fund name ({ t: 'VTSAX · VTI', n }), for the funds a fund of funds holds; null if unknown.

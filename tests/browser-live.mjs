@@ -31,7 +31,8 @@ const VIEWPORTS = [
   ['1147x960 (1720 at 150%)', 1147, 960], ['1280x720 (1920 at 150%)', 1280, 720], ['911x512 (1366 at 150%)', 911, 512],
 ];
 
-// Hosts a request may go to. The lookup host counts only once LOOKUPS is set in the config the site serves.
+// Hosts a request may go to (devanaire02.github.io serves both the fund library and the shared figures file).
+// The lookup host counts only once LOOKUPS is set in the config the site serves.
 const cfg = await (await fetch(BASE + 'js/config.js')).text();
 const LOOKUPS = (cfg.match(/export const LOOKUPS\s*=\s*'([^']*)'/) || [, ''])[1];
 const ALLOWED = new Set([new URL(BASE).hostname, 'devanaire02.github.io', 'tickerinside.com']);

@@ -105,6 +105,8 @@ export const reasonFor = (why, n) => (n > 1 ? SEVERAL[why] ?? why : why);
 
 // Basis points, read aloud: one decimal under ten, whole above, and a floor rather than a misleading zero.
 export const bpsText = b => (b < 0.1 ? 'under 0.1' : b < 10 ? b.toFixed(1) : String(Math.round(b)));
+// The same share as a percent for the gauge; under 0.1 basis points reads as under 0.001%, so the two agree.
+export const shareText = f => (f < 0.00001 ? 'under 0.001%' : pct(f, 3));
 // Where the household's illustrated figure sits against the published range: a fact, not a verdict.
 export const rangeWord = f => (f < RESEARCH_RANGE.lo ? 'below' : f > RESEARCH_RANGE.hi ? 'above' : 'inside');
 
@@ -196,7 +198,7 @@ export function create(el, ctx) {
   }
 
   const ariaOf = () => `Account bars: today ${usd(P.today)} of federal tax a year, illustrated ${usd(P.illustrated)}, with each account at the same size`;
-  const gaugeAria = () => `Published research finds about ${pct(RESEARCH_RANGE.lo, 2)} to ${pct(RESEARCH_RANGE.hi, 2)} a year; this household, illustrated, ${pct(P.saved / L.total, 3)} a year`;
+  const gaugeAria = () => `Published research finds about ${pct(RESEARCH_RANGE.lo, 2)} to ${pct(RESEARCH_RANGE.hi, 2)} a year; this household, illustrated, ${shareText(P.saved / L.total)} a year`;
 
   // The research range, with this household's illustrated figure marked on it. Heights are set in rem (Y), so the
   // gauge keeps its proportions at the print pages' smaller root size.
@@ -212,7 +214,7 @@ export function create(el, ctx) {
       ${ticks.map(v => `<line x1="${X(v)}" x2="${X(v)}" y1="${Y(35)}" y2="${Y(40)}" stroke="#b5ad9f"/><text x="${X(v)}" y="${Y(54)}" text-anchor="${v === 0 ? 'start' : 'middle'}" class="g-t">${pct(v, 1)}</text>`).join('')}
       <line x1="${X(f)}" x2="${X(f)}" y1="${Y(14)}" y2="${Y(38)}" stroke="#80591a" stroke-width="2"/>
       <circle cx="${X(f)}" cy="${Y(26)}" r="${Y(4.5)}" fill="#80591a"/>
-      <text x="${X(f)}" y="${Y(71)}" text-anchor="${f / max < 0.25 ? 'start' : 'middle'}" class="g-h">This household, illustrated: ${pct(f, 3)} a year</text>`;
+      <text x="${X(f)}" y="${Y(71)}" text-anchor="${f / max < 0.25 ? 'start' : 'middle'}" class="g-h">This household, illustrated: ${shareText(f)} a year</text>`;
   }
 
   // The two bars, the threads, the copper and every label, laid out for the picture's box.

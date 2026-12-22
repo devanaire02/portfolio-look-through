@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { place } from '../js/engine/location.js';
-import { layout, reasonOf, bpsText, rangeWord, TYPES } from '../js/views/location.js';
+import { layout, reasonOf, bpsText, shareText, rangeWord, TYPES } from '../js/views/location.js';
 
 const near = (a, b, msg) => assert.ok(typeof a === 'number' && Math.abs(a - b) < 1e-6, msg ?? `${a} is not ${b}`);
 const ACCTS = [{ id: 'tx', name: 'Brokerage', type: 'taxable' }, { id: 'ro', name: 'Roth IRA', type: 'roth' },
@@ -103,6 +103,8 @@ test('basis points read aloud, and the research range as a fact', () => {
   assert.equal(bpsText(0.04), 'under 0.1');
   assert.equal(bpsText(2.587), '2.6');
   assert.equal(bpsText(28.4), '28');
+  assert.equal(shareText(0.0000061), 'under 0.001%', 'agrees with under 0.1 basis points');
+  assert.equal(shareText(0.00026), '0.026%');
   assert.equal(rangeWord(0.0001), 'below');
   assert.equal(rangeWord(0.001), 'inside');
   assert.equal(rangeWord(0.004), 'above');

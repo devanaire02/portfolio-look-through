@@ -8,12 +8,14 @@ const PHYSICAL = 'Holds the asset itself; no yearly distributions.';
 const MUNI_BOND = 'Interest on municipal bonds is free of federal income tax.';
 const DEBIT = 'A debit or pending amount; no tax on it.';
 const ESTIMATE = 'Estimated from broad stand-in funds.';
+const TAX_FREE_CASH = 'Tax-exempt money market fund; its income is free of federal tax.';
 
 const SHELTERED = new Set(['traditional', 'roth', 'hsa']);
 const PHYSICAL_ASSETS = new Set(['gold', 'silver', 'platinum', 'palladium', 'bitcoin', 'ether']);   // grantor trusts: no distributions
 const POOL_ASSETS = new Set(['commodities', 'oil', 'natural gas', 'agriculture']);                  // futures pools: taxed on gains yearly
 const TAXABLE_BONDS = new Set(['treasury', 'agency', 'corporate', 'cd', 'foreign']);
 const UNPUBLISHED_BONDS = new Set(['annuity', 'structured', 'private']);
+const TAX_FREE_NAME = /munic|tax[- ]?exempt|tax[- ]?free|\bmuni\b/i;   // a money market fund or cash position that holds munis
 const STAND_KEYS = ['us_stock', 'intl_stock', 'bond', 'muni', 'cash'];
 // Each stand-in counts as all of its own kind, written as a holdings doc so the same rules read it.
 const STAND_DOCS = {
@@ -114,14 +116,16 @@ function estimateFund(p, standIn) {
 
 const estimated = d => (d === null ? missing(NO_TAX) : found(d, 'estimate', ESTIMATE));
 
-function dragOf(r, rec, p, c, stand, standIn) {
+function dragOf(r, rec, p, c, stand, standIn, taxFree) {
   switch (r?.kind) {
     case 'stock': return estimated(yieldAt(stand?.get?.('us_stock'), c.qual + c.n));
     case 'bond':
       if (r.bondType === 'muni') return found(0, 'estimate', MUNI_BOND);
       if (UNPUBLISHED_BONDS.has(r.bondType)) return missing(NOT_STANDARD);
       return TAXABLE_BONDS.has(r.bondType) ? estimated(yieldAt(stand?.get?.('bond'), c.ord + c.n)) : missing(NO_TAX);
-    case 'cash': return (r.cls != null && ownFigures(rec, MMF, c)) || estimated(standIn('cash'));
+    case 'cash':
+      if (taxFree) return found(0, 'estimate', TAX_FREE_CASH);
+      return (r.cls != null && ownFigures(rec, MMF, c)) || estimated(standIn('cash'));
     case 'trust':
       if (PHYSICAL_ASSETS.has(r.asset)) return found(0, 'estimate', PHYSICAL);
       if (POOL_ASSETS.has(r.asset)) return missing(POOL);
@@ -132,12 +136,13 @@ function dragOf(r, rec, p, c, stand, standIn) {
 }
 
 // The stock share and the muni-exempt share, for placing holdings across accounts.
-function shapeOf(r, p) {
+function shapeOf(r, p, taxFree) {
   switch (r?.kind) {
     case 'fund': return { stock: p ? p.stock : null, exempt: p ? p.exempt : 0 };
     case 'stock': return { stock: 1, exempt: 0 };
     case 'bond': return { stock: 0, exempt: r.bondType === 'muni' ? 1 : 0 };
-    case 'cash': case 'trust': return { stock: 0, exempt: 0 };
+    case 'cash': return { stock: 0, exempt: taxFree ? 1 : 0 };
+    case 'trust': return { stock: 0, exempt: 0 };
     default: return { stock: null, exempt: 0 };
   }
 }
@@ -159,12 +164,14 @@ export function taxes(h, res, docs, tax, stand, rates, opts) {
     const sheltered = SHELTERED.has(acctType);
     const rec = r?.cls != null ? tax?.get?.(r.cls) ?? null : null;
     const p = profileOf(docs?.get?.(r?.series) ?? r?.doc ?? null);
+    // A library money market fund may carry no name of its own; the download's description usually says "MUNICIPAL".
+    const taxFree = r?.kind === 'cash' && TAX_FREE_NAME.test([r?.name, x.desc].filter(Boolean).join(' '));
     const row = { id: x.id, sym, name: r?.name || x.desc || sym, acct: a?.name ?? null, acctId: x.acct ?? null, acctType, value,
-      kind: r?.kind ?? null, asset: r?.kind === 'trust' ? r.asset ?? null : null, ...shapeOf(r, p),
+      kind: r?.kind ?? null, asset: r?.kind === 'trust' ? r.asset ?? null : null, ...shapeOf(r, p, taxFree),
       drag: null, usd: 0, sheltered, src: null, note: null, tcr: reportedOf(rec)?.t ?? null };
     rows.push(row);
     if (value < 0) { row.note = DEBIT; continue; }   // a debit or pending outflow: no tax, and not a missing figure
-    const d = dragOf(r, rec, p, c, stand, standIn);
+    const d = dragOf(r, rec, p, c, stand, standIn, taxFree);
     row.drag = d.drag; row.src = d.src; row.note = d.note;
     if (d.drag === null) { uCount += 1; uUsd += value; continue; }
     if (sheltered) { shelteredUsd += value * d.drag; continue; }

@@ -310,3 +310,25 @@ test("tcr carries the fund's own reported figure", () => {
   const s = run({ holdings: [hold('h1', 'AAPL', 1)], res: { h1: { kind: 'stock' } }, stand: STAND }).rows[0];
   assert.equal(s.tcr, null);
 });
+
+test('tax-exempt money market funds pay no federal tax', () => {
+  const NOTE = 'Tax-exempt money market fund; its income is free of federal tax.';
+  const mmf = (cls, name) => ({ kind: 'cash', cls, mmf: true, by: 'library', ...(name ? { name } : {}) });
+  const ordinary = { yld: 0.03, mix: mix({ qdi: 0, s199a: 0 }), tcr: { 10: 0.01 } };   // figures that would tax it as ordinary income
+  const t = run({
+    holdings: [hold('h1', 'VMSXX', 10000), { ...hold('h2', 'MMX', 10000), desc: 'MUNICIPAL MONEY MARKET' },
+      hold('h3', 'BCTXX', 10000), { ...hold('h4', 'CORE', 10000), desc: 'TAX-EXEMPT MONEY MARKET' }, hold('h5', 'GOVT', 10000),
+      { ...hold('h6', 'CORE', 10000), desc: 'MONEY MARKET (SWEEP)' }],
+    res: { h1: mmf('VMS', 'Vanguard Municipal Money Market Fund'), h2: mmf('MX'), h3: mmf('BCT', 'California Tax-Free Money Market Fund'),
+      h4: { kind: 'cash', by: 'rule' }, h5: mmf('GV', 'Government Money Market Fund'), h6: { kind: 'cash', by: 'rule' } },
+    tax: { VMS: ordinary, MX: ordinary, BCT: ordinary }, stand: STAND });
+  const by = id => t.rows.find(r => r.id === id);
+  for (const id of ['h1', 'h2', 'h3', 'h4']) {
+    const r = by(id);
+    assert.equal(r.drag, 0, id); assert.equal(r.exempt, 1, id); assert.equal(r.src, 'estimate', id); assert.equal(r.note, NOTE, id);
+  }
+  near(by('h5').drag, D_CASH); assert.equal(by('h5').exempt, 0); assert.equal(by('h5').src, 'estimate');
+  near(by('h6').drag, D_CASH); assert.equal(by('h6').exempt, 0);
+  assert.equal(by('h1').tcr, 0.01, 'the reported figure still shows for the cross-check');
+  near(t.taxableUsd, 20000 * D_CASH); assert.equal(t.taxableBase, 60000);
+});

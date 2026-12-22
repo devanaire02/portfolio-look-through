@@ -14,7 +14,7 @@ import { usd, kd, pct, esc } from '../format.js';
 import { place, RESEARCH_RANGE } from '../engine/location.js';
 import { BRACKETS } from '../rates.js';
 import { taxesOf, holdingName } from './panel.js';
-import { isSheltered, list, bigClass, ratesLine } from './taxes.js';
+import { isSheltered, list, bigClass, ratesLine, leftOut, leftNotes } from './taxes.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const SETTLE = 760;
@@ -83,15 +83,16 @@ export function layout(rows, accounts, p) {
   return { kinds, cap, start, total: run, today, ill, threads };
 }
 
-// Why the picture is today's picture, if it is: the engine's reason, or no tax figures for anything held.
+// Why the picture is today's picture, if it is: the engine's reason, or, whatever the accounts, no tax figures for
+// anything held (then there is no tax to show at all).
 export function reasonOf(rows, p) {
-  if (p.nothing === 'nothing-moves' && rows.every(r => !(r.value > 0) || r.drag == null)) return 'no-figures';
+  if (p.nothing && rows.every(r => !(r.value > 0) || r.drag == null)) return 'no-figures';
   return p.nothing;
 }
 export const NOTHING = {
   'no-sheltered': 'Every account here is taxable, so there is nowhere else to place these holdings.',
   'no-taxable': 'Every account here is sheltered from yearly tax, so placing the holdings differently changes nothing.',
-  'nothing-moves': 'At the rates shown, these holdings already sit where they carry the least yearly tax.',
+  'nothing-moves': 'At the rates shown, placing these holdings differently changes their yearly tax by less than a dollar.',
   'no-figures': 'None of these holdings has tax figures yet, so there is nothing to place differently.',
 };
 
@@ -102,6 +103,14 @@ const SEVERAL = {
   'Municipal income is generally tax-free, so it is left where it is.': 'Municipal income is generally tax-free, so they are left where they are.',
 };
 export const reasonFor = (why, n) => (n > 1 ? SEVERAL[why] ?? why : why);
+const NO_TAX = 'No tax figures for this holding yet.';
+
+// What part 2's totals leave out, taxable and sheltered together: holdings with no tax figures yet, and debit or
+// pending amounts. Part 1's leftNotes words it.
+export function leftAll(t) {
+  const L = leftOut(t), add = k => ({ count: L.taxable[k].count + L.sheltered[k].count, usd: L.taxable[k].usd + L.sheltered[k].usd });
+  return { unknown: add('unknown'), debits: add('debits') };
+}
 
 // Basis points, read aloud: one decimal under ten, whole above, and a floor rather than a misleading zero.
 export const bpsText = b => (b < 0.1 ? 'under 0.1' : b < 10 ? b.toFixed(1) : String(Math.round(b)));
@@ -148,6 +157,12 @@ export function create(el, ctx) {
 
   const figures = () => { ({ t: T, p: P } = placeOf(ctx)); why = reasonOf(T.rows, P); L = layout(T.rows, ctx.h.accounts, P); };
   const hasFtc = () => P.ftcToday >= 0.5 || P.ftcIllustrated >= 0.5;
+  // what the totals leave out, as sentences; nothing when there are no totals at all
+  const leftSay = () => (why === 'no-figures' ? [] : leftNotes(leftAll(T), true));
+  const pnotes = () => leftSay().map(x => `<p class="pnote">${esc(x)}</p>`).join('');
+  // a year's cost, tax and credit given up named apart
+  const carry = (all, ftc) => (ftc >= 0.5 ? `${usd(all - ftc)} a year in federal tax and give up ${usd(ftc)} of foreign tax credit inside ${shelterWhere}`
+    : `${usd(all)} a year in federal tax`);
   const bracketLine = () => {
     const c = ctx.bracket.choice, b = BRACKETS.find(x => x.key === c.br) || BRACKETS[0];
     return `At the ${b.key === 'top' ? 'top 37%' : `${b.key}%`} bracket, ${pct(c.qual, 0)} on qualified dividends and long-term gains, ${c.niit ? 'with' : 'without'} the 3.8% tax (set in part 1). ${ratesLine(ctx.rates)}.`;
@@ -162,17 +177,26 @@ export function create(el, ctx) {
   function notes() {
     const out = [];
     if (!why && hasFtc()) {
-      out.push(`<p><b>Foreign tax credit.</b> A taxable account can claim the foreign tax its funds pay; an IRA, Roth or HSA cannot. So today’s <span class="cu">${usd(P.today)}</span> counts <span class="cu">${usd(P.ftcToday)}</span> of credit given up inside them, and the illustration <span class="cu">${usd(P.ftcIllustrated)}</span>. Part 1’s ${usd(T.taxableUsd)} is the taxable account alone.</p>`);
+      out.push(`<p class="n-ftc"><b>Foreign tax credit.</b> A taxable account can claim the foreign tax its funds pay; an IRA, Roth or HSA cannot. So today’s <span class="cu">${usd(P.today)}</span> counts <span class="cu">${usd(P.ftcToday)}</span> of credit given up inside them, and the illustration <span class="cu">${usd(P.ftcIllustrated)}</span>. Part 1’s ${usd(T.taxableUsd)} is the taxable account alone.</p>`);
     }
-    if (P.fixed.length) {
+    // Holdings with no tax figures are left out of every total: counted with their dollars, as in part 1, and named.
+    // With no figures at all there is no total, so they are simply named as staying.
+    const unknown = why === 'no-figures' ? [] : P.fixed.filter(f => f.why === NO_TAX).map(f => sym(f.id));
+    const fixed = P.fixed.filter(f => why === 'no-figures' || f.why !== NO_TAX);
+    if (fixed.length) {
       const groups = new Map();
-      for (const f of P.fixed) { if (!groups.has(f.why)) groups.set(f.why, []); groups.get(f.why).push(sym(f.id)); }
-      out.push(`<p><b>${P.fixed.length === 1 ? 'Stays where it is.' : 'Stay where they are.'}</b> ${[...groups].map(([w, s]) => `${esc(list(s))}: ${esc(reasonFor(w, s.length))}`).join(' ')}</p>`);
+      for (const f of fixed) { if (!groups.has(f.why)) groups.set(f.why, []); groups.get(f.why).push(sym(f.id)); }
+      out.push(`<p><b>${fixed.length === 1 ? 'Stays where it is.' : 'Stay where they are.'}</b> ${[...groups].map(([w, s]) => `${esc(list(s))}: ${esc(reasonFor(w, s.length))}`).join(' ')}</p>`);
     }
-    if (why && P.today >= 0.5) {
-      out.push(why === 'no-taxable'
-        ? `<p><b>Credit given up a year, today.</b> <span class="cu">${usd(P.ftcToday)}</span> of foreign tax credit at the rates shown, inside ${esc(shelterWhere)}.</p>`
-        : `<p><b>Tax a year, today.</b> <span class="cu">${usd(P.today)}</span> at the rates shown${P.ftcToday >= 0.5 ? `, counting ${usd(P.ftcToday)} of foreign tax credit given up inside ${esc(shelterWhere)}` : ''}.</p>`);
+    const lo = leftSay();
+    if (lo.length) {
+      const stay = unknown.length ? ` ${esc(list(unknown))} ${unknown.length === 1 ? 'stays where it is' : 'stay where they are'}.` : '';
+      out.push(`<p class="n-left"><b>Left out of the totals.</b> ${esc(lo.join(' '))}${stay}</p>`);
+    }
+    if (why === 'no-taxable' && P.ftcToday >= 0.5) {
+      out.push(`<p><b>Credit given up a year, today.</b> <span class="cu">${usd(P.ftcToday)}</span> of foreign tax credit at the rates shown, inside ${esc(shelterWhere)}.</p>`);
+    } else if (why && why !== 'no-figures' && P.today >= 0.5) {
+      out.push(`<p><b>Tax a year, today.</b> <span class="cu">${usd(P.today - P.ftcToday)}</span> of federal tax${P.ftcToday >= 0.5 ? ` and <span class="cu">${usd(P.ftcToday)}</span> of foreign tax credit given up inside ${esc(shelterWhere)}` : ''}, at the rates shown.</p>`);
     }
     out.push(`<p class="rl">${esc(bracketLine())}</p>`);
     return out.join('');
@@ -188,33 +212,37 @@ export function create(el, ctx) {
       ${why ? '' : legend()}
       ${why ? `<div class="nothing"><p>${esc(NOTHING[why])}<small>No saving is shown: the illustration is today’s picture.</small></p></div>`
         : `<div class="pic" role="img" aria-label="${esc(ariaOf())}"></div>`}
-      <div class="p2foot">${why ? '' : `<div class="gauge"><h3>Against published research</h3><svg role="img" aria-label="${esc(gaugeAria())}"></svg></div>`}
+      <div class="p2foot">${why ? '' : `<div class="gauge"><h3>Against published research</h3><p class="g-l" aria-hidden="true"></p><svg role="img" aria-label="${esc(gaugeAria())}"></svg><p class="g-h" aria-hidden="true"></p></div>`}
         <div class="p2notes">${notes()}</div></div>
     </div>`;
     root = el.querySelector('.txp'); pic = el.querySelector('.pic');
-    const g = el.querySelector('.gauge svg');
+    const g = el.querySelector('.gauge');
     if (g) drawGauge(g);
     draw();
   }
 
-  const ariaOf = () => `Account bars: today ${usd(P.today)} of federal tax a year, illustrated ${usd(P.illustrated)}, with each account at the same size`;
+  const ariaOf = () => `Account bars, with each account at the same size: today the holdings carry ${carry(P.today, P.ftcToday)}; illustrated, ${carry(P.illustrated, P.ftcIllustrated)}.${leftSay().length ? ` ${leftSay().join(' ')}` : ''}`;
   const gaugeAria = () => `Published research finds about ${pct(RESEARCH_RANGE.lo, 2)} to ${pct(RESEARCH_RANGE.hi, 2)} a year; this household, illustrated, ${shareText(P.saved / L.total)} a year`;
 
   // The research range, with this household's illustrated figure marked on it. Heights are set in rem (Y), so the
-  // gauge keeps its proportions at the print pages' smaller root size.
-  function drawGauge(svg) {
+  // gauge keeps its proportions at the print pages' smaller root size. Its two labels are HTML, above and below: each
+  // has its left edge at f of the free width (margin f, pulled back by f of its own width), so it stays inside the
+  // gauge whatever the share and the width, with nothing to measure.
+  function drawGauge(box) {
+    const svg = box.querySelector('svg');
     const f = L.total > 0 ? P.saved / L.total : 0, { lo, hi } = RESEARCH_RANGE, u = rem() / 16;
     const max = Math.max(0.0035, f * 1.15), X = v => `${(v / max * 100).toFixed(3)}%`, Y = v => (v * u).toFixed(1);
     const ticks = [0, 0.001, 0.002, 0.003].filter(v => v <= max);
     svg.innerHTML = `
       <defs><pattern id="loc-gh-${uid}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#f3e9d3"/><line x1="0" y1="0" x2="0" y2="5" stroke="#d8c39a" stroke-width="1"/></pattern></defs>
-      <rect x="0" y="${Y(26)}" width="100%" height="1" fill="#cfc9bd"/>
-      <rect x="${X(lo)}" y="${Y(18)}" width="${X(hi - lo)}" height="${Y(17)}" fill="url(#loc-gh-${uid})" stroke="#b98f42" stroke-width=".75"/>
-      <text x="${X((lo + hi) / 2)}" y="${Y(12)}" text-anchor="middle" class="g-l">Published research: about ${pct(lo, 2)} to ${pct(hi, 2)} a year</text>
-      ${ticks.map(v => `<line x1="${X(v)}" x2="${X(v)}" y1="${Y(35)}" y2="${Y(40)}" stroke="#b5ad9f"/><text x="${X(v)}" y="${Y(54)}" text-anchor="${v === 0 ? 'start' : 'middle'}" class="g-t">${pct(v, 1)}</text>`).join('')}
-      <line x1="${X(f)}" x2="${X(f)}" y1="${Y(14)}" y2="${Y(38)}" stroke="#80591a" stroke-width="2"/>
-      <circle cx="${X(f)}" cy="${Y(26)}" r="${Y(4.5)}" fill="#80591a"/>
-      <text x="${X(f)}" y="${Y(71)}" text-anchor="${f / max < 0.25 ? 'start' : 'middle'}" class="g-h">This household, illustrated: ${shareText(f)} a year</text>`;
+      <rect x="0" y="${Y(12)}" width="100%" height="1" fill="#cfc9bd"/>
+      <rect x="${X(lo)}" y="${Y(4)}" width="${X(hi - lo)}" height="${Y(17)}" fill="url(#loc-gh-${uid})" stroke="#b98f42" stroke-width=".75"/>
+      ${ticks.map(v => `<line x1="${X(v)}" x2="${X(v)}" y1="${Y(21)}" y2="${Y(26)}" stroke="#b5ad9f"/><text x="${X(v)}" y="${Y(40)}" text-anchor="${v === 0 ? 'start' : 'middle'}" class="g-t">${pct(v, 1)}</text>`).join('')}
+      <line x1="${X(f)}" x2="${X(f)}" y1="0" y2="${Y(24)}" stroke="#80591a" stroke-width="2"/>
+      <circle cx="${X(f)}" cy="${Y(12)}" r="${Y(4.5)}" fill="#80591a"/>`;
+    const label = (cls, at, words) => { const e = box.querySelector(cls); e.style.setProperty('--at', at); e.textContent = words; };
+    label('.g-l', X((lo + hi) / 2), `Published research: about ${pct(lo, 2)} to ${pct(hi, 2)} a year`);
+    label('.g-h', X(f), `This household, illustrated: ${shareText(f)} a year`);
   }
 
   // The two bars, the threads, the copper and every label, laid out for the picture's box.
@@ -341,12 +369,14 @@ export function create(el, ctx) {
   const src = 'Each account keeps its size. An illustration at the rates shown, not a forecast; a conversation for your advisor team and CPA.';
   function panelAt(k) {
     if (why) {
-      const row = why === 'no-taxable'
-        ? `<div class="c"><dt>Foreign tax credit given up a year<small>inside ${esc(shelterWhere)}</small></dt><dd>${usd(P.ftcToday)}</dd></div>`
-        : `<div class="c"><dt>Federal tax a year, today</dt><dd>${usd(P.today)}</dd></div>${P.ftcToday >= 0.5 ? `<div class="c"><dt>Of it, foreign tax credit given up<small>inside ${esc(shelterWhere)}</small></dt><dd>${usd(P.ftcToday)}</dd></div>` : ''}`;
+      // a row only for a figure there is: never a bare $0 for holdings with no tax figures
+      const row = why === 'no-figures' ? ''
+        : why === 'no-taxable' ? (P.ftcToday >= 0.5 ? `<div class="c"><dt>Foreign tax credit given up a year<small>inside ${esc(shelterWhere)}</small></dt><dd>${usd(P.ftcToday)}</dd></div>` : '')
+          : P.today >= 0.5 ? `<div class="c"><dt>Federal tax a year, today</dt><dd>${usd(P.today)}</dd></div>${P.ftcToday >= 0.5 ? `<div class="c"><dt>Of it, foreign tax credit given up<small>inside ${esc(shelterWhere)}</small></dt><dd>${usd(P.ftcToday)}</dd></div>` : ''}` : '';
       return `<p class="k">The same holdings, placed differently</p>
         <p class="say">${esc(NOTHING[why])}</p>
-        ${why === 'no-figures' ? '' : `<dl class="rows sep">${row}</dl>`}
+        ${row ? `<dl class="rows sep">${row}</dl>` : ''}
+        ${pnotes()}
         <p class="src">An illustration at the rates shown. A conversation for your advisor team and CPA.</p>`;
     }
     if (k === 0) {
@@ -363,6 +393,7 @@ export function create(el, ctx) {
         <p class="big cu${bigClass(big)}">${big}</p>
         <p class="say">on what the holdings pay out, where they sit today, at the rates shown</p>
         ${P.ftcToday >= 0.5 ? `<dl class="rows sep"><div class="c"><dt>Of it, foreign tax credit given up<small>inside ${esc(shelterWhere)}</small></dt><dd>${usd(P.ftcToday)}</dd></div></dl>` : ''}
+        ${pnotes()}
         <p class="src">${esc(src)}</p>`;
     }
     const f = P.saved / L.total, big = usd(P.saved), lo = RESEARCH_RANGE.lo * 1e4, hi = RESEARCH_RANGE.hi * 1e4;
@@ -374,6 +405,7 @@ export function create(el, ctx) {
       ${hasFtc() ? `<dl class="rows">
         <div class="c"><dt>Foreign tax credit given up, today<small>inside ${esc(shelterWhere)}</small></dt><dd>${usd(P.ftcToday)}</dd></div>
         <div class="c"><dt>Foreign tax credit given up, illustrated</dt><dd>${usd(P.ftcIllustrated)}</dd></div></dl>` : ''}
+      ${pnotes()}
       <p class="src">${esc(src)}</p>`;
   }
 
@@ -381,19 +413,23 @@ export function create(el, ctx) {
   function steps() {
     figures();
     if (why) {
-      const today = why === 'no-figures' || !(P.today >= 0.5) ? ''
-        : why === 'no-taxable' ? ` Inside ${shelterWhere}, ${usd(P.ftcToday)} of foreign tax credit is given up a year at the rates shown.`
-          : ` Today the holdings carry ${usd(P.today)} a year in federal tax at the rates shown.`;
-      return [{ name: 'Same holdings, placed differently', say: `${NOTHING[why]}${today} No saving is shown.` }];
+      const today = why === 'no-figures' ? ''
+        : why === 'no-taxable' ? (P.ftcToday >= 0.5 ? ` Inside ${shelterWhere}, ${usd(P.ftcToday)} of foreign tax credit is given up a year at the rates shown.` : '')
+          : P.today >= 0.5 ? ` Today the holdings carry ${carry(P.today, P.ftcToday)} at the rates shown.` : '';
+      const lo = leftSay();
+      return [{ name: 'Same holdings, placed differently', say: `${NOTHING[why]}${today}${lo.length ? ` ${lo.join(' ')}` : ''} No saving is shown.` }];
     }
     const sizes = list(L.kinds.map(t => `the ${typeName(t)}, ${usd(L.cap[t])}${t === 'taxable' ? ', taxed each year' : ''}`));
-    const ftc = P.ftcToday >= 0.5 ? `, counting ${usd(P.ftcToday)} of foreign tax credit given up inside ${shelterWhere}` : '';
+    const lo = leftSay(), left = lo.length ? ` ${lo.join(' ')}` : '';
+    const copper = P.ftcToday >= 0.5
+      ? `The copper above each holding is what it costs a year where it sits today: solid for federal tax in the ${typeName('taxable')}, hatched for foreign tax credit given up inside ${shelterWhere}. In all, ${usd(P.today - P.ftcToday)} of federal tax and ${usd(P.ftcToday)} of credit given up at the rates shown.`
+      : `The copper above each holding is its federal tax a year where it sits today: ${usd(P.today)} in all at the rates shown.`;
     const where = rangeWord(P.saved / L.total);
     return [
       { name: 'Today’s accounts', say: `Today’s accounts, each drawn at its size: ${sizes}. Each block is one holding, sized by its dollars.` },
-      { name: 'Today’s federal tax', say: `The copper above each holding is its federal tax a year where it sits today: ${usd(P.today)} in all at the rates shown${ftc}.` },
+      { name: 'Today’s federal tax', say: `${copper}${left}` },
       { name: 'Where the dollars go', say: 'With the same holdings placed differently, the threads carry each holding’s dollars to its illustrated place: gold where they are placed in another account, grey where they stay.' },
-      { name: 'The illustration', say: `Each account keeps its size. Illustrated, the same holdings carry ${usd(P.illustrated)} a year in federal tax at the rates shown.` },
+      { name: 'The illustration', say: `Each account keeps its size. Illustrated, the same holdings carry ${carry(P.illustrated, P.ftcIllustrated)} at the rates shown.` },
       { name: 'The saving', say: `That is ${usd(P.saved)} less a year, ${bpsText(P.savedBps)} basis points of the household’s ${usd(L.total)}: ${where} the range published research finds, about ${pct(RESEARCH_RANGE.lo, 2)} to ${pct(RESEARCH_RANGE.hi, 2)} a year. An illustration, not a forecast; a conversation for your advisor team and CPA.` },
     ];
   }

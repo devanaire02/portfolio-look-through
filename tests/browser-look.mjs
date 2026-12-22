@@ -21,7 +21,8 @@ import { taxes as taxEngine, basis as basisEngine } from '../js/engine/taxes.js'
 import { loadRates } from '../js/rates.js';
 import { taxInputs, ranked, leftOut, leftNotes } from '../js/views/taxes.js';
 import { place } from '../js/engine/location.js';
-import { NOTHING, bpsText } from '../js/views/location.js';
+import { NOTHING, bpsText, leftAll } from '../js/views/location.js';
+import { RESEARCH_RANGE } from '../js/engine/location.js';
 
 const PW = process.env.PW;
 if (!PW) { console.error('Set PW to a Playwright package folder.'); process.exit(2); }
@@ -1702,7 +1703,12 @@ try {
     assert.equal(blocks.filter(t => t.startsWith('QQQ ·')).length, 2, 'QQQ shows in two accounts, illustrated');
     assert.ok(blocks.some(t => /^VTI · \$40,000 in the Joint brokerage/.test(t)));
     const notes = await page.locator('#view-t2 .p2notes').innerText();
-    assert.match(notes, /^Stay where they are\. AGTHX, VXUS, VWIUX, DODGX, CHAT, VGT and AVUV: No tax figures for these holdings yet\./);
+    // the holdings with no tax figures: counted with their dollars and named, as part 1 counts them
+    const LA = leftAll(TAX(BR.top));
+    assert.equal(LA.unknown.count, 7);
+    assert.match(notes, rx(`Left out of the totals. ${leftNotes(LA, true).join(' ')} AGTHX, VXUS, VWIUX, DODGX, CHAT, VGT and AVUV stay where they are.`));
+    assert.doesNotMatch(notes, /No tax figures for these holdings yet/, 'said once, with the dollars');
+    assert.deepEqual(await page.locator('#panel .pnote').allInnerTexts(), leftNotes(LA, true), 'the panel says what its totals leave out');
     assert.match(notes, /At the top 37% bracket, 20% on qualified dividends and long-term gains, with the 3\.8% tax \(set in part 1\)\. Federal rates for 2026, last verified Dec 19, 2026\./);
     assert.equal(await page.locator('#view-t2 .gauge').evaluate(e => getComputedStyle(e).opacity), '1');
     await text(page.locator('#view-t2 .gauge'), /Published research: about 0\.05% to 0\.30% a year/);
@@ -1729,9 +1735,10 @@ try {
     await text(page.locator('#notes'), /^Today’s accounts, each drawn at its size: the Joint brokerage, \$1,180,000, taxed each year/);
     assert.equal(await op('#view-t2 .pic g.ill'), '0', 'no illustrated bar yet');
     assert.equal(await op('#view-t2 .gauge'), '0', 'no gauge yet');
+    assert.equal(await op('#view-t2 .p2notes .n-left'), '0', 'what the totals leave out waits for today\'s total');
     const P = PLACE(BR.top);
     const want = [
-      ['txp t2 k1', /^Federal tax a year, today$/, rx(`The copper above each holding is its federal tax a year where it sits today: ${usd(P.today)}`)],
+      ['txp t2 k1', /^Federal tax a year, today$/, rx(`The copper above each holding is its federal tax a year where it sits today: ${usd(P.today)} in all at the rates shown. ${leftNotes(leftAll(TAX(BR.top)), true).join(' ')}`)],
       ['txp t2 k1 k2', /^Federal tax a year, today$/, /^With the same holdings placed differently, the threads carry each holding’s dollars/],
       ['txp t2 k1 k2 k3', /^Federal tax a year, today$/, rx(`Illustrated, the same holdings carry ${usd(P.illustrated)} a year`)],
       ['txp t2 k1 k2 k3 k4', /^Illustrated, a year$/, rx(`That is ${usd(P.saved)} less a year`)],
@@ -1745,6 +1752,7 @@ try {
       assert.equal(await cls(), c);
       await text(page.locator('#panel .k'), k);
       await text(page.locator('#notes'), say);
+      if (i === 0) assert.equal(await op('#view-t2 .p2notes .n-left'), '1', 'with today\'s total, what it leaves out');
       if (i === 1) {   // the threads drew themselves
         const t = await page.evaluate(() => [...document.querySelectorAll('#view-t2 .cl rect')].map(r => getComputedStyle(r).transform));
         assert.ok(t.every(x => x === 'none' || x === 'matrix(1, 0, 0, 1, 0, 0)'), `the threads are drawn: ${t}`);
@@ -1943,7 +1951,7 @@ try {
             const silks = document.querySelector('#view-t2 .pic g.silks');
             if (!silks || silks.getBBox().height < 20) out.push('no threads drawn');
             else inside(silks.getBoundingClientRect(), 'the threads leave the sheet');
-            for (const el of document.querySelectorAll('#view-t2 .pic text, #view-t2 .gauge, #view-t2 .p2notes, #view-t2 .pkey')) if (el.textContent) inside(el.getBoundingClientRect(), `off the sheet: ${el.textContent.slice(0, 40)}`);
+            for (const el of document.querySelectorAll('#view-t2 .pic text, #view-t2 .gauge, #view-t2 .gauge text, #view-t2 .gauge .g-h, #view-t2 .p2notes, #view-t2 .pkey')) if (el.textContent) inside(el.getBoundingClientRect(), `off the sheet: ${el.textContent.slice(0, 40)}`);
             const boxes = [...document.querySelectorAll('#view-t2 .pic text')].filter(t => t.textContent).map(t => ({ t: t.textContent, r: t.getBoundingClientRect() }));
             for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
               const a = boxes[i].r, b = boxes[j].r;
@@ -1995,6 +2003,146 @@ try {
     await np.keyboard.press('Escape');
     assert.deepEqual(N.log.errors, []);
     await N.ctx.close();
+  });
+
+  // A saved household, opened on part 2 of the Taxes & location tab.
+  const openOnPart2 = async (h, name, { viewport, routes = [figRoute] } = {}) => {
+    const path = await file(name, h);
+    const O = await open({ query: '?lib=/tests/fixtures/lib/', routes, viewport });
+    const pg = O.page;
+    await pg.locator('input[data-in="saved"]').setInputFiles(path);
+    await until(async () => (await pg.locator('#view-holdings tr.hrow').count()) === h.holdings.length, 'the rows');
+    await until(async () => await pg.locator('[data-act="look"]').isEnabled(), 'the button');
+    await pg.locator('[data-act="look"]').click();
+    await looked(pg);
+    await pg.locator('#tab-taxes').click();
+    await taxesUp(pg);
+    await goPart(pg, 't2');
+    return O;
+  };
+  const engineOf = async (h, lib = fixLib) => {
+    const r = await resolveAll(structuredClone(h), lib, { lookups: '', storage: memory(), fetchImpl: async () => new Response('{}', { status: 404 }) });
+    const ti = await taxInputs(lib, r);
+    const t = taxEngine(h, r, await collectDocs(r, x => lib.doc(x)), ti.tax, ti.stand, RATES_FIG, BR.top);
+    return { t, P: place(t.rows, h.accounts) };
+  };
+  const overlaps = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+
+  await step('part 2 with a saving above the research range: the household\'s label stays inside the gauge and clear of the notes, at 1366x768 and 1720x1440', async () => {
+    const hi = { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }, { id: 'a2', name: 'Rollover IRA', type: 'traditional' }],
+      holdings: [holdRow('h1', 'BND', 500000), { ...holdRow('h2', 'VOO', 500000), acct: 'a2' }] };
+    const { P } = await engineOf(hi);
+    const f = P.saved / 1000000;
+    assert.ok(P.nothing === null && f > RESEARCH_RANGE.hi, `the saving is above the range: ${f}`);
+    for (const viewport of [{ width: 1366, height: 768 }, { width: 1720, height: 1440 }]) {
+      const H = await openOnPart2(hi, `high-${viewport.width}.json`, { viewport });
+      const pg = H.page;
+      await text(pg.locator('#view-t2 .gauge .g-h'), rx(`This household, illustrated: ${pct(f, 3)} a year`));
+      await text(pg.locator('#panel .range'), /^That is above the range published research finds/);
+      await pg.locator('#view-t2 .p2foot').scrollIntoViewIfNeeded();
+      const box = await pg.evaluate(() => {
+        const r = e => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }; };
+        const g = document.querySelector('#view-t2 .gauge');
+        return { gauge: r(g), label: r(g.querySelector('.g-h')), texts: [...g.querySelectorAll('svg text, .g-l')].map(t => ({ t: t.textContent, ...r(t) })),
+          notes: [...document.querySelectorAll('#view-t2 .p2notes p')].map(r) };
+      });
+      const within = (b, what) => assert.ok(b.left >= box.gauge.left - 0.5 && b.right <= box.gauge.right + 0.5, `${viewport.width}: ${what} leaves the gauge (${b.left}-${b.right} in ${box.gauge.left}-${box.gauge.right})`);
+      within(box.label, 'the household\'s label');
+      for (const t of box.texts) within(t, t.t);
+      for (const n of box.notes) assert.ok(!overlaps(box.label, n), `${viewport.width}: the label runs into the notes`);
+      await pg.screenshot({ path: join(TAX_SHOTS, `taxes-high-${viewport.width}x${viewport.height}-t2.png`) });
+      assert.deepEqual(H.log.errors, []);
+      await H.ctx.close();
+    }
+  });
+
+  await step('part 2 with foreign tax credit: hatch, legend, credit note and panel rows; a sheltered block says credit given up, never tax; the note waits for the illustration', async () => {
+    const raw = JSON.parse(await readFile(join(root, 'tests/fixtures/lib/tax.json'), 'utf8'));
+    for (const [k, v] of Object.entries(raw)) if (v.mix && k !== 'C4') v.mix.ftc_pct = 0.07;
+    const body = JSON.stringify(raw);
+    const ftcLib = new Library({ base: 'fixture:', cacheStore: null,
+      fetchImpl: async url => { const f = url.slice(8); if (f === 'tax.json') return new Response(body);
+        try { return new Response(await readFile(join(root, 'tests/fixtures/lib', f), 'utf8')); } catch { return new Response('', { status: 404 }); } } });
+    await ftcLib.load();
+    const { P } = await engineOf(SAMPLE, ftcLib);
+    assert.ok(P.ftcToday >= 0.5, 'some credit is given up today');
+    const taxRoute = ['**/tests/fixtures/lib/tax.json*', route => route.fulfill({ status: 200, contentType: 'application/json', body })];
+    const F = await open({ routes: [figRoute, taxRoute] });
+    const pg = F.page;
+    await looked(pg);
+    await pg.locator('#tab-taxes').click();
+    await taxesUp(pg);
+    await goPart(pg, 't2');
+    await text(pg.locator('#view-t2 .pkey'), /Foreign tax credit given up inside the Rollover IRA, Roth IRA and HSA/);
+    const hatch = await pg.locator('#view-t2 .pic rect.ab-ftc').evaluateAll(rs => rs.map(r => r.getAttribute('fill')));
+    assert.ok(hatch.length > 0 && hatch.every(x => /^url\(#loc-h-\d+\)$/.test(x)), `hatched credit marks: ${hatch}`);
+    await text(pg.locator('#view-t2 .p2notes .n-ftc'), rx(`So today’s ${usd(P.today)} counts ${usd(P.ftcToday)} of credit given up inside them, and the illustration ${usd(P.ftcIllustrated)}.`));
+    await text(pg.locator('#panel .k'), /^Illustrated, a year$/);
+    const panel = (await pg.locator('#panel').innerText()).replace(/\s+/g, ' ');
+    assert.match(panel, rx(`Foreign tax credit given up, today inside the Rollover IRA, Roth IRA and HSA ${usd(P.ftcToday)}`));
+    assert.match(panel, rx(`Foreign tax credit given up, illustrated ${usd(P.ftcIllustrated)}`));
+    const titles = await pg.locator('#view-t2 .pic rect.ab-blk title').allTextContents();
+    const shel = titles.filter(t => / in the (Rollover IRA|Roth IRA|HSA) · /.test(t) && !/no tax figures/.test(t));
+    const taxd = titles.filter(t => / in the Joint brokerage · /.test(t) && !/no tax figures/.test(t));
+    assert.ok(shel.length > 0 && taxd.length > 0);
+    for (const t of shel) { assert.match(t, /of foreign tax credit given up a year$/); assert.doesNotMatch(t, /federal tax/, t); }
+    for (const t of taxd) assert.match(t, /federal tax a year$/);
+    // in Present the credit note, which states today's total and the illustration's, waits for the illustration
+    await pg.locator('#present').click();
+    const op = () => pg.locator('#view-t2 .p2notes .n-ftc').evaluate(e => getComputedStyle(e).opacity);
+    assert.equal(await op(), '0');
+    for (let i = 1; i <= 3; i++) {
+      await pg.keyboard.press('PageDown');
+      await until(() => settled(pg), 'the step to settle', 8000);
+      assert.equal(await op(), i < 3 ? '0' : '1', `step ${i + 1}`);
+      if (i === 1) await text(pg.locator('#notes'), rx(`solid for federal tax in the Joint brokerage, hatched for foreign tax credit given up inside the Rollover IRA, Roth IRA and HSA. In all, ${usd(P.today - P.ftcToday)} of federal tax and ${usd(P.ftcToday)} of credit given up at the rates shown.`));
+      if (i === 3) await text(pg.locator('#notes'), rx(P.ftcIllustrated >= 0.5 ? `carry ${usd(P.illustrated - P.ftcIllustrated)} a year in federal tax and give up ${usd(P.ftcIllustrated)} of foreign tax credit`
+        : `carry ${usd(P.illustrated)} a year in federal tax at the rates shown`));
+    }
+    await pg.keyboard.press('Escape');
+    assert.deepEqual(F.log.errors, []);
+    await F.ctx.close();
+  });
+
+  await step('part 2 nothing cases with holdings left out: all sheltered, and no tax figures at all; never a bare $0, and the left-out note where a total shows', async () => {
+    // all sheltered, one holding with no figures; the fixture gives up no credit, so no credit row
+    const sh = { accounts: [{ id: 'a1', name: 'Rollover IRA', type: 'traditional' }, { id: 'a2', name: 'Roth IRA', type: 'roth' }],
+      holdings: [holdRow('h1', 'VOO', 300000), { ...holdRow('h2', 'BND', 200000), acct: 'a2' }, holdRow('h3', 'VXUS', 100000)] };
+    const A = await engineOf(sh);
+    assert.equal(A.P.nothing, 'no-taxable');
+    const S1 = await openOnPart2(sh, 'sheltered-only.json');
+    let pg = S1.page;
+    await text(pg.locator('#view-t2 .nothing'), rx(NOTHING['no-taxable']));
+    await text(pg.locator('#panel .say'), rx(NOTHING['no-taxable']));
+    const left = leftNotes(leftAll(A.t), true);
+    assert.deepEqual(left, ['1 holding, $100,000, has no tax figures yet and is left out.']);
+    assert.deepEqual(await pg.locator('#panel .pnote').allInnerTexts(), left);
+    await text(pg.locator('#view-t2 .p2notes'), rx(`Left out of the totals. ${left[0]} VXUS stays where it is.`));
+    let all = (await pg.locator('#view-t2').innerText()) + (await pg.locator('#panel').innerText());
+    assert.doesNotMatch(all, /\$0\b/, 'no bare $0');
+    await pg.locator('#present').click();
+    await text(pg.locator('#notes'), rx(`${NOTHING['no-taxable']} ${left[0]} No saving is shown.`));
+    await pg.keyboard.press('Escape');
+    assert.deepEqual(S1.log.errors, []);
+    await S1.ctx.close();
+    // taxable only, and nothing held has tax figures: the no-figures sentence, no total, nothing counted as left out
+    const nf = { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }], holdings: [holdRow('h1', 'VXUS', 300000), holdRow('h2', 'AGTHX', 200000)] };
+    const B = await engineOf(nf);
+    assert.equal(B.P.nothing, 'no-sheltered');
+    const S2 = await openOnPart2(nf, 'no-figures.json');
+    pg = S2.page;
+    await text(pg.locator('#view-t2 .nothing'), rx(NOTHING['no-figures']));
+    await text(pg.locator('#panel .say'), rx(NOTHING['no-figures']));
+    assert.equal(await pg.locator('#panel .rows, #panel .pnote').count(), 0, 'no row, no note');
+    await text(pg.locator('#view-t2 .p2notes'), /^Stay where they are\. VXUS and AGTHX: No tax figures for these holdings yet\./);
+    assert.doesNotMatch(await pg.locator('#view-t2 .p2notes').innerText(), /Left out of the totals/);
+    all = (await pg.locator('#view-t2').innerText()) + (await pg.locator('#panel').innerText());
+    assert.doesNotMatch(all, /\$0\b/, 'no bare $0');
+    await pg.locator('#present').click();
+    await text(pg.locator('#notes'), rx(`${NOTHING['no-figures']} No saving is shown.`));
+    await pg.keyboard.press('Escape');
+    assert.deepEqual(S2.log.errors, []);
+    await S2.ctx.close();
   });
 
   await step('part 2 with reduced motion: every step is instant, nothing waits', async () => {

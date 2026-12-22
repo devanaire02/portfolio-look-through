@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { place } from '../js/engine/location.js';
-import { layout, reasonOf, bpsText, shareText, rangeWord, TYPES } from '../js/views/location.js';
+import { layout, reasonOf, leftAll, NOTHING, bpsText, shareText, rangeWord, TYPES } from '../js/views/location.js';
+import { leftNotes } from '../js/views/taxes.js';
 
 const near = (a, b, msg) => assert.ok(typeof a === 'number' && Math.abs(a - b) < 1e-6, msg ?? `${a} is not ${b}`);
 const ACCTS = [{ id: 'tx', name: 'Brokerage', type: 'taxable' }, { id: 'ro', name: 'Roth IRA', type: 'roth' },
@@ -90,6 +91,28 @@ test('the reason the picture is today\'s: the engine\'s, or no tax figures for a
   const some = [row('a', 10000, 0.02, 'tr'), row('b', 10000, 0.001)];
   assert.equal(reasonOf(some, place(some, ACCTS)), 'nothing-moves');
   assert.equal(reasonOf(SPLIT, place(SPLIT, ACCTS)), null);
+  // whatever the accounts, nothing with figures means no tax to show: taxable only, or sheltered only
+  const txOnly = [row('a', 10000, null), row('b', 5000, null)], shOnly = [row('a', 10000, null, 'tr'), row('b', 5000, null, 'ro')];
+  assert.equal(place(txOnly, ACCTS).nothing, 'no-sheltered');
+  assert.equal(reasonOf(txOnly, place(txOnly, ACCTS)), 'no-figures');
+  assert.equal(place(shOnly, ACCTS).nothing, 'no-taxable');
+  assert.equal(reasonOf(shOnly, place(shOnly, ACCTS)), 'no-figures');
+  // one holding with figures keeps the engine's reason
+  const mixed = [row('a', 10000, 0.01), row('b', 5000, null)];
+  assert.equal(reasonOf(mixed, place(mixed, ACCTS)), 'no-sheltered');
+});
+
+test('the nothing-moves sentence says exactly what the engine found: a change of less than a dollar a year', () => {
+  assert.match(NOTHING['nothing-moves'], /less than a dollar/);
+  assert.doesNotMatch(NOTHING['nothing-moves'], /least/);
+});
+
+test('what part 2\'s totals leave out: holdings with no tax figures and debits, taxable and sheltered together', () => {
+  const t = { rows: [row('a', 100000, 0.01), row('b', 40000, null), row('c', 30000, null, 'tr'), row('d', -5000, null), row('e', 20000, 0.002, 'ro')] };
+  const L = leftAll(t);
+  assert.deepEqual(L, { unknown: { count: 2, usd: 70000 }, debits: { count: 1, usd: 5000 } });
+  assert.deepEqual(leftNotes(L, true), ['2 holdings, $70,000, have no tax figures yet and are left out.', '1 debit or pending amount, $5,000, is left out: no tax on it.']);
+  assert.deepEqual(leftAll({ rows: [row('a', 1, 0.01)] }), { unknown: { count: 0, usd: 0 }, debits: { count: 0, usd: 0 } });
 });
 
 test('a holding whose account is missing or unknown counts as taxable, as the engine counts it', () => {

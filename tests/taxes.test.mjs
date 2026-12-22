@@ -352,3 +352,25 @@ test('stock and exempt shares stay between 0 and 1', () => {
   const s = oneFund({ tcr: { 10: 0.004 } }, doc({ us_stock: 0.8, intl_stock: 0.45, cash: -0.25 }));
   assert.ok(s.stock <= 1); assert.equal(s.stock, 1);
 });
+
+test('ftc: the foreign tax credit a taxable account can use', () => {
+  const foreign = doc({ intl_stock: 1 });
+  const rule1 = oneFund({ yld: 0.045, mix: mix({ qdi: 0.6, s199a: 0, ftc_pct: 0.07 }) }, foreign);
+  assert.equal(rule1.src, 'distributions');
+  near(rule1.ftc, 0.00315);
+
+  // Estimated from stand-ins: the fund's international share of the international stand-in's credit.
+  const stand = { ...STAND, intl_stock: { yld: 0.03, mix: mix({ qdi: 0.585, s199a: 0, ftc_pct: 0.1 }) } };
+  const one = (s, d = doc({ us_stock: 0.6, intl_stock: 0.4 })) => run({ holdings: [hold('h1', 'F', 100000)],
+    res: { h1: fund('C1', 'S1') }, docs: { S1: d }, stand: s }).rows[0];
+  assert.equal(one(stand).src, 'estimate');
+  near(one(stand).ftc, 0.0012);
+  assert.equal(one({ ...STAND, intl_stock: { yld: 0.03, mix: mix({ qdi: 0.585, s199a: 0 }) } }).ftc, 0);   // no credit on the stand-in
+  assert.equal(one({ ...STAND, intl_stock: undefined }).ftc, 0);
+  assert.equal(one({ ...stand, intl_stock: { yld: 0.03, mix: mix({ ftc_pct: -0.1 }) } }).ftc, 0);
+
+  assert.equal(oneFund({ yld: 0.038, mix: mix({ qdi: 0, s199a: 0, ftc_pct: 0 }) }, doc({ bond: 1 })).ftc, 0);
+  const others = run({ holdings: [hold('b', 'BOND', 1000), hold('s', 'STK', 1000), hold('d', 'DEBIT', -5)],
+    res: { b: { kind: 'bond', bondType: 'treasury' }, s: { kind: 'stock' } }, stand }).rows;
+  assert.deepEqual(others.map(r => r.ftc), [0, 0, 0]);
+});

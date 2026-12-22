@@ -136,6 +136,14 @@ function dragOf(r, rec, p, c, stand, standIn, taxFree) {
   }
 }
 
+// The foreign tax credit a year, as a fraction of value. Only a taxable account can use it. A fund on its own
+// distributions gives its own; any other fund takes its international share of the international stand-in's.
+function ftcOf(r, src, rec, p, stand) {
+  const credit = s => Math.max(0, (num(s?.mix?.ftc_pct) ?? 0) * (num(s?.yld) ?? 0));
+  if (src === 'distributions') return credit(rec);
+  return r?.kind === 'fund' && p ? share(p.long.intl_stock) * credit(stand?.get?.('intl_stock')) : 0;
+}
+
 // The stock share and the muni-exempt share, for placing holdings across accounts.
 function shapeOf(r, p, taxFree) {
   switch (r?.kind) {
@@ -169,11 +177,12 @@ export function taxes(h, res, docs, tax, stand, rates, opts) {
     const taxFree = r?.kind === 'cash' && TAX_FREE_NAME.test([r?.name, x.desc].filter(Boolean).join(' '));
     const row = { id: x.id, sym, name: r?.name || x.desc || sym, acct: a?.name ?? null, acctId: x.acct ?? null, acctType, value,
       kind: r?.kind ?? null, asset: r?.kind === 'trust' ? r.asset ?? null : null, ...shapeOf(r, p, taxFree),
-      drag: null, usd: 0, sheltered, src: null, note: null, tcr: reportedOf(rec)?.t ?? null };
+      drag: null, ftc: 0, usd: 0, sheltered, src: null, note: null, tcr: reportedOf(rec)?.t ?? null };
     rows.push(row);
     if (value < 0) { row.note = DEBIT; dCount += 1; dUsd += -value; continue; }   // a debit or pending outflow: no tax, and not a missing figure
     const d = dragOf(r, rec, p, c, stand, standIn, taxFree);
     row.drag = d.drag; row.src = d.src; row.note = d.note;
+    row.ftc = ftcOf(r, d.src, rec, p, stand);
     if (d.drag === null) { uCount += 1; uUsd += value; continue; }
     if (sheltered) { shelteredUsd += value * d.drag; continue; }
     row.usd = value * d.drag;

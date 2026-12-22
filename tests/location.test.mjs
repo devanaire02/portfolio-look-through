@@ -196,3 +196,40 @@ test('basis leaves out sheltered holdings, debits and holdings without a usable 
     { id: 'debit', basis: 0 }, { id: 'ok', basis: 500 }]), RATES, TOP);
   assert.deepEqual(out.map(x => x.id), ['ok']);
 });
+
+test('the credit given up counts against sheltering a foreign fund', () => {
+  const out = at([row('vxus', 100, 0.011, 'tx', { ftc: 0.003 }), row('vti', 100, 0.0027, 'tr', { ftc: 0 })]);
+  assert.deepEqual(move(out, 'vxus').to, to(['traditional', 100]));
+  assert.deepEqual(move(out, 'vti').to, to(['taxable', 100]));
+  near(out.today, 1.1);
+  near(out.illustrated, 0.27 + 0.3);
+  near(out.ftcToday, 0);
+  near(out.ftcIllustrated, 0.3);
+  near(out.saved, 0.53);
+});
+
+test('a foreign fund whose credit beats its drag stays taxable', () => {
+  const out = at([row('intl', 100, 0.002, 'tr', { ftc: 0.0025 }), row('bond', 100, 0.004, 'tx', { ftc: 0 })]);
+  assert.deepEqual(move(out, 'bond').to, to(['traditional', 100]));
+  assert.deepEqual(move(out, 'intl').to, to(['taxable', 100]));
+  near(out.today, 0.4 + 0.25);
+  near(out.illustrated, 0.2);
+  near(out.ftcToday, 0.25);
+  near(out.ftcIllustrated, 0);
+  near(out.saved, 0.45);
+  near(out.savedBps, 0.45 / 200 * 10000);
+});
+
+test('order is by the benefit of sheltering, not by drag', () => {
+  // The foreign fund has the higher drag (.006) but the smaller benefit (.001).
+  const out = at([row('intl', 100, 0.006, 'tr', { ftc: 0.005 }), row('bond', 100, 0.004, 'tx')]);
+  assert.deepEqual(move(out, 'bond').to, to(['traditional', 100]));
+});
+
+test('a fixed holding in a sheltered account gives up its credit today and in the illustration', () => {
+  const out = at([row('muni', 100, 0, 'tr', { exempt: 1, ftc: 0.001 }), row('a', 100, 0.01, 'tx'), row('b', 100, 0.001, 'ro')]);
+  near(out.ftcToday, 0.1);
+  near(out.ftcIllustrated, 0.1);
+  near(out.today, 1.1);
+  near(out.illustrated, 0.2);
+});

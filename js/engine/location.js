@@ -1,5 +1,7 @@
-// The same holdings placed differently across the household's accounts: the highest tax drag goes to the sheltered
-// accounts first, and within them the most stock goes to Roth and HSA room. Each account type keeps its size.
+// The same holdings placed differently across the household's accounts: the holdings that gain the most from shelter
+// go to the sheltered accounts first, and within them the most stock goes to Roth and HSA room. Each account type
+// keeps its size. A dollar costs its tax drag in a taxable account, and in a sheltered one the foreign tax credit it
+// gives up there; so `today` differs from taxes().taxableUsd by the credit sheltered holdings give up now.
 // An illustration only. Pure: no fetching, no DOM.
 export const RESEARCH_RANGE = { lo: 0.0005, hi: 0.0030 };   // a year, as a fraction of the household
 
@@ -20,8 +22,26 @@ function fixedWhy(r, type) {
   return null;
 }
 
-// Highest drag first; ties go larger value first, then id, so the result never depends on input order.
-const byDrag = (a, b) => b.r.drag - a.r.drag || b.r.value - a.r.value || (String(a.r.id) < String(b.r.id) ? -1 : 1);
+// What a dollar of a holding costs a year in each kind of account.
+const costIn = (r, type) => (type === 'taxable' ? r.drag : r.ftc ?? 0);
+const benefit = r => r.drag - (r.ftc ?? 0);   // what sheltering a dollar of it saves a year
+
+// The yearly cost of dollars by account type, over the holdings with a tax figure; `ftc` is the sheltered part.
+function costOf(held, dollars) {
+  let all = 0, ftc = 0;
+  for (const h of held) {
+    if (h.r.drag === null) continue;
+    for (const type of TYPES) {
+      const usd = dollars(h, type) * costIn(h.r, type);
+      all += usd;
+      if (type !== 'taxable') ftc += usd;
+    }
+  }
+  return { all, ftc };
+}
+
+// Most benefit first; ties go larger value first, then id, so the result never depends on input order.
+const byBenefit = (a, b) => benefit(b.r) - benefit(a.r) || b.r.value - a.r.value || (String(a.r.id) < String(b.r.id) ? -1 : 1);
 
 // Puts up to `usd` of a holding into `type`, out of the room left there; returns what did not fit.
 function pour(h, type, usd, room) {
@@ -34,14 +54,14 @@ function pour(h, type, usd, room) {
 function fill(movable, room) {
   let open = sum(SHELTERED_FILL.map(t => room[t]));
   const inside = [];
-  for (const h of [...movable].sort(byDrag)) {
+  for (const h of [...movable].sort(byBenefit)) {
     let usd = Math.min(h.r.value, open);
     if (usd <= DUST) usd = 0;
     open -= usd;
     if (usd > 0) inside.push({ h, usd });
     if (h.r.value - usd > DUST) h.at.taxable += h.r.value - usd;
   }
-  // A stable sort: equal stock shares keep their drag order.
+  // A stable sort: equal stock shares keep their benefit order.
   inside.sort((a, b) => (b.h.r.stock ?? 0) - (a.h.r.stock ?? 0));
   for (const { h, usd } of inside) SHELTERED_FILL.reduce((left, type) => pour(h, type, left, room), usd);
 }
@@ -61,8 +81,9 @@ export function place(rows, accounts) {
   }
   fill(held.filter(h => !h.why), room);
 
-  const today = sum(held.filter(h => h.type === 'taxable' && h.r.drag !== null).map(h => h.r.value * h.r.drag));
-  const illustrated = sum(held.filter(h => h.r.drag !== null).map(h => h.at.taxable * h.r.drag));
+  const now = costOf(held, (h, type) => (type === h.type ? h.r.value : 0));
+  const then = costOf(held, (h, type) => h.at[type]);
+  const today = now.all, illustrated = then.all;
   const moves = held.filter(h => TYPES.some(t => t !== h.type && h.at[t] > DUST))
     .map(h => ({ id: h.r.id, from: h.type, to: TYPES.filter(t => h.at[t] > DUST).map(type => ({ type, usd: h.at[type] })) }));
   const nothing = SHELTERED_FILL.every(t => capacity[t] === 0) ? 'no-sheltered'
@@ -70,7 +91,7 @@ export function place(rows, accounts) {
       : moves.length === 0 ? 'nothing-moves' : null;
   const saved = nothing ? 0 : Math.max(0, today - illustrated);
   const total = sum(held.map(h => h.r.value));
-  return { today, illustrated, saved, savedBps: total > 0 ? saved / total * 10000 : null,
+  return { today, illustrated, ftcToday: now.ftc, ftcIllustrated: then.ftc, saved, savedBps: total > 0 ? saved / total * 10000 : null,
     moves: nothing ? [] : moves,
     fixed: held.filter(h => h.why).map(h => ({ id: h.r.id, why: h.why })), nothing };
 }

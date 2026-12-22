@@ -44,11 +44,12 @@ test('Taxes & location never sells or advises: no sell, should or need in its vi
 });
 
 test('the sources drawer’s notes and lines carry no advice and no name on the private list', async () => {
-  const { taxNotes, ratesSource, taxSource } = await import('../js/views/sources.js');
+  const { taxNotes, ratesSource, taxSource, taxWait, taxLeftOut } = await import('../js/views/sources.js');
   const stand = new Map([['us_stock', { sym: 'VTI', yld_asof: '2026-12-18' }]]);
   const row = o => ({ id: 'h', sym: 'F', value: 1, kind: 'fund', drag: 0.01, src: 'estimate', note: '', how: null, ...o });
   const said = [
     ...taxNotes({ sale: true }),
+    taxWait(false), taxWait(true), taxLeftOut(false), taxLeftOut(true),
     ratesSource({ year: 2026, src: 'IRC', lastVerified: '2026-12-19', from: 'figures' }),
     ratesSource({ year: 2026, src: 'IRC', lastVerified: '2026-12-19', from: 'builtin' }),
     ...[row({ src: 'distributions' }), row({ src: 'reported', how: { years: '10', adjusted: true } }), row({ how: { stands: ['us_stock'] } }), row({ drag: null, src: null })]

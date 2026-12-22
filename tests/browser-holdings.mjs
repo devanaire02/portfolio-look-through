@@ -61,6 +61,11 @@ async function open({ viewport = { width: 1720, height: 1440 } } = {}) {
       return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{}' });
     }
     if (stubLookup(route, log)) return;
+    // the shared rates file, read once a household is looked through: not served here, so the page's own copy is used
+    if (u.hostname === 'devanaire02.github.io' && u.pathname === '/figures/limits.json') {
+      (log.figures ||= []).push(u.href);
+      return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{}' });
+    }
     log.outside.push(u.href);
     return route.abort();
   });

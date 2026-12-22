@@ -9,7 +9,7 @@ import { lookThrough } from './engine/lookthrough.js';
 import { stockGroups } from './engine/overlap.js';
 import { createPresenter } from './present.js';
 import { buildPrint, clearPrint } from './print.js';
-import { footLine, costsFootLine, taxesFootLine, openSources, openTaxSources, closeSources, sourcesOpen } from './views/sources.js';
+import { footLine, costsFootLine, taxesFootLine, openSources, openTaxSources, openTaxWait, fillTaxSources, closeSources, sourcesOpen, taxWait, taxLeftOut } from './views/sources.js';
 import { costsOf } from './views/panel.js';
 import { loadRates } from './rates.js';
 import { esc } from './format.js';
@@ -63,14 +63,16 @@ loaded.catch(() => {});
 // looked: the household, resolutions and holdings documents from the last Look through.
 // look: what the Look-through tab draws from them ({ ctx, views, part }), or null.
 // costs: the Costs tab ({ ctx, view }), or null.
-// taxes: the Taxes & location tab ({ ctx, parts, views, part }), or null until its figures have come in.
-const state = { screen: null, looked: null, look: null, costs: null, taxes: null };
+// taxIn: the Taxes & location tab's figures for the household looked through ({ look, p, ctx, parts, failed }), asked
+// for as soon as it is looked through; ctx and parts once they are in.
+// taxes: the Taxes & location tab ({ ctx, parts, views, part }), or null until it is drawn from taxIn.
+const state = { screen: null, looked: null, look: null, costs: null, taxIn: null, taxes: null };
 const screens = { holdings: $('view-holdings'), look: $('view-main'), costs: $('view-costs'), taxes: $('view-taxes') };
 const onTab = () => state.screen === 'look' || state.screen === 'costs' || state.screen === 'taxes';
 // The bracket chosen on the Taxes & location tab: one for the page, kept across households.
 const bracket = taxesView.bracketChoice();
-// The federal rates, asked for once; taxLoad: { look, p } while one household's tax figures are on their way.
-let ratesP = null, taxLoad = null;
+// The federal rates, asked for once.
+let ratesP = null;
 // #costs: the page opens on the Costs tab alone. "All tabs" brings the other one back.
 let costsOnly = location.hash === '#costs', pendingTab = null;
 $('view-main').replaceChildren();   // its loading line is only for a page whose scripts didn't run
@@ -126,7 +128,7 @@ function show(name) {
   syncTabs();
   if (name === 'holdings') { setFoot(''); holdings.shown(); }
   else if (name === 'taxes') {
-    setFoot(state.taxes ? taxesFootLine(state.taxes.ctx, lib) : '');
+    setFoot(state.taxes ? taxesFootLine(state.taxes.ctx, lib) : state.look ? taxWait(!!state.taxIn?.failed) : '');
     presenter.setBeats(state.taxes ? taxBeats() : []);
   } else if (state.look) {
     const { lt, docs } = state.look.ctx;
@@ -138,7 +140,7 @@ function show(name) {
 // Opens a tab with its view showing whole and its panel set.
 function openTab(name) {
   if (name === 'costs') { show('costs'); wholeCosts(); return; }
-  if (name === 'taxes') { show('taxes'); openTaxes(); return; }
+  if (name === 'taxes') { taxesReady(); show('taxes'); openTaxes(); return; }
   show('look');
   showPart(state.look.part);
   whole(state.look.part);
@@ -239,11 +241,12 @@ function mountLook(household, res, docs) {
   dropViews();
   const lt = lookThrough(household, res, docs);
   const ctx = { h: household, res, docs, lt, groups: stockGroups(household, res, docs), lib, setPanel };
-  state.taxes = null; taxLoad = null;   // a new household: the Taxes & location tab reads its figures again when opened
+  state.taxes = null; state.taxIn = null;   // a new household: the Taxes & location tab reads its figures again
   $('view-taxes').replaceChildren();
   $('view-main').innerHTML = PARTS.map(p => `<section class="pv" id="view-${p.id}" data-part="${p.id}" hidden></section>`).join('');
   const views = Object.fromEntries(PARTS.map(p => [p.id, p.view.create($(`view-${p.id}`), ctx)]));
   state.look = { ctx, views, part: PARTS[0].id };
+  if (!costsOnly) readTaxes(state.look);   // #costs asks for them only once All tabs brings the tab back
 }
 
 // The growth rate rides with the household, so a saved client file matches what the Costs tab shows.
@@ -258,16 +261,44 @@ function mountCosts() {
 }
 
 // ----- the Taxes & location tab -----
-// Its figures (the federal rates, and the tax records of the funds held and of the stand-ins) are asked for when
-// the tab first opens, and the parts are drawn only once all of them are in, so nothing on it jumps.
+// Its figures (the federal rates, and the tax records of the funds held and of the stand-ins) are asked for as soon
+// as a household is looked through: plain reads of the shared rates file and the library's tax records, with nothing
+// about the household in them. So print has the tab's pages whether or not it was opened. The parts are drawn only
+// once all of them are in, so nothing on the tab jumps.
 function setTerm(id, term) { holdings.setTerm(id, term); }
 
-async function mountTaxes(look) {
+function readTaxes(look) {
   ratesP ||= loadRates();
-  const [rates, { tax, stand }] = await Promise.all([ratesP, taxesView.taxInputs(lib, look.ctx.res)]);
-  if (state.look !== look) return false;   // Start over, or another household, while they were on their way
-  const ctx = { ...look.ctx, rates, tax, stand, bracket, setTerm };
-  const parts = TAX_PARTS.filter(p => !p.view.applies || p.view.applies(ctx));
+  const I = { look, p: null, ctx: null, parts: null, failed: false };
+  I.p = Promise.all([ratesP, taxesView.taxInputs(lib, look.ctx.res)]).then(([rates, { tax, stand }]) => {
+    const ctx = { ...look.ctx, rates, tax, stand, bracket, setTerm };
+    I.parts = TAX_PARTS.filter(p => !p.view.applies || p.view.applies(ctx));
+    I.ctx = ctx;
+  }).catch(() => { I.ctx = null; I.parts = null; I.failed = true; });
+  state.taxIn = I;
+  I.p.then(() => taxesIn(I));
+  return I;
+}
+
+// The figures are in, or have failed: the tab, if it is shown and waiting, is drawn (or says they failed), and a
+// Sources drawer waiting on them shows them.
+function taxesIn(I) {
+  if (state.taxIn !== I || state.screen !== 'taxes' || state.taxes) return;   // Start over, another household, or not waited on
+  if (I.ctx) openTab('taxes');
+  else { show('taxes'); openTaxes(); }   // they failed: said on the tab; opening it again asks again
+  const T = state.taxes;
+  fillTaxSources(T ? T.ctx : null, { sale: !!T?.parts.some(p => p.id === 't3') });
+}
+
+// Draws the tab from its figures once they are in; true when it is drawn. Figures that failed are asked for again.
+function taxesReady() {
+  if (state.taxes) return true;
+  const look = state.look;
+  if (!look) return false;
+  let I = state.taxIn?.look === look ? state.taxIn : null;
+  if (!I || I.failed) I = readTaxes(look);
+  if (!I.ctx) return false;
+  const { ctx, parts } = I;
   $('view-taxes').innerHTML = parts.map(p => `<section class="pv" id="view-${p.id}" data-part="${p.id}" hidden></section>`).join('');
   const views = Object.fromEntries(parts.map(p => [p.id, p.view.create($(`view-${p.id}`), ctx)]));
   state.taxes = { ctx, parts, views, part: parts[0].id };
@@ -276,21 +307,10 @@ async function mountTaxes(look) {
 
 function openTaxes() {
   if (state.taxes) { showTaxPart(state.taxes.part); wholeTax(state.taxes.part); return; }
-  const look = state.look;
-  if (!look) return;
-  setPanel(`<p class="k">${esc(TAX_TAB)}</p><p class="say">Reading the tax figures…</p>`);
-  if (taxLoad?.look === look) return;   // already on their way
-  $('view-taxes').innerHTML = '<p class="lead tx-wait" role="status">Reading the tax figures…</p>';
-  const p = mountTaxes(look);
-  taxLoad = { look, p };
-  p.then(ok => {
-    if (taxLoad?.p === p) taxLoad = null;
-    if (ok && state.screen === 'taxes') openTab('taxes');
-  }, () => {
-    if (taxLoad?.p !== p) return;
-    taxLoad = null;
-    $('view-taxes').innerHTML = '<p class="lead tx-wait" role="status">The tax figures couldn’t be read just now.</p>';
-  });
+  if (!state.look) return;
+  const say = taxWait(!!state.taxIn?.failed);
+  setPanel(`<p class="k">${esc(TAX_TAB)}</p><p class="say">${esc(say)}</p>`);
+  $('view-taxes').innerHTML = `<p class="lead tx-wait" role="status">${esc(say)}</p>`;
 }
 
 function showTaxPart(id) {
@@ -321,13 +341,16 @@ $('parts').addEventListener('click', e => {
   }
 });
 
-// Sources: on the Taxes & location tab, each holding's tax source; elsewhere, where each holding's figures come from.
+// Sources: on the Taxes & location tab, each holding's tax source (or, while those figures are on their way, a line
+// saying so); elsewhere, where each holding's figures come from.
 $('foot').addEventListener('click', e => {
   if (!e.target.closest('#sources') || !state.look) return;
   if (sourcesOpen()) { closeSources(); return; }
-  const T = state.screen === 'taxes' ? state.taxes : null;
-  if (T) openTaxSources(T.ctx, { returnTo: $('sources'), sale: T.parts.some(p => p.id === 't3') });
-  else openSources(state.look.ctx, { returnTo: $('sources') });
+  const at = { returnTo: $('sources') };
+  if (state.screen !== 'taxes') { openSources(state.look.ctx, at); return; }
+  const T = state.taxes;
+  if (T) openTaxSources(T.ctx, { ...at, sale: T.parts.some(p => p.id === 't3') });
+  else openTaxWait(!!state.taxIn?.failed, at);
 });
 
 // The sheet changes size with the window and when Present's notes come and go: lay the part out again (on Taxes &
@@ -349,24 +372,35 @@ sized.observe($('view-taxes'));
 // ----- Print -----
 // The pages are built into #pp from fresh views (js/print.js) and left there, so the browser's own Print command
 // finds them as well. They are built when Print is clicked and again just before any print, so they match the
-// screen's household and growth rate. #costs prints the Costs page alone. The Taxes & location pages print once that
-// tab has been opened, since its figures are asked for only then.
+// screen's household and growth rate. #costs prints the Costs page alone. The Taxes & location pages come from the
+// figures read when the household was looked through, opened or not: Print waits for them if they are still on their
+// way; the browser's own Print command cannot wait, so then one line says those pages couldn't be included.
 const quiet = () => {};
+function taxSections() {
+  const I = state.taxIn?.look === state.look ? state.taxIn : null;
+  if (costsOnly || !I) return [];
+  if (!I.ctx) return [{ key: 'tx', tag: TAX_TAB, note: taxLeftOut(I.failed) }];
+  return I.parts.map(p => ({ key: p.id, tag: `${TAX_TAB} · ${p.name}`, flow: !p.page, foot: taxesFootLine(I.ctx, lib), view: p.view, ctx: { ...I.ctx, setPanel: quiet } }));
+}
 function preparePrint() {
   if (!onTab() || !state.look || !state.costs) { clearPrint($('pp')); return false; }
   if (presenter.presenting) present(false);   // Present's quiet blocks and notes are not for paper
   const { ctx } = state.look, { lt, docs } = ctx, { setGrowth: _, ...cctx } = state.costs.ctx;
   const parts = costsOnly ? [] : PARTS.map(p => ({ key: p.id, tag: `${p.n} of 3 · ${p.name}`, foot: footLine(lt, lib, docs), view: p.view, ctx: { ...ctx, setPanel: quiet } }));
-  const T = state.taxes;
-  const taxSecs = costsOnly || !T ? [] : T.parts.map(p => ({ key: p.id, tag: `${TAX_TAB} · ${p.name}`, flow: !p.page, foot: taxesFootLine(T.ctx, lib), view: p.view, ctx: { ...T.ctx, setPanel: quiet } }));
   buildPrint($('pp'), {
     tool: TOOL_NAME, label: String(state.looked?.household?.label ?? '').trim(), seal: $('seal').innerHTML, legal: LEGAL,
-    sections: [...parts, { key: 'costs', tag: 'Costs', flow: true, foot: costsFootLine(lt, lib, docs, costsOf(ctx)), view: costsView, ctx: { ...cctx, setPanel: quiet } }, ...taxSecs],
+    sections: [...parts, { key: 'costs', tag: 'Costs', flow: true, foot: costsFootLine(lt, lib, docs, costsOf(ctx)), view: costsView, ctx: { ...cctx, setPanel: quiet } }, ...taxSections()],
   });
   return true;
 }
 let printing = false;
-$('print').addEventListener('click', () => {
+$('print').addEventListener('click', async () => {
+  const I = state.taxIn, btn = $('print');
+  if (!costsOnly && I && I.look === state.look && !I.ctx && !I.failed) {
+    btn.disabled = true; btn.setAttribute('aria-busy', 'true');   // the Taxes & location figures: a plain read, seconds at most
+    try { await I.p; } finally { btn.disabled = false; btn.removeAttribute('aria-busy'); }
+    if (state.taxIn !== I) return;   // Start over, or another household, while they were on their way
+  }
   if (!preparePrint()) return;
   printing = true;   // print() fires beforeprint, which would build the same pages again
   try { window.print(); } finally { printing = false; }
@@ -380,7 +414,7 @@ function forget() {
   dropViews();
   state.looked = null; state.look = null;
   state.costs = null;
-  state.taxes = null; taxLoad = null;
+  state.taxes = null; state.taxIn = null;
   $('view-main').replaceChildren();
   $('view-costs').replaceChildren();
   $('view-taxes').replaceChildren();
@@ -433,6 +467,7 @@ $('alltabs').addEventListener('click', e => {
   history.replaceState(null, '', location.pathname + location.search);
   costsOnly = false;
   applyMode();
+  if (state.look && !state.taxIn) readTaxes(state.look);
 });
 
 applyMode();

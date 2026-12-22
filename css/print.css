@@ -49,6 +49,8 @@
 .pp-sec.flow .ct thead{display:table-header-group}
 .pp-sec.flow .cst-bars{break-inside:avoid}
 .pp-sec.flow .track{height:6rem}
+/* a page that stands in for others with one line, such as Taxes & location printed before its figures came in */
+.pp-note{font:300 1.6rem/1.3 var(--serif);color:var(--soft);max-width:48ch;padding:3rem 0 4rem}
 
 @media print{
   html{font-size:13px!important;background:#fff}

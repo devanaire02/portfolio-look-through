@@ -278,6 +278,10 @@ export function create(el, ctx) {
     bar += take; strip -= take;
     const tTop = lab + clear + strip, tBot = tTop + bar, iBot = H - (both ? lab : 0.3 * r) - clear - strip, iTop = iBot - bar;
     const maxTax = Math.max(1e-9, ...[...L.today, ...L.ill].map(b => b.tax ?? 0));
+    // What a copper label keeps clear of, as boxes [left, top, right, bottom]: every copper strip, the account names,
+    // the row titles, and the labels already placed. A text's box runs from its font's ascent to its descent.
+    const keep = [], labels = [];
+    const textBox = (x, base, w, fs) => [x, base - 0.95 * fs, x + w, base + 0.3 * fs];
 
     // the threads: stays underneath, moves on top; each draws itself downward through its own clip
     const cl = (cls, kind) => {
@@ -314,10 +318,12 @@ export function create(el, ctx) {
           svgEl('text', { x: 0, y: 0, 'text-anchor': 'middle', class: 'ab-tk sm', transform: `translate(${(x + w / 2 + 0.24 * r).toFixed(1)} ${(top + bar / 2).toFixed(1)}) rotate(-90)` }, g).textContent = name;
         }
         if (b.tax == null || b.tax < 0.5) continue;
-        const h = Math.max(1.5, b.tax / maxTax * strip), up = side === 'today', y = up ? top - h - 2 : top + bar + 2;
-        svgEl('rect', { x: x + 2, y, width: Math.max(1, w - 4), height: h, class: `${sheltered ? 'ab-ftc' : 'ab-tax'} ${up ? 'cu-t' : 'cu-i'}`, fill: sheltered ? `url(#loc-h-${uid})` : null }, g);
-        const label = usd(b.tax), lw = measure(label, 0.98 * r, 300, 'Newsreader');
-        if (!sheltered && w >= lw + 6) svgEl('text', { x: x + w / 2, y: up ? y - 0.35 * r : y + h + 1.05 * r, 'text-anchor': 'middle', class: `ab-tv${up ? ' tv-t' : ''}` }, g).textContent = label;
+        const h = Math.max(1.5, b.tax / maxTax * strip), up = side === 'today', y = up ? top - h - 2 : top + bar + 2, cw = Math.max(1, w - 4);
+        svgEl('rect', { x: x + 2, y, width: cw, height: h, class: `${sheltered ? 'ab-ftc' : 'ab-tax'} ${up ? 'cu-t' : 'cu-i'}`, fill: sheltered ? `url(#loc-h-${uid})` : null,
+          'data-id': b.id, 'data-tax': Math.round(b.tax) }, g);
+        const own = [x + 2, y, x + 2 + cw, y + h];
+        keep.push(own);
+        if (!sheltered) labels.push({ g, up, id: b.id, cx: x + w / 2, top: y, bot: y + h, tax: b.tax, own });
       }
       for (const t of kinds) {
         const o = svgEl('rect', { x: X(t, start[t]), y: top, width: cap[t] * k, height: bar, class: `ab-acct${t === 'taxable' ? ' tx' : ''}` }, g);
@@ -346,6 +352,7 @@ export function create(el, ctx) {
           const y1 = below ? y + 1.1 * r : y - 1.45 * r, y2 = below ? y + 2.25 * r : y - 0.35 * r;
           svgEl('text', { x: lx, y: y1, class: `ab-an${t === 'taxable' ? ' tx' : ''}` }, g).textContent = o.a;
           if (o.b) svgEl('text', { x: lx, y: y2, class: 'ab-av' }, g).textContent = o.b;
+          keep.push(textBox(lx, y1, o.w, fsN), ...(o.b ? [textBox(lx, y2, o.w, fsV)] : []));
           end = lx + o.w;
           return;
         }
@@ -356,12 +363,15 @@ export function create(el, ctx) {
 
     // the two rows' names and their tax a year, and the difference set between them
     const tall = bar >= 3.6 * r;
+    const fsRow = (narrow ? 1.2 : 1.7) * r, fsRt = (narrow ? 1.05 : 1.25) * r;
     const rowTitle = (y, title, v, cls, valueCls) => {
-      const g = svgEl('g', { class: cls }, svg);
-      svgEl('text', { x: 0, y: tall ? y - 0.55 * r : y - 0.3 * r, class: 'ab-row' }, g).textContent = title;
+      const g = svgEl('g', { class: cls }, svg), ty = tall ? y - 0.55 * r : y - 0.3 * r, vy = tall ? y + 0.95 * r : y + 1.3 * r;
+      svgEl('text', { x: 0, y: ty, class: 'ab-row' }, g).textContent = title;
       const gv = svgEl('g', { class: valueCls }, g);
-      svgEl('text', { x: 0, y: tall ? y + 0.95 * r : y + 1.3 * r, class: 'ab-rt' }, gv).textContent = usd(v);
+      svgEl('text', { x: 0, y: vy, class: 'ab-rt' }, gv).textContent = usd(v);
       if (tall) svgEl('text', { x: 0, y: y + 2.05 * r, class: 'ab-rs' }, gv).textContent = 'federal tax a year';
+      keep.push(textBox(0, ty, measure(title, fsRow, 300, 'Newsreader'), fsRow), textBox(0, vy, measure(usd(v), fsRt, 300, 'Newsreader'), fsRt),
+        ...(tall ? [textBox(0, y + 2.05 * r, measure('federal tax a year', 0.8 * r), 0.8 * r)] : []));
     };
     rowTitle(tTop + bar / 2, 'Today', P.today, 'row-t', 'tv-t');
     rowTitle(iTop + bar / 2, 'Illustrated', P.illustrated, 'ill', null);
@@ -370,6 +380,47 @@ export function create(el, ctx) {
       svgEl('text', { x: 0, y: mid - 0.1 * r, class: 'ab-mvl' }, sv).textContent = `${usd(P.saved)} less`;
       svgEl('text', { x: 0, y: mid + 1.05 * r, class: 'ab-rs' }, sv).textContent = 'a year, illustrated';
     } else svgEl('text', { x: 0, y: mid + 0.3 * r, class: 'ab-mvl' }, sv).textContent = `${usd(P.saved)} less a year`;
+
+    // Each taxable block's dollars a year on its copper, the largest first, so the largest always has its place. A
+    // label is centred on its block and may hang past the block's edges, even into the gutter at either end, as long
+    // as it covers nothing in keep; if it would, it slides just clear of what it meets while still over its own
+    // block. Failing that it sits a line further out with a short leader to its copper (centred, then slid); failing
+    // both it is left off (the block's tooltip still says it).
+    const fsL = 0.98 * r, padL = 0.15 * r, lift = 1.4 * fsL;   // a line out: clear of a neighbour's label on the first line
+    const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    const clearOf = (bx, own) => bx[1] >= 0 && bx[3] <= H && !keep.some(o => o !== own && hit(o, bx));
+    for (const o of labels.sort((a, b) => b.tax - a.tax)) {
+      const text = usd(o.tax), lw = measure(text, fsL, 300, 'Newsreader');
+      const [cl, , cr] = o.own, over = Math.min(4, (cr - cl) / 2);
+      const place = k => {
+        const base = o.up ? o.top - 0.35 * r - k : o.bot + 1.05 * r + k;
+        const box = lx => textBox(lx - padL, base, lw + 2 * padL, fsL);
+        const tryAt = x0 => {
+          const lx = Math.max(0, Math.min(x0, W - lw));
+          if (lx > cr - over || lx + lw < cl + over) return null;   // no longer over its own block
+          const bx = box(lx), mid = Math.max(Math.max(cl, lx) + 1, Math.min(o.cx, Math.min(cr, lx + lw) - 1));
+          const lead = k ? (o.up ? [mid - 1, base + 0.2 * fsL, mid + 1, o.top - 1.5] : [mid - 1, o.bot + 1.5, mid + 1, base - 0.8 * fsL]) : null;
+          return clearOf(bx, o.own) && (!lead || clearOf(lead, o.own)) ? { lx, base, box: bx, lead } : null;
+        };
+        const c = o.cx - lw / 2, first = tryAt(c);
+        if (first) return first;
+        for (const b of keep.filter(b => b !== o.own && hit(b, box(c)))) {
+          const p = tryAt(b[2] + padL) || tryAt(b[0] - lw - padL);
+          if (p) return p;
+        }
+        return null;
+      };
+      const p = place(0) || place(lift);
+      if (!p) continue;
+      const { lx, lead } = p;
+      keep.push(p.box);
+      if (lead) {
+        keep.push(lead);
+        const lxm = (lead[0] + lead[2]) / 2;
+        svgEl('line', { x1: lxm, x2: lxm, y1: lead[1], y2: lead[3], class: `ab-ld${o.up ? ' tv-t' : ''}` }, o.g);
+      }
+      svgEl('text', { x: lx + lw / 2, y: p.base, 'text-anchor': 'middle', class: `ab-tv${o.up ? ' tv-t' : ''}`, 'data-id': o.id }, o.g).textContent = text;
+    }
   }
 
   // ----- the panel, for the step shown -----

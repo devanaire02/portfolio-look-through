@@ -1,7 +1,7 @@
 // Where the figures come from: the sources line under the page, and a drawer listing every holding with its
 // date, source, coverage and flags. On the Taxes & location tab the drawer lists each holding's tax source instead,
-// with the notes on how the tax figures are worked out. The drawer closes on a click outside it, on Esc, or with its
-// Close button.
+// with the notes on how the tax figures are worked out (or, while those figures are on their way, says so). The drawer
+// closes on a click outside it, on Esc, or with its Close button.
 import { date, esc, pct, safeUrl } from '../format.js';
 import { holdingName, srcLink, flags, taxesOf } from './panel.js';
 import { STAND_TICKERS, srcLabel } from './taxes.js';
@@ -92,7 +92,7 @@ export function taxSource(row, rec, stand) {
   }
   if (row.src === 'reported') {
     const d = date(rec?.d), h = row.how;
-    return out(`Prospectus, ${d || 'date not given'}`, h?.years ? `Its ${h.years}-year tax cost, ${h.adjusted ? 'adjusted to the rates shown' : 'as reported at top rates'}` : '');
+    return out(d ? `Prospectus filed ${d}` : 'Prospectus, filing date not given', h?.years ? `Its ${h.years}-year tax cost, ${h.adjusted ? 'adjusted to the rates shown' : 'as reported at top rates'}` : '');
   }
   const keys = row.how?.stands || [];
   if (!keys.length) return out(row.note || 'Estimated');   // a muni bond, tax-free cash, or a trust holding the asset itself
@@ -106,9 +106,9 @@ export function taxSource(row, rec, stand) {
 // How the tax figures are worked out, for the drawer: short plain notes. sale: part 3 (a sale today) is shown.
 export function taxNotes({ sale = false } = {}) {
   return [
-    'Reported tax costs: a fund’s prospectus reports its tax cost at the top federal rates. It is taken here as figured without the 3.8% tax on investment income, then adjusted to the rates shown, using the longest period the fund reports: 10 years first, then 5, then 1.',
+    'Reported tax costs: a fund’s prospectus reports its tax cost at the top federal rates. It is taken here as figured without the 3.8% tax on investment income, using the longest period the fund reports: 10 years first, then 5, then 1. It is then adjusted to the rates shown by the fund’s known shares of stocks, taxable bonds and cash; a fund with none of these known is used as reported.',
     'Foreign tax credit: the foreign tax a fund pays counts as a credit a taxable account can claim. Grossing up the foreign income behind it isn’t modelled.',
-    'Payout year and tax makeup: the last year of payouts and the tax makeup’s year can differ, since the makeup comes from the fund’s latest year-end tax document. A fund whose last year of payouts looks like a large gain distribution, with no split of its gains, uses its reported tax cost instead.',
+    'Payout year and tax makeup: the last year of payouts and the tax makeup’s year can differ, since the makeup comes from the fund’s latest year-end tax document. A fund’s payouts are used only when its tax makeup splits out its gain distributions, and not for a stock fund yielding over 6%, whose payouts likely include a large gain distribution. Those funds use their reported tax cost, or stand-in funds when none is reported.',
     ...(sale ? ['Holding period: purchase dates aren’t recorded here, so each gain in part 3 counts as long-term unless it is switched to short-term there.'] : []),
     'Federal only; no state tax.',
   ];
@@ -122,6 +122,12 @@ export function ratesSource(r) {
     ? `Federal rates for ${r.year} from the shared ${file}, last verified ${when}${law}.`
     : `Federal rates for ${r.year}, last verified ${when}${law}. The shared ${file} couldn’t be read, so the copy kept with this page is used.`;
 }
+
+// While the Taxes & location tab's figures are on their way, or once they have failed: one line, said the same on the
+// tab, in its panel, under it and in its Sources drawer.
+export const taxWait = failed => (failed ? 'The tax figures couldn’t be read just now.' : 'The tax figures are still being read.');
+// In place of the Taxes & location pages, when print comes before the figures.
+export const taxLeftOut = failed => `The Taxes & location pages couldn’t be included: ${failed ? 'the tax figures couldn’t be read just now' : 'the tax figures are still being read'}.`;
 
 const DASH = '<span class="dim">—</span>';
 
@@ -139,16 +145,17 @@ function cells(r, ctx) {
   return [DASH, what, DASH, ''];
 }
 
-let current = null;   // { el, close } while the drawer is open
+let current = null;   // { el, close, fill } while the drawer is open
 export const sourcesOpen = () => !!current;
 export const closeSources = () => current?.close();
 
 // The drawer's frame: its header and body, sliding in from the right, closed by a click outside it, Esc (js/app.js)
-// or its Close button.
-function drawer(title, body, returnTo) {
+// or its Close button. kind names what it shows ('look', 'tax', or 'tax-wait' while the tax figures are on their way);
+// fill(kind, title, body) changes what it shows without closing it.
+function drawer(kind, title, body, returnTo) {
   if (current) return current;
   const el = document.createElement('aside');
-  el.className = 'drawer'; el.id = 'drawer'; el.hidden = true;
+  el.className = 'drawer'; el.id = 'drawer'; el.hidden = true; el.dataset.kind = kind;
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-labelledby', 'drawer-h');
   el.innerHTML = `
     <header class="dr-head">
@@ -168,7 +175,14 @@ function drawer(title, body, returnTo) {
     const gone = () => { el.remove(); };
     if (reduced()) gone();
     else { el.addEventListener('transitionend', gone, { once: true }); setTimeout(gone, 700); }
-    if (returnTo && document.activeElement && el.contains(document.activeElement)) returnTo.focus();
+    // the footer may have been drawn again while it was open: focus goes back to the Sources button there now
+    const back = returnTo?.isConnected ? returnTo : document.getElementById('sources');
+    if (back && document.activeElement && el.contains(document.activeElement)) back.focus();
+  }
+  function fill(k, t, b) {
+    el.dataset.kind = k;
+    el.querySelector('#drawer-h').textContent = t;
+    el.querySelector('.dr-body').innerHTML = b;
   }
   el.querySelector('[data-close]').addEventListener('click', close);
   document.addEventListener('pointerdown', onDown, true);
@@ -177,7 +191,7 @@ function drawer(title, body, returnTo) {
   void el.offsetWidth;   // let the closed position apply before it slides in
   el.classList.add('open');
   el.querySelector('[data-close]').focus({ preventScroll: true });
-  current = { el, close };
+  current = { el, close, fill };
   return current;
 }
 
@@ -185,7 +199,7 @@ export function openSources(ctx, { returnTo } = {}) {
   if (current) return current;
   const { lt } = ctx;
   const acctName = id => ctx.h.accounts.find(a => a.id === ctx.h.holdings.find(x => x.id === id)?.acct)?.name || '';
-  return drawer('Where each holding\'s figures come from.', `
+  return drawer('look', 'Where each holding\'s figures come from.', `
       <table class="srcs">
         <thead><tr><th>Holding</th><th>Account</th><th>Holdings as of</th><th>Source</th><th class="r">Coverage</th><th></th></tr></thead>
         <tbody>${lt.rows.map(r => {
@@ -200,10 +214,10 @@ export function openSources(ctx, { returnTo } = {}) {
 
 // The Taxes & location tab's drawer: each holding's tax source and its date, then how the figures are worked out.
 // ctx is the tab's (js/views/taxes.js); sale: part 3 is shown.
-export function openTaxSources(ctx, { returnTo, sale = false } = {}) {
-  if (current) return current;
+const TAX_TITLE = 'Where each holding\'s tax figures come from.';
+function taxBody(ctx, sale) {
   const t = taxesOf(ctx), recOf = r => { const c = ctx.res.get(r.id)?.cls; return c != null ? ctx.tax?.get(c) ?? null : null; };
-  return drawer('Where each holding\'s tax figures come from.', `
+  return `
       <table class="srcs tx">
         <thead><tr><th>Holding</th><th>Account</th><th>Figures</th><th>Tax source and date</th></tr></thead>
         <tbody>${t.rows.map(r => {
@@ -215,5 +229,26 @@ export function openTaxSources(ctx, { returnTo, sale = false } = {}) {
       </table>
       ${taxNotes({ sale }).map(n => `<p class="dr-note">${esc(n)}</p>`).join('')}
       <p class="dr-note">${ratesSource(ctx.rates)}</p>
-      <p class="dr-note">${esc(taxesFootLine(ctx, ctx.lib, { rates: false }))}</p>`, returnTo);
+      <p class="dr-note">${esc(taxesFootLine(ctx, ctx.lib, { rates: false }))}</p>`;
+}
+const waitBody = failed => `<p class="dr-note tx-wait" role="status">${esc(taxWait(failed))}</p>`;
+
+export function openTaxSources(ctx, { returnTo, sale = false } = {}) {
+  if (current) return current;
+  return drawer('tax', TAX_TITLE, taxBody(ctx, sale), returnTo);
+}
+
+// The same drawer while the tab's figures are on their way, or after they failed: it says so.
+export function openTaxWait(failed, { returnTo } = {}) {
+  if (current) return current;
+  return drawer('tax-wait', TAX_TITLE, waitBody(failed), returnTo);
+}
+
+// Once the figures are in (ctx) or have failed (null), a waiting drawer that is open shows them, or says they failed.
+// True when there was one.
+export function fillTaxSources(ctx, { sale = false } = {}) {
+  if (current?.el.dataset.kind !== 'tax-wait') return false;
+  if (ctx) current.fill('tax', TAX_TITLE, taxBody(ctx, sale));
+  else current.fill('tax-wait', TAX_TITLE, waitBody(true));
+  return true;
 }

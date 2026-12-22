@@ -491,6 +491,7 @@ body.presenting .alltools,body.present .alltools{display:none}@media print{.allt
 .pic .ab-tax{fill:var(--cul)}
 .pic .ab-ftc{stroke:var(--cul);stroke-width:1}
 .pic .ab-tv{font:300 .98rem var(--serif);fill:var(--cu);font-variant-numeric:lining-nums}
+.pic .ab-ld{stroke:var(--cul);stroke-width:.8}
 .pic .ab-an{font-size:.92rem;font-weight:600}
 .pic .ab-an.tx{fill:var(--cu)}
 .pic .ab-av{font-size:.8rem;fill:var(--mute)}

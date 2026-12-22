@@ -23,7 +23,7 @@ import { taxInputs, ranked, leftOut, leftNotes } from '../js/views/taxes.js';
 import { place } from '../js/engine/location.js';
 import { NOTHING, bpsText, leftAll } from '../js/views/location.js';
 import { RESEARCH_RANGE } from '../js/engine/location.js';
-import { taxSource, taxNotes } from '../js/views/sources.js';
+import { taxSource, taxNotes, taxLeftOut } from '../js/views/sources.js';
 import { FIGURES } from '../js/rates.js';
 
 const PW = process.env.PW;
@@ -116,6 +116,11 @@ async function open({ viewport = { width: 1720, height: 1440 }, query = '?lib=/t
       return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{}' });
     }
     if (stubLookup(route, log)) return;
+    // the shared rates file, read as soon as a household is looked through (a test's own route answers first)
+    if (u.hostname === 'devanaire02.github.io' && u.pathname === '/figures/limits.json') {
+      (log.figures ||= []).push(u.href);
+      return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(FIG) });
+    }
     log.outside.push(u.href);
     return route.abort();
   });
@@ -1069,7 +1074,32 @@ try {
 
   // ----- print -----
   const SHOTS = join(root, '.superpowers/sdd/2026-12-20-portfolio-look-through-site-plan/shots');
-  const stubPrint = () => { window.__printed = 0; window.print = () => { window.__printed++; }; };
+  const stubPrint = () => {
+    window.__printed = 0; window.print = () => { window.__printed++; };
+    // part 2's copper and the dollar labels on it, inside root: each taxable copper strip with its tax, side and label (if
+    // any), and any label that sits on another holding's copper
+    window.__copperLabels = root => {
+      const sideOf = e => (e.closest('g.ill') ? 'ill' : 'today');
+      const labels = [...root.querySelectorAll('.pic text.ab-tv')].map(t => ({ id: t.dataset.id, side: sideOf(t), t: t.textContent, r: t.getBoundingClientRect() }));
+      const cu = [...root.querySelectorAll('.pic rect.ab-tax, .pic rect.ab-ftc')].map(c => ({ id: c.dataset.id, side: sideOf(c), tax: +c.dataset.tax, taxable: c.classList.contains('ab-tax'), r: c.getBoundingClientRect() }));
+      const over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      return {
+        coppers: cu.filter(c => c.taxable).map(c => ({ id: c.id, side: c.side, tax: c.tax, label: labels.find(l => l.id === c.id && l.side === c.side)?.t ?? null })),
+        onOther: labels.flatMap(l => cu.filter(c => c.id !== l.id && over(l.r, c.r)).map(c => `${l.t} on ${c.id}`)),
+      };
+    };
+  };
+  // Every taxable copper strip whose tax is at least a fifth of the largest carries its dollars, the largest always;
+  // no label sits on another holding's copper.
+  const copperLabelled = ({ coppers, onOther }, where) => {
+    assert.ok(coppers.length > 0, `${where}: copper drawn`);
+    const max = Math.max(...coppers.map(c => c.tax));
+    for (const c of coppers.filter(c => c.tax >= 0.2 * max)) {
+      assert.ok(c.label, `${where}: ${c.id} (${c.side}, $${c.tax}) carries its dollars`);
+      assert.equal(c.label.replace(/[$,]/g, ''), String(c.tax), `${where}: ${c.id}'s label is its own tax`);
+    }
+    assert.deepEqual(onOther, [], `${where}: no label on another holding's copper`);
+  };
   const pdfPages = buf => (buf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
   // What the part and the panel show on screen, to see they come back unchanged after printing.
   const liveState = page => page.evaluate(() => ({
@@ -1092,22 +1122,30 @@ try {
     await goPart(page, 'b');
     await page.waitForTimeout(500);   // the panel's fade ends
     const before = await liveState(page);
+    const printed = n => until(async () => (await page.evaluate(() => window.__printed)) === n, `print number ${n}`);
     await page.locator('#print').click();
+    await printed(1);   // once the Taxes & location figures, read on Look through, are in
+    await page.waitForTimeout(200);
     assert.equal(await page.evaluate(() => window.__printed), 1, 'the browser print dialog is asked for once');
-    assert.equal(await page.locator('#pp > section').count(), 4, 'three parts and Costs');
+    assert.deepEqual(await page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), ['a', 'b', 'c', 'costs', 't1', 't2', 't3'],
+      'three parts, Costs, and the Taxes & location parts, though that tab was never opened');
     assert.deepEqual(await liveState(page), before, 'the screen is exactly as it was');
     assert.equal(await page.locator('#pp').isVisible(), false, 'nothing of the print pages shows on screen');
     await page.locator('#print').click();   // a second Print rebuilds, it does not add
-    assert.equal(await page.locator('#pp > section').count(), 4);
+    await printed(2);
+    assert.equal(await page.locator('#pp > section').count(), 7);
     assert.deepEqual(await liveState(page), before);
 
     await page.emulateMedia({ media: 'print' });
     await page.waitForTimeout(150);
     const info = await page.evaluate(() => {
-      const secs = [...document.querySelectorAll('#pp > section')], onyx = 'rgb(23, 23, 23)', bad = [];
+      // the Look-through and Costs pages; the Taxes & location pages have steps of their own further on
+      const secs = [...document.querySelectorAll('#pp > section')].filter(s => !s.dataset.sec.startsWith('t')), onyx = 'rgb(23, 23, 23)', bad = [];
       for (const el of [document.documentElement, document.body, document.getElementById('pp'), ...document.querySelectorAll('#pp *')]) {
         const cs = getComputedStyle(el);
-        if (cs.backgroundColor === onyx && !el.matches('.seg-p, dt > i')) bad.push(el.className || el.tagName);   // dollars paid (a bar and its key) is the one ink-colored mark
+        // ink-colored marks: dollars paid (a bar and its key), and on the Taxes & location pages the solid mark for figures
+        // from a fund's distributions
+        if (cs.backgroundColor === onyx && !el.matches('.seg-p, dt > i, .sr.d > i')) bad.push(el.className || el.tagName);
         if (el.closest('#pp') && (cs.animationName !== 'none' || parseFloat(cs.transitionDuration) > 0)) bad.push(`motion on ${el.className || el.tagName}`);
       }
       const year = new Date().getFullYear();
@@ -1120,7 +1158,7 @@ try {
         year, panels: secs.map(s => s.querySelector('.panel').innerText.length),
         parts: secs.map(s => s.dataset.sec), hasTiles: secs[2].querySelectorAll('rect.tile').length, grid: secs[1].querySelectorAll('.own tbody tr').length,
         lines: secs[0].querySelectorAll('path.th').length, ct: secs[3].querySelectorAll('tr.cr').length, bars: secs[3].querySelectorAll('.cbar i').length,
-        buttons: [...document.querySelectorAll('#pp button')].filter(b => !b.classList.contains('pk') && getComputedStyle(b).display !== 'none').length,
+        buttons: secs.flatMap(s => [...s.querySelectorAll('button')]).filter(b => !b.classList.contains('pk') && getComputedStyle(b).display !== 'none').length,
       };
     });
     assert.deepEqual(info.shown, [true, true, true, true], 'four sections visible');
@@ -1147,7 +1185,7 @@ try {
     const { mkdir, writeFile: wf } = await import('node:fs/promises');
     await mkdir(SHOTS, { recursive: true });
     await wf(join(SHOTS, 'task15-print.pdf'), pdf);
-    assert.ok(pdfPages(pdf) >= 4, `${pdfPages(pdf)} pages`);
+    assert.ok(pdfPages(pdf) >= 7, `${pdfPages(pdf)} pages`);
     await page.emulateMedia({ media: null });
     assert.deepEqual(await liveState(page), before, 'back on screen, nothing changed');
     assert.equal(await page.locator('#pp').isVisible(), false);
@@ -1169,13 +1207,18 @@ try {
     await K.page.locator('#print').click();
     assert.equal(await K.page.locator('#pp > section').count(), 1);
     assert.equal(await K.page.locator('#pp section[data-sec="costs"] table.ct').count(), 1);
+    assert.equal(K.log.figures, undefined, '#costs asks for no tax figures');
     await K.page.emulateMedia({ media: 'print' });
     const pdf = await K.page.pdf({ landscape: true, preferCSSPageSize: true });
     assert.ok(pdfPages(pdf) >= 1);
     await K.page.emulateMedia({ media: null });
     await K.page.locator('#alltabs').click();
-    await K.page.evaluate(() => dispatchEvent(new Event('beforeprint')));   // Ctrl+P and the browser menu fire this
-    assert.equal(await K.page.locator('#pp > section').count(), 4, 'with all tabs back, the menu prints every page');
+    // Ctrl+P and the browser menu fire beforeprint; with all tabs back, every page prints once the Taxes & location
+    // figures (asked for now) are in
+    await until(async () => { await K.page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+      return (await K.page.locator('#pp > section').count()) === 7; }, 'every page from the menu');
+    assert.deepEqual(await K.page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), ['a', 'b', 'c', 'costs', 't1', 't2', 't3']);
+    assert.deepEqual(K.log.figures?.length, 1, 'the figures file is asked for only once all tabs are back');
     assert.deepEqual(K.log.errors, []); assert.deepEqual(K.log.outside, []);
     await K.ctx.close();
   });
@@ -1929,6 +1972,87 @@ try {
     await P.ctx.close();
   });
 
+  // The figures file answered only once a test lets it go, so the page is caught while its tax figures are on their way.
+  const heldFig = () => {
+    let release;
+    const gate = new Promise(r => { release = r; });
+    return { release, route: ['https://devanaire02.github.io/**', async route => { await gate;
+      return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(FIG) }); }] };
+  };
+  const secs = page => page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec));
+
+  await step('Print pressed before Taxes & location was ever opened waits for its figures, then prints every page: a, b, c, costs, t1, t2, t3', async () => {
+    const hold = heldFig();
+    const P = await open({ routes: [hold.route], init: stubPrint });
+    const page = P.page;
+    await looked(page);
+    assert.equal(await page.locator('#tab-taxes').getAttribute('aria-current'), null, 'the Taxes & location tab was never opened');
+    await page.locator('#print').click();
+    await until(async () => (await page.locator('#print').getAttribute('aria-busy')) === 'true', 'Print waiting for the tax figures');
+    assert.equal(await page.locator('#print').isDisabled(), true);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.__printed), 0, 'nothing printed while the figures are on their way');
+    hold.release();
+    await until(async () => (await page.evaluate(() => window.__printed)) === 1, 'the print, once they are in');
+    assert.deepEqual(await secs(page), ['a', 'b', 'c', 'costs', 't1', 't2', 't3']);
+    assert.equal(await page.locator('#print').isEnabled(), true);
+    assert.equal(await page.locator('#print').getAttribute('aria-busy'), null);
+    assert.equal(await page.locator('#tab-look').getAttribute('aria-current'), 'page', 'the screen stays on the Look-through tab');
+    // the pages are drawn whole, from the same figures the tab would show
+    const info = await page.evaluate(() => {
+      const s1 = document.querySelector('#pp > section[data-sec="t1"]'), s2 = document.querySelector('#pp > section[data-sec="t2"]');
+      return { rows: s1.querySelectorAll('.dragt tbody tr[data-id]').length, big: s1.querySelector('.pp-panel .big')?.textContent ?? '', blocks: s2.querySelectorAll('.ab-blk').length,
+        cls: s2.querySelector('.txp').className, foot: s1.querySelector('tfoot .srcline').textContent };
+    });
+    assert.equal(info.rows, SAMPLE.holdings.length);
+    assert.match(info.big, rx(usd(TAX(BR.top).taxableUsd)));
+    assert.ok(info.blocks > SAMPLE.holdings.length, 'part 2\'s bars drawn');
+    assert.equal(info.cls, 'txp t2 k1 k2 k3 k4');
+    assert.match(info.foot, /^Federal rates for 2026, last verified Dec 19, 2026\./);
+    assert.deepEqual(P.log.errors, []); assert.deepEqual(P.log.outside, []);
+    await P.ctx.close();
+  });
+
+  await step('Taxes & location while its figures are on their way: the tab, its footer and its Sources drawer say so; the browser\'s own Print puts one line in place of its pages; then all of it fills in', async () => {
+    const hold = heldFig();
+    const P = await open({ routes: [hold.route], init: stubPrint });
+    const page = P.page;
+    await looked(page);
+    // the browser's own Print command cannot wait: one line stands in for the Taxes & location pages
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    assert.deepEqual(await secs(page), ['a', 'b', 'c', 'costs', 'tx']);
+    assert.equal(await page.locator('#pp > section[data-sec="tx"] .pp-note').textContent(), taxLeftOut(false));
+    assert.match(await page.locator('#pp > section[data-sec="tx"] thead').textContent(), /Taxes & location/);
+    // the tab, waiting
+    await page.locator('#tab-taxes').click();
+    await text(page.locator('#view-taxes .tx-wait'), /^The tax figures are still being read\.$/);
+    await text(page.locator('#panel'), /The tax figures are still being read\./);
+    await text(page.locator('#foot .srcline'), /^The tax figures are still being read\./);
+    assert.equal(await page.locator('#parts').isHidden(), true);
+    assert.equal(await page.locator('#present').isHidden(), true);
+    // its Sources drawer is the Taxes & location one, saying so: never the Look-through drawer
+    await page.locator('#sources').click();
+    const d = page.locator('#drawer');
+    await d.waitFor({ state: 'visible' });
+    await text(d.locator('#drawer-h'), /^Where each holding's tax figures come from\.$/);
+    assert.equal((await d.locator('.dr-body').innerText()).trim(), 'The tax figures are still being read.');
+    assert.equal(await d.locator('table').count(), 0);
+    // the figures come in: the tab draws, and the drawer left open shows each holding's tax source
+    hold.release();
+    await taxesUp(page);
+    await until(async () => (await d.locator('table.srcs.tx tbody tr.hold').count()) === SAMPLE.holdings.length, 'the drawer filled in');
+    assert.deepEqual(await d.locator('.dr-note').allInnerTexts().then(n => n.slice(0, 3)), taxNotes({ sale: true }).slice(0, 3));
+    await text(page.locator('#foot'), /^Federal rates for 2026, last verified Dec 19, 2026\./);
+    await page.keyboard.press('Escape');
+    await d.waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'sources', 'focus goes back to the Sources button drawn since');
+    // and the browser's own Print now has every page
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    assert.deepEqual(await secs(page), ['a', 'b', 'c', 'costs', 't1', 't2', 't3']);
+    assert.deepEqual(P.log.errors, []); assert.deepEqual(P.log.outside, []);
+    await P.ctx.close();
+  });
+
   await step('part 2 on paper: the sentence under the headline stays, every Roth IRA and HSA block carries its ticker, nothing overlaps, the figures fit their column', async () => {
     const P = await open({ routes: [figRoute], init: stubPrint });
     await looked(P.page);
@@ -1953,7 +2077,7 @@ try {
       const panel = s2.querySelector('.pp-panel');
       const spill = [...panel.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > panel.getBoundingClientRect().right + 1).map(e => e.textContent.slice(0, 30));
       return { lead: getComputedStyle(lead).display, leadText: lead.textContent, leadSize: parseFloat(getComputedStyle(lead).fontSize) / rem, above: lr.bottom <= pic.top,
-        inPage: pic.bottom <= body.bottom + 1, rem, sheltered, widths, tickers, overlaps, spill, tall: panel.scrollHeight - panel.clientHeight };
+        inPage: pic.bottom <= body.bottom + 1, rem, sheltered, widths, tickers, overlaps, spill, tall: panel.scrollHeight - panel.clientHeight, labels: window.__copperLabels(s2) };
     });
     assert.equal(r.rem, 13);
     assert.equal(r.lead, 'block', 'the sentence under the headline prints');
@@ -1966,6 +2090,9 @@ try {
       assert.ok(r.widths[t] + 1 >= 0.8 * r.rem, `${t}'s block is at least .8rem wide: ${r.widths[t]}px`);
     }
     assert.deepEqual(r.overlaps, [], 'no labels on top of each other');
+    copperLabelled(r.labels, 'on paper');
+    assert.ok(r.labels.coppers.some(c => c.id === SAMPLE.holdings.find(x => x.sym === 'QQQ').id && c.side === 'today' && c.label),
+      'QQQ, a block narrower than its dollars, carries them on paper');
     assert.deepEqual(r.spill, [], 'nothing in the figures column runs past it');
     assert.ok(r.tall <= 1, `the figures fit their column: ${r.tall}px over`);
     await P.page.emulateMedia({ media: 'screen' });
@@ -2047,7 +2174,7 @@ try {
     assert.equal(by(sym('VOO')).href, 'https://advisors.vanguard.com/content/dam/fas/pdfs/sample-2025.pdf');
     assert.equal(by(sym('VOO')).small, 'Trailing yield as of Dec 18, 2026');
     assert.ok(rows.some(r => /^The fund company’s 2025 tax figures$/.test(r.src)), 'a family not named on the page reads as the fund company');
-    assert.equal(by(sym('QQQ')).src, 'Prospectus, Jan 30, 2026');
+    assert.equal(by(sym('QQQ')).src, 'Prospectus filed Jan 30, 2026');
     assert.equal(by(sym('QQQ')).small, 'Its 10-year tax cost, adjusted to the rates shown');
     assert.ok(rows.some(r => /^Stand-in funds?: /.test(r.src)), 'an estimate names its stand-in funds');
     assert.ok(rows.some(r => r.src === 'No tax figures for this holding yet.' && r.cells[2] === '—'), 'a holding with no figure says so');
@@ -2164,9 +2291,9 @@ try {
   });
 
   // A saved household, opened on part 2 of the Taxes & location tab.
-  const openOnPart2 = async (h, name, { viewport, routes = [figRoute] } = {}) => {
+  const openOnPart2 = async (h, name, { viewport, routes = [figRoute], init = null } = {}) => {
     const path = await file(name, h);
-    const O = await open({ query: '?lib=/tests/fixtures/lib/', routes, viewport });
+    const O = await open({ query: '?lib=/tests/fixtures/lib/', routes, viewport, init });
     const pg = O.page;
     await pg.locator('input[data-in="saved"]').setInputFiles(path);
     await until(async () => (await pg.locator('#view-holdings tr.hrow').count()) === h.holdings.length, 'the rows');
@@ -2301,6 +2428,51 @@ try {
     await pg.keyboard.press('Escape');
     assert.deepEqual(S2.log.errors, []);
     await S2.ctx.close();
+  });
+
+  await step('part 2: the largest tax on a block narrower than its dollars still carries them, on paper and on screen, covering nothing', async () => {
+    // a bond fund held in a sliver of the household pays the most tax; a large Roth makes its block narrow
+    const nh = { accounts: [{ id: 'a1', name: 'Joint', type: 'taxable' }, { id: 'a2', name: 'Roth IRA', type: 'roth' }],
+      holdings: [holdRow('h1', 'VOO', 600000), holdRow('h2', 'BND', 150000), { ...holdRow('h3', 'VTSAX', 2500000), acct: 'a2' }] };
+    const { t } = await engineOf(nh);
+    const bnd = t.rows.find(r => r.id === 'h2'), voo = t.rows.find(r => r.id === 'h1');
+    assert.ok(bnd.usd > voo.usd, `the bond fund pays the most tax: ${bnd.usd} vs ${voo.usd}`);
+    for (const viewport of [{ width: 1366, height: 768 }, { width: 1720, height: 1440 }]) {
+      const O = await openOnPart2(nh, 'narrow-tax.json', { viewport, init: stubPrint });
+      const pg = O.page;
+      const label = () => pg.locator('#view-t2 .pic g.bar-t text.ab-tv[data-id="h2"]');
+      await until(async () => (await label().count()) === 1, `${viewport.width}: the bond fund's dollars on screen`);
+      const scr = await pg.evaluate(() => {
+        const blk = [...document.querySelectorAll('#view-t2 .pic g.bar-t rect.ab-blk')].find(b => b.querySelector('title').textContent.startsWith('BND ·'));
+        const t = document.querySelector('#view-t2 .pic g.bar-t text.ab-tv[data-id="h2"]');
+        return { blk: blk.getBoundingClientRect().width, label: t.getBoundingClientRect().width, labels: window.__copperLabels(document.getElementById('view-t2')) };
+      });
+      assert.equal(await label().textContent(), usd(bnd.usd));
+      copperLabelled(scr.labels, `${viewport.width}x${viewport.height}`);
+      if (viewport.width === 1366) { await pg.waitForTimeout(500); await pg.screenshot({ path: join(TAX_SHOTS, 'taxes-narrow-largest-1366x768-t2.png') }); }
+      // on paper, where the block is narrower than its label
+      await pg.locator('#print').click();
+      await pg.emulateMedia({ media: 'print' });
+      await pg.waitForTimeout(150);
+      const pap = await pg.evaluate(() => {
+        const s2 = document.querySelector('#pp > section[data-sec="t2"]');
+        const blk = [...s2.querySelectorAll('.pic g.bar-t rect.ab-blk')].find(b => b.querySelector('title').textContent.startsWith('BND ·'));
+        const t = s2.querySelector('.pic g.bar-t text.ab-tv[data-id="h2"]');
+        const boxes = [...s2.querySelectorAll('.pic text')].filter(x => x.textContent).map(x => ({ t: x.textContent, r: x.getBoundingClientRect() })), overlaps = [];
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i].r, b = boxes[j].r;
+          if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) overlaps.push(`${boxes[i].t} / ${boxes[j].t}`);
+        }
+        return { blk: blk.getBoundingClientRect().width, label: t?.getBoundingClientRect().width ?? 0, text: t?.textContent ?? null, labels: window.__copperLabels(s2), overlaps };
+      });
+      assert.ok(pap.blk < pap.label, `on paper the bond fund's block (${pap.blk}px) is narrower than its dollars (${pap.label}px)`);
+      assert.equal(pap.text, usd(bnd.usd), 'and still carries them');
+      copperLabelled(pap.labels, `on paper from ${viewport.width}x${viewport.height}`);
+      assert.deepEqual(pap.overlaps, [], 'no labels on top of each other on paper');
+      await pg.emulateMedia({ media: 'screen' });
+      assert.deepEqual(O.log.errors, []); assert.deepEqual(O.log.outside, []);
+      await O.ctx.close();
+    }
   });
 
   await step('part 2 with reduced motion: every step is instant, nothing waits', async () => {

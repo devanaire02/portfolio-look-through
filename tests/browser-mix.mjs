@@ -12,10 +12,13 @@ import { root, LIB, row, household, save, fixLib, engine, MISSING, LATE, NONE, r
 const H = household([row('h1', 'USF', 100000), row('h2', 'VT', 30000), row('h3', 'VT', 20000, { acct: 'a2' }), row('h4', 'VTI', 20000), row('h5', 'BND', 40000, { acct: 'a2' }),
   row('h6', 'AAPL', 5000), row('h7', 'TSM', 10000), row('h8', null, 3000, { cash: true })]);
 const main = await save('main.json', H);
+const wordy = await save('wordy.json', household([row('h1', 'USF', 100000), row('h2', 'VT', 50000), row('h3', 'DEV', 9000), row('h4', 'TSM', 10000), row('h5', null, 250000, { desc: 'Pooled trust' })]));   // ranked, and every longer sentence of the panel at once
 const plain = await save('plain.json', household([row('h1', 'USF', 100000), row('h2', 'AAPL', 5000)]));   // holds neither comparison fund
 const bonds = await save('bonds.json', household([row('h1', 'BND', 40000), row('h2', null, 3000, { cash: true })]));
 const annuity = await save('annuity.json', household([row('h1', 'USF', 100000), row('h2', null, 250000, { desc: 'Deferred annuity', kind: 'other' })]));
-const unknown = await save('unknown.json', household([row('h1', null, 250000, { desc: 'Deferred annuity', kind: 'other' })]));
+const pooled = await save('pooled.json', household([row('h1', 'USF', 100000), row('h2', null, 250000, { desc: 'Pooled trust' })]));   // nothing to look it up by
+const unknown = await save('unknown.json', household([row('h1', null, 250000, { desc: 'Pooled trust' })]));
+const HALF = household([row('h1', 'USF', 100000), row('h2', 'DEV', 100000)]), half = await save('half.json', HALF);   // half of it has countries, and no sectors or sizes
 const even = await save('even.json', household([row('h1', 'USF', 40000), row('h2', 'VT', 60000)]));   // no sector above 40%
 const spread = await save('spread.json', household([row('h1', 'USF', 100000), row('h2', 'INT', 14000)]));   // a little of every region
 const few = await save('few.json', household([row('h1', 'USF', 15000), row('h2', 'TSM', 85000)]));   // two regions, so every other label joins with the comparison
@@ -112,6 +115,8 @@ try {
     assert.equal(await page.locator('#parts button[data-part="m1"]').getAttribute('aria-current'), 'true');
     assert.equal(await page.locator('#view-m1 h2').innerText(), `Technology is ${pct(share(M, 'sector', 'technology'), 0)} of the stock money.`);
     assert.equal(await page.locator('#view-m1 h2 b').innerText(), pct(share(M, 'sector', 'technology'), 0));
+    assert.equal(await page.locator('#view-m1 .lead').innerText(), 'Every company sorted by what it does. Pick a sector to see which holdings it comes from.');
+    assert.equal(await page.locator('#view-m1 .lg > span').first().innerText(), 'This household, by holding');
     assert.equal(await page.locator('#present').isVisible(), true);
     await text(page.locator('#foot .srcline'), /Compared/);
     assert.equal(await sourced(page), `${foot.replace(/\s*Sources$/, '')} Compared with VT, holdings as of Sep 30, 2026.`, 'the Look-through line, and the comparison fund');
@@ -137,8 +142,8 @@ try {
 
   await step('the panel: the stock money, and the six sectors furthest from the comparison', async () => {
     const p = await text(page.locator('#panel'), /Furthest from the total-world fund/);
-    assert.match(p, /Stock money, sorted/); assert.match(p, rx(usd(M.stock)));
-    assert.match(p, rx(`of the household's ${usd(TOTAL)}. Bonds and cash are left out.`));
+    assert.match(p, /The stock money/); assert.match(p, rx(usd(M.stock)));
+    assert.match(p, rx(`of the household's ${usd(TOTAL)}. Bonds, cash and the rest are left out.`));
     const far = furthest(Object.keys(SECTORS).map(k => [SECTORS[k], share(M, 'sector', k), share(CMP.VT, 'sector', k)]));
     assert.deepEqual(await panelRows(page), far.map(([l, a]) => [l, pct(a)]));
     assert.match(p, rx(`${pct(share(CMP.VT, 'sector', UN))} of the total-world fund`)); assert.match(p, rx(` and ${pct(share(M, 'sector', UN))} of the household have no sector yet.`));
@@ -155,13 +160,13 @@ try {
     assert.deepEqual(await panelRows(page), [['VT', of(['h2', 'h3'])], ['VTI', of(['h4'])]], 'one row per fund held, the one in two accounts once');
     assert.match(p, rx(`The total-world fund holds ${pct(share(CMP.VT, 'sector', 'financials'))}.`));
     await pick(page, 'financials');
-    await text(page.locator('#panel'), /Stock money, sorted/);
+    await text(page.locator('#panel'), /The stock money/);
     assert.deepEqual(await picked(page), []);
     await pick(page, 'technology');
     await text(page.locator('#panel'), /^Technology/);
     assert.deepEqual((await panelRows(page)).map(r => r[0]), ['USF', 'VT', 'TSM', 'VTI', 'AAPL']);
     await page.getByRole('button', { name: 'All sectors' }).click();
-    await text(page.locator('#panel'), /Stock money, sorted/);
+    await text(page.locator('#panel'), /The stock money/);
     assert.deepEqual(await picked(page), []);
     await pick(page, UN);
     await text(page.locator('#panel'), /^Not yet sorted/);
@@ -173,12 +178,12 @@ try {
     await page.keyboard.press('Enter');
     await text(page.locator('#panel'), /^Healthcare/);
     await page.keyboard.press('Space');
-    await text(page.locator('#panel'), /Stock money, sorted/);
+    await text(page.locator('#panel'), /The stock money/);
     await page.keyboard.press('Space');
     await text(page.locator('#panel'), /^Healthcare/);
     await page.getByRole('button', { name: 'All sectors' }).focus();
     await page.keyboard.press('Enter');
-    await text(page.locator('#panel'), /Stock money, sorted/);
+    await text(page.locator('#panel'), /The stock money/);
     assert.equal(await page.evaluate(() => document.activeElement?.dataset.sec), 'healthcare');
     assert.match(await page.locator('#view-m1 [data-sec="healthcare"]').getAttribute('aria-label'), /^Healthcare: 11\.1% of the stock money, 40\.0% in the total-world fund$/);
   });
@@ -187,7 +192,7 @@ try {
     await pick(page, 'financials');
     await page.locator('#present').click();
     assert.deepEqual((await page.locator('#rail button').allInnerTexts()).slice(0, 2), ["The household's sectors", 'Beside the total-world fund']);
-    assert.equal(await page.locator('#notes').innerText(), 'Each bar is a share of the stock money, split by the fund it comes from.');
+    assert.equal(await page.locator('#notes').innerText(), 'Each bar is a share of the stock money, split by the holding it comes from.');
     assert.deepEqual(await picked(page), []);
     assert.ok((await rows(page)).every(r => r.mark === null), 'step 1: the household alone');
     await until(async () => !/Furthest/.test(await page.locator('#panel').innerText()), 'the panel without the comparison');
@@ -252,7 +257,7 @@ try {
     await X.page.locator('#view-m1 [data-cmp="VTI"]').click();
     await until(async () => (await rows(X.page))[0].cc === '44.0%' && (await rows(X.page))[0].mark > 0.95, 'the mark at 44%');
     assert.deepEqual((await rows(X.page)).map(r => r.bar), before.map(r => r.bar));
-    assert.match(await text(X.page.locator('#panel'), /Furthest from the total U\.S\. fund/), /\n27\.0% of the household has no sector yet\./);
+    assert.match(await text(X.page.locator('#panel'), /Furthest from the total U\.S\. fund/), /\n10\.0% of the household has no sector yet\./);
     await clean(X);
   });
 
@@ -270,7 +275,7 @@ try {
     assert.equal(got.length, 12);
     assert.ok(got.every(r => r.mark === null && r.cc === ''), 'no marks, no figures');
     assert.equal(got[0].hh, pct(55000 / 105000)); assert.ok(got[0].bar > 0.5);
-    assert.doesNotMatch(await text(X.page.locator('#panel'), /Stock money, sorted/), /Furthest|total-world|NaN/);
+    assert.doesNotMatch(await text(X.page.locator('#panel'), /The stock money/), /Furthest|total-world|NaN/);
     await pick(X.page, 'technology');
     assert.doesNotMatch(await text(X.page.locator('#panel'), /^Technology/), /total-world|NaN/);
     await X.page.locator('#present').click();
@@ -356,11 +361,11 @@ try {
     await text(X.page.locator('#view-m1'), rx(NONE));
     assert.equal(await X.page.locator('#view-m1 [data-sec], #view-m1 [data-cmp]').count(), 0, 'no empty frame');
     assert.equal(await X.page.locator('#present').isVisible(), false);
-    await text(X.page.locator('#panel'), /Stock money, sorted/);
+    await text(X.page.locator('#panel'), /The stock money/);
     await X.page.waitForTimeout(300);   // the comparison has settled: still nothing
     const all = `${await X.page.locator('#view-mix').innerText()} ${await X.page.locator('#panel').innerText()}`;
     assert.doesNotMatch(all, /NaN|Infinity|undefined|Furthest|total-world/);
-    assert.match(all, /of the household's \$43,000\. Bonds and cash are left out\./);
+    assert.match(all, /of the household's \$43,000\. Bonds, cash and the rest are left out\./);
     await X.page.keyboard.press('PageDown');
     await X.page.locator('#tab-look').click();
     assert.equal(await X.page.locator('#present').isVisible(), true);
@@ -369,7 +374,7 @@ try {
 
   await step('money that couldn\'t be read is named and sized, and never called no stock', async () => {
     const X = await open();
-    await look(X.page, annuity);
+    await look(X.page, pooled);
     await toMix(X.page);
     const said = "$250,000 of this household couldn't be read, so it isn't counted here.";
     await text(X.page.locator('#panel'), rx(said));
@@ -382,6 +387,43 @@ try {
     await text(X.page.locator('#panel'), rx(said));
     assert.doesNotMatch(await X.page.locator('#view-m1').innerText(), /holds no stock/);
     assert.equal(await X.page.locator('#present').isVisible(), false);
+    // marked Other by hand, it isn't stock, and nobody failed to read it
+    await X.page.locator('#holdings').click();
+    await X.page.locator('[data-act="restart"]').click();
+    await look(X.page, annuity);
+    await toMix(X.page);
+    assert.doesNotMatch(await text(X.page.locator('#panel'), /of the household's \$350,000\. Bonds, cash and the rest are left out\./), /couldn't be read/);
+    await clean(X);
+  });
+
+  await step('a comparison that couldn\'t be read is asked for again when the tab is next opened, and not while presenting', async () => {
+    let down = true, asks = 0;
+    const X = await open({ routes: [['**/h/M2.json', r => { asks++; return down ? r.abort() : r.continue(); }]] }), p = X.page;
+    await look(p, plain);
+    await until(() => asks === 1, 'the first read');
+    await p.waitForTimeout(300);
+    await toMix(p);
+    await text(p.locator('#view-m1'), rx(MISSING));
+    assert.equal(asks, 2, 'opened: asked for again');
+    await p.locator('#present').click();
+    for (let i = 1; i < 4; i++) { await p.keyboard.press('PageDown'); await until(async () => await current(p) === i && await settled(p), `step ${i + 1}`); }
+    await p.keyboard.press('Escape');
+    assert.equal(asks, 2, 'and not while presenting');
+    await p.locator('#tab-costs').click();
+    down = false;
+    await p.locator('#tab-mix').click();   // on the part it was left on
+    await p.locator('#parts [data-part="m1"]').click();
+    await marksIn(p);
+    assert.equal(await p.locator('#view-m1').getByText(MISSING).isVisible(), false);
+    assert.match(await sourced(p), /Compared with VT/);
+    await p.locator('#parts [data-part="m2"]').click();
+    await both(p);
+    await p.locator('#parts [data-part="m1"]').click();
+    await p.locator('#tab-costs').click();
+    await toMix(p);
+    await marksIn(p);
+    assert.equal(asks, 3, 'once it is in, it is not asked for again');
+    assert.equal(X.log.asked.filter(u => /\/h\/M3\.json/.test(u)).length, 1, 'nor was the one that was in');
     await clean(X);
   });
 
@@ -446,20 +488,15 @@ try {
       assert.deepEqual(bad, [], `${width}x${height}`);
       assert.deepEqual(await farShown(X.page), { rows: height > 512 ? 6 : 4, scrolls: false }, `the panel at ${width}x${height}`);
     }
-    // on the shortest windows, and not presenting, the fourth row and the note can still be reached
+    // on the shortest windows, and not presenting, the list gives up a row before the note under it is cut
     for (const height of [512, 460]) {
       await X.page.setViewportSize({ width: 911, height });
       for (const id of ['m1', 'm2', 'm3']) {
         await X.page.locator(`#parts [data-part="${id}"]`).click();
         await X.page.waitForTimeout(400);   // the panel's fade
-        assert.equal((await farShown(X.page)).rows, 4, `${id} at 911x${height}`);
-        const b = await X.page.locator('#panel').boundingBox();
-        await X.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-        for (const [q, by] of [['.rows.far > div:nth-child(4)', 60], ['.src', 400]]) {
-          await X.page.mouse.wheel(0, by);
-          await X.page.waitForTimeout(150);
-          assert.equal(await X.page.evaluate(q => { const p = document.getElementById('panel').getBoundingClientRect(), r = document.querySelector(`#panel ${q}`).getBoundingClientRect(); return r.height > 0 && r.top >= p.top - 1 && r.bottom <= p.bottom + 1; }, q), true, `${q} in ${id} at 911x${height}`);
-        }
+        const { rows, scrolls } = await farShown(X.page);
+        assert.ok(rows >= 2 && rows <= 4, `${rows} rows in ${id} at 911x${height}`);
+        assert.equal(scrolls, false, `${id} at 911x${height}`);
       }
     }
     await clean(X);
@@ -489,7 +526,7 @@ try {
     assert.equal(await p.locator('#view-m2 h2').innerText(), `${pct(inGroup(M, 'us'), 0)} of the stock money is in U.S. companies.`);
     assert.equal(await p.locator('#view-m2 h2 b').innerText(), pct(inGroup(M, 'us'), 0));
     assert.equal(await p.locator('#view-m2 .lead').innerText(), 'The same regions in both columns, in the same order. Lines that spread apart show where the total-world fund holds more.');
-    assert.equal(await p.locator('#view-m2 .under').innerText(), `How the groups are drawn. Developed Asia is Hong Kong, Korea, Macau, Singapore and Taiwan; index providers differ on Korea and Taiwan. Israel is counted in Africa & Middle East. ${pct(share(M, 'region', UN))} of the household's stock money has no country yet.`);
+    assert.equal(await p.locator('#view-m2 .under').innerText(), `How the groups are drawn. Developed Asia is Hong Kong, Korea, Macau, Singapore and Taiwan; index providers differ on Korea and Taiwan. Israel is counted in Africa & Middle East. ${pct(share(M, 'region', UN))} of the household's stock money couldn't be placed in a region yet.`);
   });
 
   await step('both columns list the regions in the same order: developed, emerging, then U.S.', async () => {
@@ -611,7 +648,7 @@ try {
     assert.equal(c.mine.blocks.length, 12); assert.equal(c.mine.labels.length, 11, 'under 0.5% unsorted has no label of its own');
     const all = `${await X.page.locator('#view-m2').innerText()} ${await X.page.locator('#panel').innerText()} ${await X.page.locator('#view-m2 svg[role="img"]').getAttribute('aria-label')}`;
     assert.doesNotMatch(all, /total-world|Total world\n|both columns|Lines that spread|Furthest|NaN|undefined/);
-    assert.match(all, /0\.4% of the household's stock money has no country yet\./);
+    assert.match(all, /0\.4% of the household's stock money couldn't be placed in a region yet\./);
     assert.deepEqual(await crowded(X.page), []);
     // it stands clear of both edges rather than against one
     const at = await X.page.evaluate(() => { const s = document.querySelector('#view-m2 .pic').getBoundingClientRect(), b = document.querySelector('#view-m2 [data-region] rect').getBoundingClientRect(); return (b.x + b.width / 2 - s.x) / s.width; });
@@ -663,7 +700,7 @@ try {
     await seen(bonds, async (p, t) => { assert.match(t, rx(NONE)); assert.equal(await p.locator('#view-m2 svg, #view-m2 [data-cmp]').count(), 0); });
     await seen(allUs, async (p, t, c) => {
       assert.match(t, /100% of the stock money is in U\.S\. companies\./);
-      assert.deepEqual(c.mine.blocks.map(b => b.k), ['us']); assert.doesNotMatch(t, /no country yet/);
+      assert.deepEqual(c.mine.blocks.map(b => b.k), ['us']); assert.doesNotMatch(t, /couldn't be placed/);
       assert.deepEqual(c.mine.labels.map(l => l.k), c.theirs.labels.map(l => l.k).filter(k => k !== UN));
       assert.match(await p.locator('#panel').innerText(), /United States\n+0%\n+\$0 of the stock money\./);
     });
@@ -680,14 +717,24 @@ try {
     await seen(mystery, async (p, t, c) => {
       assert.match(t, /60% of the stock money is in U\.S\. companies\./);
       assert.deepEqual(c.mine.labels.filter(l => l.k === UN).map(l => l.fig), ['40.0%']);
-      assert.match(t, /40\.0% of the household's stock money has no country yet\./);
+      assert.match(t, /40\.0% of the household's stock money couldn't be placed in a region yet\./);
       assert.equal(c.lines[UN], undefined);
+      // far more unsorted than the comparison: nothing says which of them holds more of a region
+      assert.equal(await p.locator('#view-m2 .lead').innerText(), 'The same regions in both columns, in the same order, joined by lines. What has no region yet is in grey, without lines.');
+      assert.doesNotMatch(await text(p.locator('#panel'), rx("40% of the stock money has no region yet, so its regions aren't ranked against the total-world fund.")), /Furthest/);
+      await p.locator('#present').click();
+      await p.keyboard.press('PageDown');
+      assert.equal(await p.locator('#notes').innerText(), 'The lines join the same regions on both sides. What has no region yet is in grey.');
+      await until(() => settled(p), 'the step to settle');
+      await text(p.locator('#panel'), /aren't ranked against/);
+      await p.keyboard.press('Escape');
+      await both(p);
     });
     await seen(lost, async (p, t, c) => {
       assert.match(t, /None of the stock money could be sorted yet\./);
       assert.deepEqual([c.mine.blocks.map(b => b.k), c.mine.labels.map(l => l.fig), c.theirs], [[UN], ['100.0%'], undefined]);
       assert.doesNotMatch(t, /both columns|placed where|\b0\.0%/);
-      assert.match(await p.locator('#panel').innerText(), /Stock money, sorted/);
+      assert.match(await p.locator('#panel').innerText(), /The stock money/);
     });
   });
 
@@ -768,7 +815,7 @@ try {
 
   await step('Present steps through all three parts with → / Space / Page Down and back with ← / Page Up; Full view and Esc work', async () => {
     const X = await open({ viewport: { width: 911, height: 512 } }), p = X.page;   // the shortest sheet, where the panel has least room
-    await look(p, main);
+    await look(p, wordy);
     await toMix(p);
     await marksIn(p);
     await p.locator('#present').click();
@@ -778,7 +825,9 @@ try {
       assert.deepEqual([await current(p), await part(p)], [i, id]);
       assert.ok((await p.locator('#notes').innerText()).length > 20, 'with its caption');
       await p.waitForTimeout(220);   // the panel's fade
-      assert.equal((await farShown(p)).scrolls, false, `the whole panel shows at step ${i + 1}`);
+      const { rows, scrolls } = await farShown(p);
+      assert.equal(scrolls, false, `the whole panel shows at step ${i + 1}`);
+      assert.equal(rows > 0, [1, 3, 4, 5].includes(i), `and what is furthest, at step ${i + 1}`);
     };
     await at(0, 'm1');
     for (const [i, key, id] of [[1, 'ArrowRight', 'm1'], [2, 'Space', 'm2'], [3, 'PageDown', 'm2'], [4, 'ArrowRight', 'm3'], [5, 'Space', 'm3']]) {
@@ -805,10 +854,10 @@ try {
 
   await step('the comparison comes in while presenting: its steps join the rail, and the step showing stays as it is', async () => {
     const frameOf = page => page.evaluate(() => ['sheet', 'notes', 'rail'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(' '); }));
-    await Promise.all([[1720, 1440], [1080, 700]].map(async ([width, height]) => {
+    await Promise.all([[1720, 1440, plain], [1080, 700, plain], [1080, 700, mystery]].map(async ([width, height, path]) => {
       const wait = [];
       const X = await open({ viewport: { width, height }, routes: [[/\/h\/M[23]\.json$/, r => { wait.push(r); }]] }), p = X.page;
-      await look(p, plain);
+      await look(p, path);
       await toMix(p);
       await p.locator('#present').click();
       assert.deepEqual(await rail(p), [RAIL[0], RAIL[2], RAIL[4], RAIL[5]]);
@@ -830,7 +879,7 @@ try {
     }));
     // Sectors: the tickers its marks will cross stay until their step
     const S = await open({ routes: [[/\/h\/M[23]\.json$/, r => { held.push(r); }]] }), held = [], shown = () => S.page.locator('#view-m1 .sb b:not(.gone)').allInnerTexts();
-    await look(S.page, await save('crossed.json', household([row('h1', 'USF', 60000), row('h2', 'AAPL', 60000), row('h3', 'TSM', 30000)])));   // VT's mark crosses USF in Not yet sorted
+    await look(S.page, await save('crossed.json', household([row('h1', 'AAPL', 60000), row('h2', 'USF', 40000)])));   // VT's mark crosses AAPL in Technology
     await toMix(S.page);
     await S.page.locator('#present').click();
     await S.page.waitForTimeout(250);
@@ -841,7 +890,7 @@ try {
     assert.deepEqual(await shown(), tickers);
     await S.page.keyboard.press('PageDown');
     await until(() => settled(S.page), 'the marks');
-    assert.deepEqual(await shown(), tickers.slice(0, -1), 'a mark takes the place of the ticker it crosses');
+    assert.deepEqual(await shown(), tickers.slice(1), 'a mark takes the place of the ticker it crosses');
     await clean(S);
     // while a step runs: it settles first
     const wait = [];
@@ -1010,6 +1059,55 @@ try {
     ]);
   });
 
+  await step('half the money in a fund with countries and no sectors or sizes: it is said, and nothing it could make false is ranked', async () => {
+    const G = await engine(HALF), X = await open({ init: stubPrint }), p = X.page, panel = p.locator('#panel');
+    const none = m => (m.usNoStyle + m.small + m.intl.N) / m.stock, whole = v => pct(v, 0), out = m => (m.intl.L + m.intl.M + m.intl.S + m.intl.N) / m.stock;
+    const says = { m1: `${whole(share(G, 'sector', UN))} of the stock money has no sector yet, so its sectors aren't ranked against the total-world fund.`,
+      m3: `${whole(none(G))} of the stock money has no size or style yet, so its sizes and styles aren't ranked against the total-world fund.` };
+    const further = `International is another ${whole(out(G))}; ${whole(G.intl.N / G.stock)} of the stock money has no size yet.`;
+    await look(p, half);
+    await toMix(p);
+    await marksIn(p);
+    assert.equal(await p.locator('#view-m1 h2').innerText(), '53% of the stock money has no sector yet.');
+    assert.equal(await p.locator('#view-m1 h2 b').innerText(), '53%');
+    const top = await text(panel, rx(says.m1));
+    assert.doesNotMatch(top, /Furthest|of the household has/); assert.match(top, /\n10\.0% of the total-world fund has no sector yet\./);
+    await p.locator('#view-m1 [data-cmp="VTI"]').click();
+    await text(panel, /aren't ranked against the total U\.S\. fund\./);
+    await p.locator('#view-m1 [data-cmp="VT"]').click();
+    for (const [width, height] of [[1720, 1440], [1920, 1080], [1366, 768], [1280, 720], [911, 512]]) {
+      await p.setViewportSize({ width, height });
+      for (const [id, said] of [['m1', rx(says.m1)], ['m2', /Furthest from the total-world fund/], ['m3', rx(says.m3)]]) {
+        await p.locator(`#parts [data-part="${id}"]`).click();
+        await text(panel, said);
+        await p.waitForTimeout(250);   // the panel's fade
+        assert.equal((await farShown(p)).scrolls, false, `the whole panel shows on ${id} at ${width}x${height}`);
+        if (id === 'm3') assert.match(await panel.innerText(), rx(further));
+      }
+    }
+    // the same in Present, on the shortest sheet
+    await p.locator('#parts [data-part="m1"]').click();
+    await p.locator('#present').click();
+    for (let i = 0; i < 6; i++) {
+      if (i) await p.keyboard.press('PageDown');
+      await until(async () => await current(p) === i && await settled(p), `step ${i + 1}`);
+      await p.waitForTimeout(220);
+      const t = await panel.innerText();
+      assert.equal(/Furthest/.test(t), i === 3, `step ${i + 1}`); assert.equal(/aren't ranked/.test(t), [1, 4, 5].includes(i), `step ${i + 1}`);
+      assert.equal((await farShown(p)).scrolls, false, `the whole panel shows at step ${i + 1}`);
+    }
+    assert.match(await p.locator('#notes').innerText(), /so they are shown by size alone, where it is known\.$/);
+    await p.keyboard.press('Escape');
+    // and on paper
+    await p.locator('#print').click();
+    await until(async () => (await p.evaluate(() => window.__printed)) === 1, 'the print');
+    const { got } = await onPaper(p);
+    assert.match(got[0].panel, rx(says.m1)); assert.match(got[1].panel, /Furthest/); assert.match(got[2].panel, rx(says.m3)); assert.match(got[2].panel, rx(further));
+    assert.deepEqual(got.map(g => [g.cut, g.over]), got.map(() => [[], [0, 0]]));
+    await clean(X);
+  });
+
+  const COVERAGE = /^Coverage: the share of a fund's holdings known to be stock, bonds, cash or another kind of asset\. Partial: /m;
   await step('the Sources drawer on Mix: the comparison fund and its date, how each part is worked out, and what is left unsorted', async () => {
     const wait = [];
     const X = await open({ routes: [['**/h/M2.json', r => { wait.push(r); }]] }), p = X.page, d = p.locator('#drawer');
@@ -1024,7 +1122,7 @@ try {
     for (const r of wait) await r.continue();
     await text(note, /^Comparison: Sample Total World Fund \(VT\), holdings as of Sep 30, 2026\./);
     const notes = (await d.locator('.dr-note').allInnerTexts()).join('\n');
-    for (const said of [/^Sectors: .*set the sector of about 175 companies by its own judgment \(last reviewed December 2026\)\./m, /^Regions: .*Korea and Taiwan count as developed Asia.*Israel.*Africa & Middle East/m, /^Size & style: .*A\.A\.I\.'s own calculation from annual reports filed with the SEC/m, /^Not yet sorted: /m, /^Coverage: /m, /Compared with VT, holdings as of Sep 30, 2026\.$/m]) assert.match(notes, said);
+    for (const said of [/^Sectors: .*set the sector of about 175 companies by its own judgment \(last reviewed December 2026\)\./m, /^Regions: .*Korea and Taiwan count as developed Asia.*Israel.*Africa & Middle East/m, /^Size & style: .*A\.A\.I\.'s own calculation from annual reports filed with the SEC/m, /^Not yet sorted: /m, COVERAGE, /Compared with VT, holdings as of Sep 30, 2026\.$/m]) assert.match(notes, said);
     await p.keyboard.press('Escape');
     await d.waitFor({ state: 'hidden' });
     assert.equal(await p.evaluate(() => document.activeElement?.id), 'sources');
@@ -1038,6 +1136,7 @@ try {
     assert.doesNotMatch(await sourced(p), /Compared/, 'and is this tab\'s alone');
     await p.locator('#sources').click();
     assert.doesNotMatch(await d.innerText(), /Size & style|Comparison/);
+    assert.match((await d.locator('.dr-note').allInnerTexts()).join('\n'), COVERAGE, 'the same on every tab');
     await clean(X);
     const N = await open();
     await look(N.page, bonds);

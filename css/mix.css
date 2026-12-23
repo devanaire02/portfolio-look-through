@@ -7,7 +7,7 @@
 .mxv{--g1:#6b4912;--g2:#a5792c;--g3:#cba75f;display:flex;flex-direction:column;gap:clamp(.7rem,2cqh,1.4rem);min-height:100%;padding:clamp(0rem,1cqh,.8rem) 0 1.2rem}
 .mxv>*{flex:none}
 .mxv h2 b{font-weight:500}
-.mxv .lead{font-size:clamp(1rem,2.3cqh,1.2rem);margin-top:clamp(.3rem,1cqh,.6rem);max-width:66ch}
+.mxv .lead{font-size:clamp(1rem,2.3cqh,1.2rem);margin-top:clamp(.3rem,1cqh,.6rem);max-width:66ch}.mxv .ask{display:inline-block}   /* what to click keeps to one line */
 @container (max-height:600px){.mxv .lead{display:none}}
 .mxv .cx{opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility .4s,left .4s var(--ease)}
 .mxv.in .cx{opacity:1;visibility:visible}
@@ -95,9 +95,10 @@
 .sas .pic svg.tight .tot,.sas .pic svg.tight .fig{font-size:1.25rem}.sas .pic svg.tight .cf{font-size:.8rem}
 .sas .pic svg .tk{font-weight:600;fill:#fffdf8;pointer-events:none}
 
-/* the panel */
-@container (max-height:460px){.panel .rows.far div:nth-child(n+5){display:none}}   /* six rows wherever they fit; four on the shortest panel */
-@container (max-height:300px){   /* Present on the shortest sheet: three, closed up, so the note under them still shows */
+/* the panel. The list gives way to what is said around it: a row there is no room for goes to a second column, out of sight. */
+.panel .rows.far{flex:0 1 auto;min-height:2.6rem;display:flex;flex-flow:column wrap;overflow:hidden}.panel .rows.far div{flex:none;width:100%}
+@container (max-height:460px){.panel .rows.far div:nth-child(n+5){display:none}}   /* six rows wherever they fit; at most four on the shortest panel */
+@container (max-height:300px){   /* Present on the shortest sheet: at most three, closed up, so the note under them still shows */
   .presenting .panel .rows.far{margin-top:0}.presenting .panel .rows.far div:nth-child(n+4){display:none}.presenting .panel .rows.far small{line-height:1.2}
   .presenting .panel h3:has(+.far){margin-top:.25rem;padding-top:.25rem}.presenting .panel .far+.src{padding-top:.2rem}
 }

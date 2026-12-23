@@ -25,6 +25,7 @@ export const CELLS = ['LV', 'LB', 'LG', 'MV', 'MB', 'MG', 'SV', 'SB', 'SG'];
 const NC = 'not_classified';
 const KNOWN = ['cash', 'us_stock', 'intl_stock', 'bond', 'other'];   // asset types that are read
 const TINY = 1e-7;   // dollars: what is left of a sum after rounding, not money
+const SPECK = 1e-5;  // of a fund: two shares of its file, each rounded on its own, can be this far apart and be the same
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const total = parts => parts.reduce((t, [, usd]) => t + usd, 0);
 
@@ -99,7 +100,7 @@ export function mix(h, res, docs, lib) {
     if (v) v.usd += usd; else e.via.push({ id, usd });
   };
 
-  // Dollars this page can't say are stock or not.
+  // Dollars this page can't say are stock or not. A holding marked Other by hand is said not to be.
   const unread = (id, usd) => put(out, 'unread', id, usd);
 
   // One holding's stock, sorted into every box.
@@ -126,7 +127,7 @@ export function mix(h, res, docs, lib) {
       add(hold.id, value, p.c === 'US' ? value : 0, fromPositions([p], lib));
       continue;
     }
-    if (r?.kind === 'trust' || r?.kind === 'bond' || r?.kind === 'cash') continue;
+    if (r?.kind === 'trust' || r?.kind === 'bond' || r?.kind === 'cash' || (r?.kind === 'other' && r.by === 'you')) continue;
     const doc = r?.kind === 'fund' ? docs?.get(r.series) ?? r.doc : null;
     if (!doc) { unread(hold.id, value); continue; }
 
@@ -142,7 +143,10 @@ export function mix(h, res, docs, lib) {
     if (listed > part) positions = positions.map(p => ({ ...p, usd: p.usd * part / listed }));   // all scaled alike
     for (const p of positions) addCompany(p, hold.id, p.usd);
     // With no U.S. / international split at all, U.S. dollars are the positions known to be U.S.
-    const us = Math.min(stock, !totals && !said ? positions.reduce((t, p) => t + (p.c === 'US' ? p.usd : 0), 0) : saidUs);
+    let us = Math.min(stock, !totals && !said ? positions.reduce((t, p) => t + (p.c === 'US' ? p.usd : 0), 0) : saidUs);
+    // North America is the U.S. and Canada: a speck more than the U.S. is rounding, not money in Canada.
+    const na = totals ? Math.min(stock, stock * num(doc.x.region?.north_america)) : 0;
+    if (na > us && na - us < SPECK * value) us = na;
     add(hold.id, stock, us, totals ? fromTotals(doc.x, positions, stock, us) : fromPositions(positions, lib));
 
     const known = KNOWN.reduce((t, k) => t + Math.max(0, num(long?.[k])), 0);

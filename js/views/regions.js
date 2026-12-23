@@ -4,12 +4,12 @@
 //
 // A full column is all of the stock money, on one scale in both. The groups run developed, emerging, then the United
 // States, and the regions inside a group by the household's share, so nothing of the household's moves when the
-// comparison arrives or another is chosen. Money with no country yet is a grey block at the foot, with no lines to
+// comparison arrives or another is chosen. Money in no region yet is a grey block at the foot, with no lines to
 // it. In Present the household comes first; then the lines draw across, and the second column fades in after them.
 // There the caption stands in for the lead (css/mix.css).
 import { usd, esc } from '../format.js';
 import { REGIONS, GROUPS, share } from '../engine/mix.js';
-import { UN, wait, rem, svgEl, bringUp, presenting, cmpOf, cmpName, cmpControl, cmpMissing, missNote, onCompare, syncCompare, shr, headShr, unbroken, frame, farRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
+import { UN, wait, rem, svgEl, bringUp, presenting, cmpOf, cmpName, cmpControl, cmpMissing, missNote, onCompare, syncCompare, shr, headShr, cap, unbroken, frame, farRows, unranked, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
 
 const DRAW = 1800, FADE = 460;   // the lines drawing across (css: .seq), and a little longer than the comparison's fade
 const NARROW = 46;               // rem: in a narrower picture the small regions of a group share a label
@@ -17,7 +17,6 @@ const SMALL = 0.02;              // small: under this in both columns
 const NAMED = 0.005;             // unsorted money under this has no label; the sentence under the picture gives it
 const HEADS = { VT: 'Total world', VTI: 'Total U.S.' };
 const nameOf = k => REGIONS[k] || 'Not yet sorted';
-const cap = s => s[0].toUpperCase() + s.slice(1);
 const sum = a => a.reduce((t, v) => t + v, 0);
 const group = Object.fromEntries(GROUPS.map(g => [g.key, g]));
 
@@ -55,7 +54,7 @@ export function create(el, ctx) {
   el.innerHTML = `<div class="mxv rgn">${frame('Regions', headline, sorted ? '&nbsp;' : '')}
     ${sorted ? `<div class="ctl"><div class="trio">${trio}</div>${cmpControl(ctx)}</div>${cmpMissing}` : ''}
     <div class="pic"></div>
-    <p class="under"><b>How the groups are drawn.</b> Developed Asia is Hong Kong, Korea, Macau, Singapore and Taiwan; index providers differ on Korea and Taiwan. Israel is counted in Africa &amp; Middle East.${mine(UN) ? ` ${esc(shr(mine(UN)))} of the household's stock money has no country yet.` : ''}</p></div>`;
+    <p class="under"><b>How the groups are drawn.</b> Developed Asia is Hong Kong, Korea, Macau, Singapore and Taiwan; index providers differ on Korea and Taiwan. Israel is counted in Africa &amp; Middle East.${mine(UN) ? ` ${esc(shr(mine(UN)))} of the household's stock money couldn't be placed in a region yet.` : ''}</p></div>`;
   const root = el.firstElementChild, pic = root.querySelector('.pic');
 
   // ----- drawing -----
@@ -65,7 +64,7 @@ export function create(el, ctx) {
     const c = other(), name = cmpName(ctx);
     root.classList.toggle('alone', alone());
     root.querySelector('.lead').innerHTML = alone() ? 'Each block is a share of the stock money, placed where the company is based.'
-      : unbroken(`<span class="cx">The same regions in both columns, in the same order. Lines that spread apart show where the ${name} holds more.</span>`);
+      : unbroken(`<span class="cx">The same regions in both columns, in the same order${unranked(ctx, 'region') ? ', joined by lines. What has no region yet is in grey, without lines.' : `. Lines that spread apart show where the ${name} holds more.`}</span>`);
     if (c) for (const d of root.querySelectorAll('[data-group]')) d.querySelector('small').innerHTML = `${esc(shr(inGroup(c, d.dataset.group)))} in <span class="full">the ${name}</span><span class="tick">${ctx.choice.key}</span>`;
   }
 
@@ -201,16 +200,21 @@ export function create(el, ctx) {
     const big = cap(headShr(abroad(m)));   // whole percents here: the group figures, rounded each on its own, can add to a tenth more or less
     return `<p class="k">Outside the United States</p><p class="big${big.length > 5 ? ' sm' : ''}">${big}</p>
       <p class="say">${usd(out)} of the stock money.${c ? unbroken(` The ${cmpName(ctx)} holds <b>${headShr(abroad(c))}</b>.`) : ''}</p>
-      ${missNote(ctx)}${c ? farRows(ctx, Object.keys(REGIONS).map(k => [REGIONS[k], mine(k), of(c, k)])) : ''}${smallNote(note, unreadNote(ctx))}`;
+      ${missNote(ctx)}${c ? farRows(ctx, 'region', Object.keys(REGIONS).map(k => [REGIONS[k], mine(k), of(c, k)])) : ''}${smallNote(note, unreadNote(ctx))}`;
   }
 
   onCompare(el, ctx, () => { paint(false); ctx.setPanel(panel()); });
 
   // ----- the contract -----
-  const steps = coming => [
-    { name: 'Where the companies are', say: 'Each block is a share of the stock money, placed where the company is based.' },
-    ...(other() || (sorted && coming) ? [{ name: `Beside the ${cmpName(ctx)}`, say: `Follow the lines across: a band that widens is a region the ${cmpName(ctx)} holds more of.` }] : []),
-  ];
+  // or: what a step says while the comparison is on its way, when that turns out not to hold; the caption keeps its room.
+  const steps = coming => {
+    const wider = `Follow the lines across: a band that widens is a region the ${cmpName(ctx)} holds more of.`;
+    const beside = unranked(ctx, 'region') ? { say: 'The lines join the same regions on both sides. What has no region yet is in grey.', or: wider } : { say: wider };
+    return [
+      { name: 'Where the companies are', say: 'Each block is a share of the stock money, placed where the company is based.' },
+      ...(other() || (sorted && coming) ? [{ name: `Beside the ${cmpName(ctx)}`, ...beside }] : []),
+    ];
+  };
   return {
     render() { paint(true); fresh = true; },
     relayout() {

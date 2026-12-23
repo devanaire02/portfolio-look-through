@@ -71,7 +71,7 @@ loaded.catch(() => {});
 // looked: the household, resolutions and holdings documents from the last Look through.
 // look: what the Look-through tab draws from them ({ ctx, views, part }), or null.
 // mix: the Mix tab ({ ctx, views, part, p }), or null; p, once its comparison funds have been asked for, settles when
-// they are in or have failed.
+// they are in or have failed, and is null again after a failure.
 // costs: the Costs tab ({ ctx, view }), or null.
 // taxIn: the Taxes & location tab's figures for the household looked through ({ look, p, ctx, parts, failed }), asked
 // for as soon as it is looked through; ctx and parts once they are in.
@@ -156,7 +156,7 @@ function show(name) {
 
 // Opens a tab with its view showing whole and its panel set.
 function openTab(name) {
-  if (name === 'mix') { show('mix'); showMixPart(state.mix.part); wholeMix(state.mix.part); return; }
+  if (name === 'mix') { readCompare(); show('mix'); showMixPart(state.mix.part); wholeMix(state.mix.part); return; }
   if (name === 'costs') { show('costs'); wholeCosts(); return; }
   if (name === 'taxes') { taxesReady(); show('taxes'); openTaxes(); return; }
   show('look');
@@ -211,12 +211,12 @@ const presenter = createPresenter({
 });
 
 // On the Mix tab the caption keeps the height of its part's longest one, counting the step a comparison that isn't there
-// adds or would have added. A line more or less would change the sheet's size, and the part's picture with it, from one
-// step to the next, or as the comparison comes in or fails.
+// adds or would have added, and what a step said before the comparison was in. A line more or less would change the
+// sheet's size, and the part's picture with it, from one step to the next, or as the comparison comes in or fails.
 function holdCaption(part) {
   const n = $('notes'), said = n.textContent, say = t => { n.innerHTML = unbroken(esc(t)); };
   n.style.minHeight = '';
-  const tall = Math.max(...state.mix.views[part].beats(!cmpOf(state.mix.ctx)).map(b => { say(b.say); return n.getBoundingClientRect().height; }));
+  const tall = Math.max(...state.mix.views[part].beats(!cmpOf(state.mix.ctx)).flatMap(b => (b.or ? [b.say, b.or] : [b.say])).map(t => { say(t); return n.getBoundingClientRect().height; }));
   say(said);
   n.style.minHeight = `${Math.ceil(tall)}px`;
 }
@@ -288,8 +288,9 @@ function mountLook(household, res, docs) {
 }
 
 // ----- the Mix tab -----
-// Drawn at once from the household. The comparison funds are asked for as soon as a household is looked through:
-// plain reads of the library's own files, with nothing about the household in them.
+// Drawn at once from the household. The comparison funds are asked for as soon as a household is looked through, and
+// again when the tab is opened after one couldn't be read: plain reads of the library's own files, with nothing about
+// the household in them.
 function mountMix() {
   const look = state.look.ctx;
   const ctx = { ...look, mix: mix(look.h, look.res, look.docs, lib), cmp: null, choice: compare,
@@ -301,11 +302,13 @@ function mountMix() {
 }
 
 function readCompare() {
-  const M = state.mix;
+  const M = state.mix, had = M?.ctx.cmp;
   if (!M || M.p) return;
-  M.p = readCmp(lib).then(cmp => {
+  if (M.ctx.cmpFailed) M.ctx.cmp = null;   // on its way once more
+  M.p = readCmp(lib, had).then(cmp => {
     if (state.mix !== M) return;   // Start over, or another household, while they were on their way
     M.ctx.cmp = cmp;
+    if (!cmp.VT || !cmp.VTI) M.p = null;   // asked for again when the tab is next opened
     if (state.screen !== 'mix') return;   // a part not on screen draws them when it is shown
     setFoot(mixFootLine(M.ctx));
     fillMixSources(M.ctx);

@@ -147,8 +147,8 @@ export function mixNotes(ctx) {
     ...(c ? [`Comparison: ${of}. As with the household, only its stocks are counted.`] : ctx.mix.stock ? [ctx.cmpFailed ? CMP_MISSING : 'The comparison fund is still being read.'] : []),
     'Sectors: each company is in one of 11 sectors. A company that files with the SEC is sorted by the industry code it files under, and any other by its industry on Wikidata. A.A.I. set the sector of about 175 companies by its own judgment (last reviewed December 2026).',
     'Regions: a company is placed by the country it is based in, not by where it does business. Korea and Taiwan count as developed Asia. Israel is counted in Africa & Middle East, which is grouped here with the emerging markets.',
-    "Size & style: the largest companies that together make up the first 70% of their market's value, U.S. or international, are large, the next 20% mid-size, and the rest small. U.S. companies of each size are then ranked by their price against earnings, book value, sales, cash flow and dividends, and by how fast the business has grown, and split into thirds: value, blend and growth. This is A.A.I.'s own calculation from annual reports filed with the SEC.",
-    "Not yet sorted: money in a company whose sector or country isn't known is shown as not yet sorted, never spread over the rest. What has no size or style is listed under the grid.",
+    "Size & style: the largest companies that together make up the first 70% of their market's value, U.S. or international, are large, the next 20% mid-size, and the rest small. Companies that file annual reports with the SEC are then ranked within their size by their price against earnings, book value, sales, cash flow and dividends, and by how fast the business has grown, and split into thirds: value, blend and growth. Styles are A.A.I.'s own calculation from annual reports filed with the SEC.",
+    "Not yet sorted: money in a company whose sector or region isn't known is shown as not yet sorted, never spread over the rest. What has no size or style is listed under the grid.",
   ];
 }
 
@@ -231,7 +231,7 @@ function lookBody(ctx, notes, foot) {
             <td>${asof}</td><td class="so">${src}</td><td class="r">${cov}</td><td>${fl}</td></tr>`;
         }).join('')}</tbody>
       </table>
-      ${["Coverage: the share of a fund's holdings that could be sorted. Partial: part of the fund sits in derivatives or isn't listed line by line. Older filing: a newer list of holdings may exist.",
+      ${["Coverage: the share of a fund's holdings known to be stock, bonds, cash or another kind of asset. Partial: part of the fund sits in derivatives or isn't listed line by line. Older filing: a newer list of holdings may exist.",
         ...notes, foot].map(n => `<p class="dr-note">${esc(n)}</p>`).join('')}`;
 }
 

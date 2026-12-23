@@ -25,8 +25,8 @@ DOC.pos = FUND;
 DOC.x.alloc.long = DOC.x.alloc.net = { cash: 0, us_stock: 0.8, intl_stock: 0.2, bond: 0, other: 0, not_classified: 0 };
 DOC.x.sector = { technology: 1 };
 DOC.x.region = { north_america: 0.8, japan: 0.12, united_kingdom: 0.05, asia_developed: 0.03 };
-// the fund's own totals run a little past its listed companies
-DOC.x.ss = Object.fromEntries(CELLS.map((k, i) => [k, FUND.filter(p => p.ss === k).reduce((t, p) => t + p.p, 0) + 0.001 * (i + 1)]));
+// the fund's own totals run a little past its listed companies, so little enough is unsorted to rank against either fund
+DOC.x.ss = Object.fromEntries(CELLS.map((k, i) => [k, FUND.filter(p => p.ss === k).reduce((t, p) => t + p.p, 0) + 0.002 * (i + 1)]));
 const docOf = s => (s === 'M5' ? DOC : fixLib.doc(s));
 const served = ['**/h/M5.json', r => r.fulfill({ json: DOC })];
 
@@ -90,7 +90,7 @@ try {
     assert.deepEqual(await page.locator('#parts button').allInnerTexts().then(t => t.map(x => x.replace(/\s+/g, ' ').trim())), ['1 Sectors', '2 Regions', '3 Size & style']);
     assert.equal(await page.locator(`${V} .kicker`).textContent(), 'Size & style');
     assert.equal(await page.locator(`${V} h2`).innerText(), 'Large or small, value or growth.');
-    assert.equal(await page.locator(`${V} .lead`).innerText(), "The household's companies, placed by size and style. The bigger the circle, the more dollars in it. Pick one to see its funds.");
+    assert.equal(await page.locator(`${V} .lead`).innerText(), "The household's companies, placed by size and style. The bigger the circle, the more dollars in it. Pick one to see where it comes from.");
     await theirsIn(page);
   });
 
@@ -138,7 +138,7 @@ try {
     assert.match(t, /Furthest from the total-world fund/);
     assert.deepEqual(await broken(page, '#panel, .lead, .lg'), [], 'total-world never breaks at its hyphen');
     assert.deepEqual(await listed(page), far(CMP.VT, ALL));
-    assert.match(t, /Sizes and styles are A\.A\.I\.'s own calculation from annual reports filed with the SEC\./);
+    assert.match(t, /Sizes go by each company's place in the total-market funds\. Styles are A\.A\.I\.'s own calculation from annual reports filed with the SEC\./);
   });
 
   await step("clicking NVIDIA's circle shows its dollars, cell and funds, and marks it; The whole grid goes back", async () => {
@@ -362,9 +362,9 @@ try {
       seen(bonds, async (p, t) => { assert.match(t, rx(NONE)); assert.equal(await p.locator(`${V} svg, ${V} [data-cmp]`).count(), 0); }),
       seen(lost, async (p, t) => {
         assert.match(t, /None of the stock money has a size or style yet\./);
-        assert.match(t, /What the grid leaves out\. 100\.0% is companies with no size, style or country yet\.$/);
+        assert.match(t, /What the grid leaves out\. 100\.0% is companies whose size, style and country aren't known yet\.$/);
         assert.equal(await p.locator(`${V} svg, ${V} [data-cmp]`).count(), 0, 'no grid of zeros');
-        assert.match(await panel(p), /^Stock money, sorted/);
+        assert.match(await panel(p), /^The stock money/);
         await p.locator('#present').click();
         assert.ok(!(await p.locator('#rail button').allInnerTexts()).includes('Companies on the grid'), 'nothing to present');
       }),
@@ -388,7 +388,7 @@ try {
         assert.match(await panel(p), /International is 100%, by size alone\./);
       }),
       seen(mystery, async (p, t, m) => {
-        assert.match(t, /What the grid leaves out\. 40\.0% is companies with no size, style or country yet\./);
+        assert.match(t, /What the grid leaves out\. 40\.0% is companies whose size, style and country aren't known yet\./);
         assert.doesNotMatch(t, /too small to list/);
         assert.equal((await grid(p)).cells.LB.mine, shr(share(m, 'grid', 'LB')));
       }),

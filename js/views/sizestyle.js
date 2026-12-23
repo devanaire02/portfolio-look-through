@@ -15,6 +15,7 @@ import { wait, rem, svgEl, bringUp, presenting, cmpOf, cmpName, cmpControl, cmpM
 
 const LEAST = 1 / 12000, MOST = 1500;   // what is drawn: companies worth this much of the stock money, this many at most
 const KEYS = 10;                // circles the keyboard can reach
+const NOSIZE = 0.02;            // international money with no size is said in the panel from this much of the stock money
 const EDGE = 0.08;              // of a circle's width: what its ticker keeps clear on each side
 const NEAR = 6;                 // px: how far from a circle's edge the pointer still means it
 const FADE = 460, STRIP = 960;  // a little longer than the comparison's fade, and the strip's (css: .strip)
@@ -44,10 +45,11 @@ export function create(el, ctx) {
   const placed = m.companies.filter(cellOf), shown = placed.filter(c => c.usd >= m.stock * LEAST).slice(0, MOST), top = new Set(shown.slice(0, KEYS));
   const lists = ALL.map(k => shown.filter(c => cellOf(c) === k));
   const abroad = sum(m, ABROAD), onGrid = sum(m, CELLS);
+  const bare = m.intl.N / m.stock >= NOSIZE ? m.intl.N / m.stock : 0;   // international with no size, when it is enough to say
   // A stock whose country isn't known is counted by the engine with the positions too small to list; it isn't one.
   const unknown = Math.min(m.small, m.companies.reduce((t, c) => t + (!cellOf(c) && !c.c ? c.usd : 0), 0));
   const small = m.small - unknown, left = v => v / m.stock > 1e-9;
-  const out = [[m.usNoStyle, 'U.S. companies with no style figure yet'], [small, 'positions too small to list one by one'], [m.intl.N, 'international with no size yet'], [unknown, 'companies with no size, style or country yet']]
+  const out = [[m.usNoStyle, 'U.S. companies with no style figure yet'], [small, 'positions too small to list one by one'], [m.intl.N, 'international with no size yet'], [unknown, "companies whose size, style and country aren't known yet"]]
     .filter(([v]) => left(v)).map(([v, what]) => `${esc(shr(v / m.stock))} is ${what}`);
   const said = [out.length ? `<b>What the grid leaves out.</b> ${list(out)}.` : '', shown.length < placed.length ? `${shown.length.toLocaleString('en-US')} ${shown.length === 1 ? 'company is' : 'companies are'} drawn; smaller ones are counted in the figures.` : ''].filter(Boolean).join(' ');
   const under = said ? `<p class="under">${said}</p>` : '';
@@ -63,7 +65,7 @@ export function create(el, ctx) {
   let drawn = null;                  // the comparison on show, or null
   const live = () => cmpOf(ctx);
 
-  el.innerHTML = `<div class="mxv sas">${frame(KICKER, 'Large or small, value or growth.', "The household's companies, placed by size and style. The bigger the circle, the more dollars in it. <span class='ask'>Pick one to see its funds.</span>")}
+  el.innerHTML = `<div class="mxv sas">${frame(KICKER, 'Large or small, value or growth.', "The household's companies, placed by size and style. The bigger the circle, the more dollars in it. <span class='ask'>Pick one to see where it comes from.</span>")}
     <div class="ctl"><div class="lg"><span><i></i>One company, sized by dollars</span></div>${cmpControl(ctx)}</div>${cmpMissing}
     <div class="pic"></div>${under}</div>`;
   const root = el.firstElementChild, pic = root.querySelector('.pic');
@@ -174,14 +176,15 @@ export function create(el, ctx) {
   document.fonts?.ready.then(() => { if (root.isConnected) paint(true); });
 
   function panel() {
-    const c = live(), note = "Sizes and styles are A.A.I.'s own calculation from annual reports filed with the SEC.";
+    const c = live(), note = "Sizes go by each company's place in the total-market funds. Styles are A.A.I.'s own calculation from annual reports filed with the SEC.";
     if (picked) {
       return `<p class="k">${esc(called(picked))}</p><p class="big">${esc(shr(picked.usd / m.stock))}</p><p class="say">${usd(picked.usd)} of the household's stock money. It sits in <b>${lower(cellOf(picked))}</b>.</p>
         ${sourceRows(ctx, picked.via)}<button type="button" class="back">The whole grid</button>${smallNote(note, unreadNote(ctx))}`;
     }
-    const big = headShr(onGrid), other = whole && abroad > 0 ? ` International is ${onGrid > 0 ? 'another ' : ''}<b>${headShr(abroad)}</b>, by size alone.` : '';
+    const big = headShr(onGrid), further = v => ` International is ${onGrid > 0 ? 'another ' : ''}<b>${headShr(v)}</b>`;
+    const other = !whole ? '' : bare ? `${further(abroad + bare)}; ${headShr(bare)} of the stock money has no size yet.` : abroad > 0 ? `${further(abroad)}, by size alone.` : '';
     return `<p class="k">On the size &amp; style grid</p><p class="big${big.length > 5 ? ' sm' : ''}">${big}</p><p class="say">of the stock money.${other}</p>
-      ${missNote(ctx)}${c ? farRows(ctx, (whole ? ALL : CELLS).map(k => [nameOf(k), of(m, k), of(c, k)])) : ''}${smallNote(note, unreadNote(ctx))}`;
+      ${missNote(ctx)}${c ? farRows(ctx, 'size', (whole ? ALL : CELLS).map(k => [nameOf(k), of(m, k), of(c, k)])) : ''}${smallNote(note, unreadNote(ctx))}`;
   }
 
   // ----- picking (not while presenting) -----
@@ -235,7 +238,7 @@ export function create(el, ctx) {
   // ----- the contract -----
   const steps = () => [
     { name: 'Companies on the grid', say: 'Down the side, how large. Across, whether the price leans toward value or growth.' },
-    { name: 'International, by size', say: "Style comes from U.S. annual reports. Most international companies don't file one, so they are shown by size alone." },
+    { name: 'International, by size', say: "Style comes from U.S. annual reports. Most international companies don't file one, so they are shown by size alone" + (bare ? ', where it is known.' : '.') },
   ];
   return {
     render() { paint(true); },

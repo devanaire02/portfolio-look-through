@@ -38,7 +38,8 @@
    }
   },
   "sector": {
-   "technology": 0.5
+   "technology": 0.5,
+   "energy": 0.4
   },
   "region": {
    "north_america": 1,

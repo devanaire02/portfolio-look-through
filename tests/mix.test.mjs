@@ -29,7 +29,7 @@ before(async () => {
   lib = library();
   await lib.load();
   res = await resolveAll(H, lib, { lookups: '', fetchImpl: async () => { throw new TypeError('no network in tests'); }, storage: { getItem: () => null, setItem: () => {} } });
-  docs = new Map(await Promise.all(['M1', 'M2', 'M3', 'M4'].map(async s => [s, await lib.doc(s)])));
+  docs = new Map(await Promise.all(['M1', 'M2', 'M3', 'M4', 'M6'].map(async s => [s, await lib.doc(s)])));
 });
 
 // Every box, and the grid with its not-sorted parts, adds up to the stock money; no figure is NaN or negative.
@@ -82,8 +82,33 @@ test('the grid takes the fund’s totals; listed positions without a style are s
 
 test('what a fund file leaves out is not yet sorted', () => {
   const m = one('USF', 1000);
-  near(share(m, 'sector', 'technology'), .5); near(share(m, 'sector', 'not_classified'), .5);
+  near(share(m, 'sector', 'technology'), .5); near(share(m, 'sector', 'not_classified'), .1);
   addsUp(m);
+});
+
+test('a fund whose companies have a country and no sector or size: its regions are sorted, the rest says it isn’t', () => {
+  const m = mixOf(docs.get('M6'), lib);
+  near(share(m, 'sector', 'not_classified'), .96); near(share(m, 'region', 'japan'), .26);
+  assert.equal(m.region.not_classified, undefined);
+  assert.deepEqual(Object.fromEntries(Object.entries(m.intl).map(([k, v]) => [k, Math.round(v * 1e6) / 1e6])), { L: .02, M: .02, S: 0, N: .88 });
+  near(m.small, .08); assert.deepEqual(m.grid, {});
+  addsUp(m);
+});
+
+test('the U.S. and North America, rounded separately in a file, leave no speck of Canada, or of anything else', () => {
+  const one = (us, na) => {
+    const d = structuredClone(docs.get('M1'));
+    d.x.alloc.long = { ...d.x.alloc.long, us_stock: us, intl_stock: 1 - us };
+    d.x.region = { north_america: na, europe_developed: 1 - na, not_classified: 0 };
+    const m = mix(house([hold('USF', 1e6)]), new Map([['USF', res.get('USF')]]), new Map([['M1', d]]), lib);
+    addsUp(m);
+    return m;
+  };
+  const m = one(.973633, .9736336);
+  assert.deepEqual(Object.keys(m.region).sort(), ['europe_developed', 'us']);
+  assert.ok(Math.abs(share(m, 'region', 'us') - .973633) < 1e-5);
+  assert.equal(one(.9736336, .973633).region.canada, undefined, 'nor the other way around');
+  near(share(one(.97, .9702), 'region', 'canada'), .0002);   // a little of Canada that is really there stays
 });
 
 test('a stock held directly is sorted from stocks.json', () => {
@@ -170,9 +195,11 @@ test('a live fund with a partial country split', () => {
   addsUp(m);
 });
 
-test('a fund with no holdings file and an unidentified holding are unread, not stock', () => {
-  const h = house([hold('GONE', 100), hold('NOPE', 200), hold('NORES', 300), hold('GLD', 400), hold('SHORT', -500)]);
-  const r = new Map([['GONE', { kind: 'fund', series: 'M9' }], ['NOPE', { kind: 'other' }], ['GLD', { kind: 'trust', series: 'M9' }], ['SHORT', { kind: 'other' }]]);
+test('a fund with no holdings file and an unidentified holding are unread, not stock; one marked Other is neither', async () => {
+  const h = house([hold('GONE', 100), hold('NOPE', 200), hold('NORES', 300), hold('GLD', 400), hold('SHORT', -500), hold('ANNUITY', 600, { sym: null, kind: 'other' })]);
+  const r = new Map([['GONE', { kind: 'fund', series: 'M9' }], ['NOPE', { kind: 'other', by: 'none' }], ['GLD', { kind: 'trust', series: 'M9' }], ['SHORT', { kind: 'other' }]]);
+  const marked = await resolveAll(house([h.holdings.at(-1)]), lib, { lookups: '', storage: { getItem: () => null, setItem: () => {} } });
+  r.set('ANNUITY', marked.get('ANNUITY'));
   const m = mix(h, r, docs, lib);
   assert.equal(m.stock, 0);
   assert.deepEqual(m.unread, { usd: 600, via: [{ id: 'GONE', usd: 100 }, { id: 'NOPE', usd: 200 }, { id: 'NORES', usd: 300 }] });

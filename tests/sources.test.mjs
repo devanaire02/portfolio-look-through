@@ -157,8 +157,8 @@ test('the Mix notes: the comparison fund and its date, how each part is worked o
   assert.equal(all[0], 'Comparison: Vanguard Total World Stock ETF (VT), holdings as of Jul 31, 2026. As with the household, only its stocks are counted.');
   assert.match(words, /A\.A\.I\. set the sector of about 175 companies by its own judgment \(last reviewed December 2026\)\./);
   assert.match(words, /Korea and Taiwan count as developed Asia/); assert.match(words, /Israel (is|as|counts)[^.]* Africa & Middle East/);
-  assert.match(words, /A\.A\.I\.'s own calculation from annual reports filed with the SEC/);
-  assert.match(words, /not yet sorted/);
+  assert.match(words, /the rest small\. Companies that file annual reports with the SEC are then ranked within their size by their price against earnings, book value, .* value, blend and growth\. Styles are A\.A\.I\.'s own calculation from annual reports filed with the SEC\./);
+  assert.match(words, /Not yet sorted: money in a company whose sector or region isn't known is shown as not yet sorted, never spread over the rest\./);
   const first = c => mixNotes({ ...ctx, ...c })[0];
   assert.equal(first({ cmp: null }), 'The comparison fund is still being read.');
   assert.equal(first({ choice: { key: 'VTI' }, cmpFailed: true }), "The comparison fund couldn't be read just now, so only the household is shown.");

@@ -14,7 +14,7 @@
 // Every share is of the household's stock money. A comparison that isn't there leaves no marks and no figures.
 import { usd, pct, esc } from '../format.js';
 import { norm } from '../resolve.js';
-import { mixOf, furthest } from '../engine/mix.js';
+import { mixOf, share, furthest } from '../engine/mix.js';
 
 export const presenting = () => document.body.classList.contains('presenting');
 export const UN = 'not_classified';   // the engine's key for money not sorted yet
@@ -52,9 +52,11 @@ export function cmpChoice(store = pageStore) {
   };
 }
 
-// Both comparison funds, sorted: plain reads of the library's own files. One that can't be read is null.
-export async function readCmp(lib) {
+// Both comparison funds, sorted: plain reads of the library's own files. One that can't be read is null. had: what an
+// earlier read brought in, kept as it is.
+export async function readCmp(lib, had = null) {
   const one = async ticker => {
+    if (had?.[ticker]) return had[ticker];
     try {
       const f = lib.fund(ticker), doc = f ? await lib.doc(f.s) : null, m = doc ? mixOf(doc, lib) : null;
       return m?.stock ? { ...m, ticker, name: f.n, asof: doc.asof, src: doc.src } : null;
@@ -100,6 +102,24 @@ export const missNote = ctx => (presenting() && ctx.cmpFailed ? `<p class="miss"
 export const shr = f => (f > 0 && f < 0.0005 ? '<0.1%' : pct(f));
 // A share in a headline, in whole percents: something is never "0%", and nearly all is never "100%".
 export const headShr = f => (f > 0 && f < 0.005 ? 'under 1%' : f < 1 && f >= 0.995 ? 'over 99%' : pct(f, 0));
+export const cap = s => s[0].toUpperCase() + s.slice(1);   // for one that opens a sentence
+
+// ----- what can't be ranked -----
+// What each part can't sort, as a share of a mix's stock money, and the words for it.
+const LACKS = {
+  sector: { of: m => share(m, 'sector', UN), no: 'sector', its: 'sectors' },
+  region: { of: m => share(m, 'region', UN), no: 'region', its: 'regions' },
+  size: { of: m => (m.usNoStyle + m.small + m.intl.N) / m.stock, no: 'size or style', its: 'sizes and styles' },   // on neither the grid nor the strip
+};
+const BLIND = 0.1 + 1e-9;   // ten points, and a hair for rounding
+
+// The household's unsorted share on a part when it is more than ten points above the comparison's; otherwise 0. The gaps
+// between the two are then as likely in what is known as in what is held, so nothing on the part, on screen, in Present
+// or on paper, ranks them or says which holds more.
+export function unranked(ctx, part) {
+  const c = cmpOf(ctx), { of } = LACKS[part], mine = c ? of(ctx.mix) : 0;
+  return c && mine - of(c) > BLIND ? mine : 0;
+}
 
 // What an entry comes from, largest first: [{ label, fund, usd }]. One entry per fund (a series, labeled with every
 // ticker it is held under), and one per stock held directly.
@@ -127,8 +147,11 @@ export const unbroken = html => html.replaceAll('total-world', '<span class="nb"
 export const frame = (kicker, headline, lead = '') => `<header><p class="kicker">${esc(kicker)}</p><h2>${headline}</h2>${lead ? `<p class="lead">${lead}</p>` : ''}</header>`;
 
 // The panel's rows furthest from the comparison, six at most, from [label, household's share, comparison's share].
-// Two figures that read the same are not a difference; with none left, or no comparison, there is no list.
-export function farRows(ctx, pairs) {
+// Two figures that read the same are not a difference; with none left, or no comparison, there is no list. Where a part
+// ('sector', 'region' or 'size') can't be ranked, one sentence says why in place of the list.
+export function farRows(ctx, part, pairs) {
+  const bare = unranked(ctx, part);
+  if (bare) return unbroken(`<p class="say sep"><b>${cap(headShr(bare))}</b> of the stock money has no ${LACKS[part].no} yet, so its ${LACKS[part].its} aren't ranked against the ${cmpName(ctx)}.</p>`);
   const far = cmpOf(ctx) ? furthest(pairs.filter(([, mine, theirs]) => shr(mine) !== shr(theirs))) : [];
   return far.length ? unbroken(`<h3><span>Furthest from the ${cmpName(ctx)}</span></h3><dl class="rows far">${far
     .map(([label, mine, theirs]) => `<div class="g"><dt>${esc(label)}<small>${esc(shr(theirs))} in the ${cmpName(ctx)}</small></dt><dd>${esc(shr(mine))}</dd></div>`).join('')}</dl>`) : '';
@@ -153,8 +176,8 @@ export const smallNote = (...lines) => { const said = lines.filter(Boolean).join
 // The top of the panel: the stock money, out of everything the household holds.
 export function moneyTop(ctx) {
   const { stock } = ctx.mix, { total } = ctx.lt, big = usd(stock);
-  return `<p class="k">Stock money, sorted</p><p class="big ${big.length > 10 ? 'xs' : 'sm'}">${big}</p>
-    <p class="say">${total >= stock ? `of the household's ${usd(total)}. ` : ''}Bonds and cash are left out.</p>`;
+  return `<p class="k">The stock money</p><p class="big ${big.length > 10 ? 'xs' : 'sm'}">${big}</p>
+    <p class="say">${total >= stock ? `of the household's ${usd(total)}. ` : ''}Bonds, cash and the rest are left out.</p>`;
 }
 
 // A part of a household with no stock: one line in place of the picture, and no steps.

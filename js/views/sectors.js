@@ -1,4 +1,4 @@
-// The Mix tab, part 1, Sectors: one bar per sector, a share of the household's stock money, split by the fund it
+// The Mix tab, part 1, Sectors: one bar per sector, a share of the household's stock money, split by the holding it
 // comes from, with a black mark at what the comparison fund holds in the same sector. It follows the contract in
 // js/views/threads.js and js/views/mix.js.
 //
@@ -7,7 +7,7 @@
 // first, and the marks wait for their step. Not yet sorted has a row of its own, last.
 import { usd, esc } from '../format.js';
 import { SECTORS, share } from '../engine/mix.js';
-import { UN, wait, presenting, cmpOf, cmpName, cmpControl, cmpMissing, missNote, onCompare, syncCompare, shr, headShr, sources, fundNoun, unbroken, frame, farRows, sourceRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
+import { UN, wait, presenting, cmpOf, cmpName, cmpControl, cmpMissing, missNote, onCompare, syncCompare, shr, headShr, cap, sources, fundNoun, unbroken, frame, farRows, unranked, sourceRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
 
 const SETTLE = 460;    // a little longer than the marks' fade
 const REACH = 0.45;    // the least a full track stands for: room for either comparison fund's marks before they are in
@@ -32,9 +32,11 @@ export function create(el, ctx) {
     else if (rest.length) wide.push({ label: `${rest.length}${wide.length ? ' more' : ''} ${fundNoun(rest)}`, usd: rest.reduce((t, s) => t + s.usd, 0) });
     return wide.map(s => `<i style="flex-grow:${s.usd}" title="${esc(`${s.label}, ${usd(s.usd)}`)}"><b>${esc(s.label)}</b></i>`).join('');
   }
-  const headline = mine(keys[0]) ? `${SECTORS[keys[0]]} is <b>${headShr(mine(keys[0]))}</b> of the stock money.` : 'None of the stock money could be sorted yet.';
-  el.innerHTML = `<div class="mxv">${frame('Sectors', headline, 'Every fund opened up and its companies sorted by what they do. <span class="ask">Pick a sector to see which funds it comes from.</span>')}
-    <div class="ctl"><div class="lg"><span><i></i>This household, by fund</span><span class="cx"><i class="tick"></i><span class="cname"></span></span></div>${cmpControl(ctx)}</div>${cmpMissing}
+  const headline = !mine(keys[0]) ? 'None of the stock money could be sorted yet.'
+    : mine(UN) > mine(keys[0]) ? `<b>${cap(headShr(mine(UN)))}</b> of the stock money has no sector yet.`
+      : `${SECTORS[keys[0]]} is <b>${headShr(mine(keys[0]))}</b> of the stock money.`;
+  el.innerHTML = `<div class="mxv">${frame('Sectors', headline, 'Every company sorted by what it does. <span class="ask">Pick a sector to see which holdings it comes from.</span>')}
+    <div class="ctl"><div class="lg"><span><i></i>This household, by holding</span><span class="cx"><i class="tick"></i><span class="cname"></span></span></div>${cmpControl(ctx)}</div>${cmpMissing}
     <div class="secs"><span class="hd"></span><span class="hd"></span><span class="hd r">Household</span><span class="hd r cx cfund"></span>${all.map(k => `
       <button type="button" class="srow${k === UN ? ' un' : ''}" data-sec="${k}" aria-pressed="false"><span class="nm">${nameOf(k)}</span><span class="trk"><span class="sb">${pieces(k)}</span><span class="mk cx"></span></span><span class="hh">${esc(shr(mine(k)))}</span><span class="cc cx"></span></button>`).join('')}
     </div></div>`;
@@ -84,8 +86,9 @@ export function create(el, ctx) {
       return `<p class="k">${nameOf(picked)}</p><p class="big">${esc(shr(mine(picked)))}</p><p class="say">${usd(usdIn)} of the household's stock money</p>
         ${sourceRows(ctx, m.sector[picked]?.via)}<button type="button" class="back">All sectors</button>${smallNote(said, unreadNote(ctx))}`;
     }
-    const bare = [c && theirs(c, UN) ? `${shr(theirs(c, UN))} of the ${name}` : '', mine(UN) ? `${shr(mine(UN))} of the household` : ''].filter(Boolean);
-    return moneyTop(ctx) + missNote(ctx) + (c ? farRows(ctx, keys.map(k => [SECTORS[k], mine(k), theirs(c, k)])) : '')
+    // the household's own is left to the sentence above it, where there is one
+    const bare = [c && theirs(c, UN) ? `${shr(theirs(c, UN))} of the ${name}` : '', mine(UN) && !(c && unranked(ctx, 'sector')) ? `${shr(mine(UN))} of the household` : ''].filter(Boolean);
+    return moneyTop(ctx) + missNote(ctx) + (c ? farRows(ctx, 'sector', keys.map(k => [SECTORS[k], mine(k), theirs(c, k)])) : '')
       + smallNote(bare.length ? `${bare.join(' and ')} ${bare.length > 1 ? 'have' : 'has'} no sector yet.` : '', unreadNote(ctx));
   }
 
@@ -104,7 +107,7 @@ export function create(el, ctx) {
 
   // ----- the contract -----
   const steps = coming => [
-    { name: "The household's sectors", say: 'Each bar is a share of the stock money, split by the fund it comes from.' },
+    { name: "The household's sectors", say: 'Each bar is a share of the stock money, split by the holding it comes from.' },
     ...(cmpOf(ctx) || coming ? [{ name: `Beside the ${cmpName(ctx)}`, say: `The black mark is what the ${cmpName(ctx)} holds in the same sector.` }] : []),
   ];
   return {

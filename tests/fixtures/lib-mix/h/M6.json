@@ -1,0 +1,119 @@
+{
+ "s": "M6",
+ "n": "SAMPLE DEVELOPED MARKETS FUND",
+ "asof": "2026-09-30",
+ "filed": "2026-11-25",
+ "src": "sec_nport",
+ "url": "https://example.org/M6",
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [],
+ "other": 0,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 1,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 1,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   }
+  },
+  "sector": {
+   "financials": 0.02,
+   "industrials": 0.02,
+   "not_classified": 0.96
+  },
+  "region": {
+   "europe_developed": 0.36,
+   "japan": 0.26,
+   "united_kingdom": 0.18,
+   "asia_developed": 0.12,
+   "australasia": 0.08,
+   "not_classified": 0
+  },
+  "ss": {
+   "not_classified": 1
+  },
+  "bond": {
+   "dur": null,
+   "ig": null
+  }
+ },
+ "pos": [
+  {
+   "k": "K-BANK",
+   "n": "Sample Bank Corp",
+   "t": null,
+   "a": "stock",
+   "p": 0.02,
+   "c": "JP",
+   "sec": "financials",
+   "sz": "L"
+  },
+  {
+   "k": "K-TOOL",
+   "n": "Sample Tool AG",
+   "t": null,
+   "a": "stock",
+   "p": 0.02,
+   "c": "CH",
+   "sec": "industrials",
+   "sz": "M"
+  },
+  {
+   "k": "K-JP",
+   "n": "Sample Motor Corp",
+   "t": null,
+   "a": "stock",
+   "p": 0.24,
+   "c": "JP",
+   "sec": null
+  },
+  {
+   "k": "K-GB",
+   "n": "Sample Retail PLC",
+   "t": null,
+   "a": "stock",
+   "p": 0.18,
+   "c": "GB",
+   "sec": null
+  },
+  {
+   "k": "K-FR",
+   "n": "Sample Foods SA",
+   "t": null,
+   "a": "stock",
+   "p": 0.34,
+   "c": "FR",
+   "sec": null
+  },
+  {
+   "k": "K-KR",
+   "n": "Sample Chips Co",
+   "t": null,
+   "a": "stock",
+   "p": 0.12,
+   "c": "KR",
+   "sec": null
+  }
+ ]
+}

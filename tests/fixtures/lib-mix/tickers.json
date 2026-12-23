@@ -28,5 +28,11 @@
   "c": "C5",
   "k": "etf",
   "n": "Sample International Fund"
+ },
+ "DEV": {
+  "s": "M6",
+  "c": "C6",
+  "k": "etf",
+  "n": "Sample Developed Markets Fund"
  }
 }

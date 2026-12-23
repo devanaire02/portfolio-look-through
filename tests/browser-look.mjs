@@ -143,6 +143,14 @@ async function text(loc, re, timeout = 6000) {
     await new Promise(r => setTimeout(r, 80));
   }
 }
+// Every page of a print, in order: the three parts of Look-through, the three of Mix, Costs, the three of Taxes & location.
+const PAGES = ['a', 'b', 'c', 'm1', 'm2', 'm3', 'costs', 't1', 't2', 't3'];
+// Presses Print, and waits for the print: it may first wait for the comparison funds or the tax figures.
+const printOut = async page => {
+  const n = await page.evaluate(() => window.__printed);
+  await page.locator('#print').click();
+  await until(async () => (await page.evaluate(() => window.__printed)) === n + 1, 'the print');
+};
 async function until(fn, what, timeout = 6000) {
   const end = Date.now() + timeout;
   for (;;) {
@@ -1137,25 +1145,26 @@ try {
     await printed(1);   // once the Taxes & location figures, read on Look through, are in
     await page.waitForTimeout(200);
     assert.equal(await page.evaluate(() => window.__printed), 1, 'the browser print dialog is asked for once');
-    assert.deepEqual(await page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), ['a', 'b', 'c', 'costs', 't1', 't2', 't3'],
-      'three parts, Costs, and the Taxes & location parts, though that tab was never opened');
+    assert.deepEqual(await page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), PAGES,
+      'the parts of Look-through and Mix, Costs, and the Taxes & location parts, though only the first tab was ever opened');
     assert.deepEqual(await liveState(page), before, 'the screen is exactly as it was');
     assert.equal(await page.locator('#pp').isVisible(), false, 'nothing of the print pages shows on screen');
     await page.locator('#print').click();   // a second Print rebuilds, it does not add
     await printed(2);
-    assert.equal(await page.locator('#pp > section').count(), 7);
+    assert.equal(await page.locator('#pp > section').count(), 10);
     assert.deepEqual(await liveState(page), before);
 
     await page.emulateMedia({ media: 'print' });
     await page.waitForTimeout(150);
     const info = await page.evaluate(() => {
-      // the Look-through and Costs pages; the Taxes & location pages have steps of their own further on
-      const secs = [...document.querySelectorAll('#pp > section')].filter(s => !s.dataset.sec.startsWith('t')), onyx = 'rgb(23, 23, 23)', bad = [];
+      // the Look-through and Costs pages; the Taxes & location pages have steps of their own further on, and the Mix pages
+      // in browser-mix.mjs
+      const secs = [...document.querySelectorAll('#pp > section')].filter(s => !/^[mt]\d/.test(s.dataset.sec)), onyx = 'rgb(23, 23, 23)', bad = [];
       for (const el of [document.documentElement, document.body, document.getElementById('pp'), ...document.querySelectorAll('#pp *')]) {
         const cs = getComputedStyle(el);
-        // ink-colored marks: dollars paid (a bar and its key), and on the Taxes & location pages the solid mark for figures
-        // from a fund's distributions
-        if (cs.backgroundColor === onyx && !el.matches('.seg-p, dt > i, .sr.d > i')) bad.push(el.className || el.tagName);
+        // ink-colored marks: dollars paid (a bar and its key), on the Taxes & location pages the solid mark for figures from
+        // a fund's distributions, and on the Sectors page the comparison's marks and their key
+        if (cs.backgroundColor === onyx && !el.matches('.seg-p, dt > i, .sr.d > i, .mk, i.tick')) bad.push(el.className || el.tagName);
         if (el.closest('#pp') && (cs.animationName !== 'none' || parseFloat(cs.transitionDuration) > 0)) bad.push(`motion on ${el.className || el.tagName}`);
       }
       const year = new Date().getFullYear();
@@ -1195,7 +1204,7 @@ try {
     const { mkdir, writeFile: wf } = await import('node:fs/promises');
     await mkdir(SHOTS, { recursive: true });
     await wf(join(SHOTS, 'task15-print.pdf'), pdf);
-    assert.ok(pdfPages(pdf) >= 7, `${pdfPages(pdf)} pages`);
+    assert.ok(pdfPages(pdf) >= 10, `${pdfPages(pdf)} pages`);
     await page.emulateMedia({ media: null });
     assert.deepEqual(await liveState(page), before, 'back on screen, nothing changed');
     assert.equal(await page.locator('#pp').isVisible(), false);
@@ -1226,8 +1235,8 @@ try {
     // Ctrl+P and the browser menu fire beforeprint; with all tabs back, every page prints once the Taxes & location
     // figures (asked for now) are in
     await until(async () => { await K.page.evaluate(() => dispatchEvent(new Event('beforeprint')));
-      return (await K.page.locator('#pp > section').count()) === 7; }, 'every page from the menu');
-    assert.deepEqual(await K.page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), ['a', 'b', 'c', 'costs', 't1', 't2', 't3']);
+      return (await K.page.locator('#pp > section').count()) === 10; }, 'every page from the menu');
+    assert.deepEqual(await K.page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), PAGES);
     assert.deepEqual(K.log.figures?.length, 1, 'the figures file is asked for only once all tabs are back');
     assert.deepEqual(K.log.errors, []); assert.deepEqual(K.log.outside, []);
     await K.ctx.close();
@@ -1235,7 +1244,7 @@ try {
 
   await step('Start over lets go of every view: the live observers do not grow across Look through, Print x3, Start over, Look through', async () => {
     const counting = () => {
-      window.print = () => {};
+      window.__printed = 0; window.print = () => { window.__printed++; };
       const live = new Set();
       for (const C of [MutationObserver, ResizeObserver]) {   // part 2 watches its grid with a ResizeObserver
         const obs = C.prototype.observe, dis = C.prototype.disconnect;
@@ -1256,9 +1265,9 @@ try {
     await lookAgain();
     const base = await count();
     assert.ok(base > idle, 'the live views watch something (part 2 holds a ResizeObserver)');
-    await pg.locator('#print').click();
+    await printOut(pg);
     const one = await count();   // the print pages now exist: one set
-    for (let i = 0; i < 3; i++) await pg.locator('#print').click();
+    for (let i = 0; i < 3; i++) await printOut(pg);
     await pg.evaluate(() => dispatchEvent(new Event('beforeprint')));
     assert.equal(await count(), one, 'rebuilding the print pages never adds observers: each rebuild lets go of the last set');
     await pg.locator('#holdings').click();
@@ -1951,8 +1960,8 @@ try {
     await looked(P.page);
     await P.page.locator('#tab-taxes').click();
     await taxesUp(P.page);
-    await P.page.locator('#print').click();
-    assert.deepEqual(await P.page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), ['a', 'b', 'c', 'costs', 't1', 't2', 't3']);
+    await printOut(P.page);
+    assert.deepEqual(await P.page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), PAGES);
     await P.page.emulateMedia({ media: 'print' });
     await P.page.waitForTimeout(150);
     const info = await P.page.evaluate(() => {
@@ -1991,7 +2000,7 @@ try {
   };
   const secs = page => page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec));
 
-  await step('Print pressed before Taxes & location was ever opened waits for its figures, then prints every page: a, b, c, costs, t1, t2, t3', async () => {
+  await step('Print pressed before Taxes & location was ever opened waits for its figures, then prints every page', async () => {
     const hold = heldFig();
     const P = await open({ routes: [hold.route], init: stubPrint });
     const page = P.page;
@@ -2004,7 +2013,7 @@ try {
     assert.equal(await page.evaluate(() => window.__printed), 0, 'nothing printed while the figures are on their way');
     hold.release();
     await until(async () => (await page.evaluate(() => window.__printed)) === 1, 'the print, once they are in');
-    assert.deepEqual(await secs(page), ['a', 'b', 'c', 'costs', 't1', 't2', 't3']);
+    assert.deepEqual(await secs(page), PAGES);
     assert.equal(await page.locator('#print').isEnabled(), true);
     assert.equal(await page.locator('#print').getAttribute('aria-busy'), null);
     assert.equal(await page.locator('#tab-look').getAttribute('aria-current'), 'page', 'the screen stays on the Look-through tab');
@@ -2030,7 +2039,7 @@ try {
     await looked(page);
     // the browser's own Print command cannot wait: one line stands in for the Taxes & location pages
     await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
-    assert.deepEqual(await secs(page), ['a', 'b', 'c', 'costs', 'tx']);
+    assert.deepEqual(await secs(page), [...PAGES.slice(0, 7), 'tx']);
     assert.equal(await page.locator('#pp > section[data-sec="tx"] .pp-note').textContent(), taxLeftOut(false));
     assert.match(await page.locator('#pp > section[data-sec="tx"] thead').textContent(), /Taxes & location/);
     // the tab, waiting
@@ -2058,7 +2067,7 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'sources', 'focus goes back to the Sources button drawn since');
     // and the browser's own Print now has every page
     await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
-    assert.deepEqual(await secs(page), ['a', 'b', 'c', 'costs', 't1', 't2', 't3']);
+    assert.deepEqual(await secs(page), PAGES);
     assert.deepEqual(P.log.errors, []); assert.deepEqual(P.log.outside, []);
     await P.ctx.close();
   });
@@ -2068,7 +2077,7 @@ try {
     await looked(P.page);
     await P.page.locator('#tab-taxes').click();
     await taxesUp(P.page);
-    await P.page.locator('#print').click();
+    await printOut(P.page);
     await P.page.emulateMedia({ media: 'print' });
     await P.page.waitForTimeout(150);
     const r = await P.page.evaluate(() => {
@@ -2115,7 +2124,7 @@ try {
     await looked(P.page);
     await P.page.locator('#tab-taxes').click();
     await taxesUp(P.page);
-    await P.page.locator('#print').click();
+    await printOut(P.page);
     await P.page.emulateMedia({ media: 'print' });
     await P.page.waitForTimeout(150);
     const shown = await P.page.evaluate(() => [...document.querySelectorAll('#pp > section[data-sec^="t"]')].flatMap(s => [...s.querySelectorAll('button, input, select, textarea, [role="button"], a[href]')]
@@ -2139,8 +2148,8 @@ try {
     await np.locator('#tab-taxes').click();
     await taxesUp(np);
     assert.deepEqual(await np.locator('#parts button').evaluateAll(bs => bs.map(b => b.dataset.part)), ['t1', 't2']);
-    await np.locator('#print').click();
-    assert.deepEqual(await np.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), ['a', 'b', 'c', 'costs', 't1', 't2']);
+    await printOut(np);
+    assert.deepEqual(await np.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec)), PAGES.slice(0, -1));
     await np.locator('#sources').click();
     const d = np.locator('#drawer');
     await d.waitFor({ state: 'visible' });
@@ -2473,7 +2482,7 @@ try {
       copperLabelled(scr.labels, `${viewport.width}x${viewport.height}`);
       if (viewport.width === 1366) { await pg.waitForTimeout(500); await pg.screenshot({ path: join(TAX_SHOTS, 'taxes-narrow-largest-1366x768-t2.png') }); }
       // on paper, where the block is narrower than its label
-      await pg.locator('#print').click();
+      await printOut(pg);
       await pg.emulateMedia({ media: 'print' });
       await pg.waitForTimeout(150);
       const pap = await pg.evaluate(() => {

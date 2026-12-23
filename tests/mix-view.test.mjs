@@ -44,7 +44,8 @@ test('blocked storage: the choice still works for the visit', () => {
 
 test('the comparison funds are read through the library; one that is missing is null and never throws', async () => {
   const both = await readCmp(lib);
-  assert.deepEqual(both, { VT: mixOf(await lib.doc('M2'), lib), VTI: mixOf(await lib.doc('M3'), lib) });
+  const said = { asof: '2026-09-30', src: 'sec_nport' };
+  assert.deepEqual(both, { VT: { ...mixOf(await lib.doc('M2'), lib), ticker: 'VT', name: 'Sample Total World Fund', ...said }, VTI: { ...mixOf(await lib.doc('M3'), lib), ticker: 'VTI', name: 'Sample Total U.S. Fund', ...said } });
   const one = await readCmp(await library(['h/M2.json']));
   assert.equal(one.VT, null); assert.ok(one.VTI.stock > 0.9);
   assert.deepEqual(await readCmp(await library(['h/M2.json', 'h/M3.json'])), { VT: null, VTI: null });

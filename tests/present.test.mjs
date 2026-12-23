@@ -125,6 +125,31 @@ test('new beats while presenting stop the old run', () => {
   assert.equal(p.beats.length, 2);
 });
 
+test('steps drawn up again while presenting: the step on screen stays, and nothing is shown again', () => {
+  const { p, rail, notes, shown, stops } = rig();
+  p.start('b');
+  const more = [...BEATS.slice(0, 2), { part: 'a', i: 2, name: 'Beside', say: 'a2' }, BEATS[2], { part: 'b', i: 1, name: 'Beside', say: 'b1' }, BEATS[3]], n = shown.length;
+  p.renew(more);
+  assert.equal(p.presenting, true); assert.deepEqual(stops, []);
+  assert.equal(p.index, 3); assert.equal(p.part, 'b'); assert.equal(notes.textContent, 'b0');
+  assert.equal(shown.length, n, 'the view is not asked to draw it again');
+  assert.equal((rail.innerHTML.match(/<button/g) || []).length, 6);
+  assert.match(rail.innerHTML, /data-i="3"[^>]*aria-current="step"/);
+  p.go(4); assert.deepEqual([shown.at(-1).part, shown.at(-1).i], ['b', 1], 'and the next key brings the new step');
+  p.stop(); p.renew(BEATS);
+  assert.equal(p.presenting, false); assert.equal(rail.innerHTML, '', 'out of Present it only takes the list');
+  assert.equal(p.beats.length, 4);
+});
+
+test('steps drawn up again while one settles: it still settles before the next', async () => {
+  const { p, release } = rig({ hold: true });
+  p.start('a'); p.go(1);
+  p.renew([...BEATS.slice(0, 2), { part: 'a', i: 2, name: 'Beside', say: 'a2' }, ...BEATS.slice(2)]);
+  assert.equal(p.busy, true); assert.equal(p.go(2), false);
+  await release();
+  assert.equal(p.busy, false); assert.equal(p.go(2), true); assert.equal(p.part, 'a');
+});
+
 test('step names are escaped in the rail', () => {
   const { p, rail } = rig();
   p.setBeats([{ part: 'a', i: 0, name: '<b>A & B</b>', say: 'x' }]);

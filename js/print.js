@@ -1,6 +1,6 @@
-// The print pages: one section for each part of the Look-through tab, and one for Costs, built into their own
-// container (#pp) from fresh view instances, so the live views are never touched and the screen is exactly as
-// it was afterwards. Each view is shown whole (its last step, at once) with its figures panel beside it.
+// The print pages: one section for Costs and one for each part of the other tabs, built into their own container
+// (#pp) from fresh view instances, so the live views are never touched and the screen is exactly as it was
+// afterwards. Each view is shown whole (its last step, at once) with its figures panel beside it.
 //
 // The pages are laid out at the size they print at. A page is PAGE_REM wide and tall, and the print root is
 // PRINT_REM px (css/print.css pins it), so what is measured while building is what prints. On screen the

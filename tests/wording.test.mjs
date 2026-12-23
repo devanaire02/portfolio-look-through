@@ -1,4 +1,4 @@
-// Words the site never uses. Scans index.html, js/**, css/site.css and css/print.css (not css/fonts.css: embedded font data).
+// Words the site never uses. Scans index.html, js/** and the stylesheets (not css/fonts.css: embedded font data).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const text = f => readFileSync(join(root, f), 'utf8');
 const walk = d => existsSync(join(root, d)) ? readdirSync(join(root, d)).flatMap(f => statSync(join(root, d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]) : [];
-const files = ['index.html', ...walk('js'), 'css/site.css', ...(existsSync(join(root, 'css/print.css')) ? ['css/print.css'] : [])];
+const files = ['index.html', ...walk('js'), 'css/site.css', 'css/mix.css', ...(existsSync(join(root, 'css/print.css')) ? ['css/print.css'] : [])];
 const names = existsSync(join(root, 'tests/names.local.txt'))
   ? text('tests/names.local.txt').split('\n').map(w => w.trim()).filter(Boolean).map(w => [new RegExp(`\\b${w}\\b`, 'i'), 'name on the private list', false]) : [];
 // [pattern, why, exemptFiles]
@@ -57,4 +57,18 @@ test('the sources drawer’s notes and lines carry no advice and no name on the 
   ].join(' ').replace(/<[^>]+>/g, ' ');
   assert.doesNotMatch(said, ADVICE);
   for (const [re] of names) assert.doesNotMatch(said, re);
+});
+
+// The Mix tab: its parts, its engine and its notes in the sources drawer. A difference is stated as a fact, never judged.
+const MIX_FILES = ['js/engine/mix.js', 'js/pack.js', 'js/views/mix.js', 'js/views/sectors.js', 'js/views/regions.js', 'js/views/sizestyle.js', 'css/mix.css'];
+const JUDGED = /\b(over-?weight\w*|under-?weight\w*|should|needs?|risk\w*|recommend\w*|morningstar|style box|stock intersection)\b/i;
+
+test('Mix never judges a difference, and names no firm: nothing in its files or its notes', async () => {
+  const bad = [];
+  for (const f of MIX_FILES) text(f).split('\n').forEach((l, i) => { const m = l.match(JUDGED); if (m) bad.push(`${f}:${i + 1} "${m[0]}"`); });
+  assert.deepEqual(bad, []);
+  const { mixNotes } = await import('../js/views/sources.js');
+  const VT = { ticker: 'VT', name: 'Vanguard Total World Stock ETF', asof: '2026-07-31' };
+  const said = [{ VT, VTI: null }, null].flatMap(cmp => mixNotes({ mix: { stock: 1 }, choice: { key: 'VT' }, cmp })).join(' ');
+  for (const [re] of [[JUDGED], ...never]) assert.doesNotMatch(said, re);
 });

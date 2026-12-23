@@ -63,7 +63,7 @@ export function create(el, ctx) {
   let drawn = null;                  // the comparison on show, or null
   const live = () => cmpOf(ctx);
 
-  el.innerHTML = `<div class="mxv sas">${frame(KICKER, 'Large or small, value or growth.', "The household's companies, placed by size and style. The bigger the circle, the more dollars in it. Pick one to see its funds.")}
+  el.innerHTML = `<div class="mxv sas">${frame(KICKER, 'Large or small, value or growth.', "The household's companies, placed by size and style. The bigger the circle, the more dollars in it. <span class='ask'>Pick one to see its funds.</span>")}
     <div class="ctl"><div class="lg"><span><i></i>One company, sized by dollars</span></div>${cmpControl(ctx)}</div>${cmpMissing}
     <div class="pic"></div>${under}</div>`;
   const root = el.firstElementChild, pic = root.querySelector('.pic');

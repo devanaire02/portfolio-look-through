@@ -83,6 +83,15 @@ export function createPresenter({ rail, notes, onShow, onStop, onBusy } = {}) {
     list = [...(next || [])]; at = 0;
   }
 
+  // The steps drawn up again while presenting, some having joined: the one on screen stays where it is, by its part and
+  // its place in it. Nothing is shown again, and a step still settling goes on.
+  function renew(next) {
+    const now = list[at], k = on ? next.findIndex(b => b.part === now.part && b.i === now.i) : -1;
+    if (k < 0) { setBeats(next); return; }
+    list = [...next]; at = k;
+    draw();
+  }
+
   // A key while presenting: true when it is one of the presenter's keys (the page then keeps it from scrolling).
   function key(k) {
     if (!on) return false;
@@ -96,7 +105,7 @@ export function createPresenter({ rail, notes, onShow, onStop, onBusy } = {}) {
   }
 
   return {
-    setBeats, start, stop, go, full, key,
+    setBeats, renew, start, stop, go, full, key,
     settle: () => setBusy(false),
     get presenting() { return on; },
     get busy() { return busy; },

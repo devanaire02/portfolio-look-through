@@ -1,18 +1,21 @@
 // Where the figures come from: the sources line under the page, and a drawer listing every holding with its
-// date, source, coverage and flags. On the Taxes & location tab the drawer lists each holding's tax source instead,
-// with the notes on how the tax figures are worked out (or, while those figures are on their way, says so). The drawer
-// closes on a click outside it, on Esc, or with its Close button.
+// date, source, coverage and flags. On the Mix tab the comparison fund and how the money is sorted follow the list. On
+// the Taxes & location tab the drawer lists each holding's tax source instead, with the notes on how the tax figures
+// are worked out (or, while those figures are on their way, says so). The drawer closes on a click outside it, on Esc,
+// or with its Close button.
 import { date, esc, pct, safeUrl } from '../format.js';
 import { holdingName, srcLink, flags, taxesOf } from './panel.js';
 import { STAND_TICKERS, srcLabel } from './taxes.js';
+import { cmpOf, CMP_MISSING } from './mix.js';
 import { FIGURES } from '../rates.js';
 
 export const TI_LINE = 'Some ETF holdings: TickerInside (tickerinside.com), CC BY 4.0';
 
 const usedTi = (lt, lib, docs) => !!lib?.usedTickerInside?.(docs) || lt.rows.some(r => r.live || r.src === 'tickerinside');
 
-// One line: the holdings dates, fees, TickerInside when used, and when the library was built.
-export function footLine(lt, lib, docs) {
+// One line: the holdings dates, fees, TickerInside when used, and when the library was built. On the Mix tab, cmp is the
+// comparison fund shown (js/views/mix.js), named last with the date of its holdings.
+export function footLine(lt, lib, docs, cmp = null) {
   const dates = lt.rows.map(r => r.asof).filter(d => date(d)).sort();
   const out = [];
   if (dates.length) {
@@ -20,11 +23,16 @@ export function footLine(lt, lib, docs) {
     out.push(`Holdings from each fund's latest filing (${a === b ? a : `${a} to ${b}`}).`);
   }
   out.push('Fees from fund prospectuses.');
-  if (usedTi(lt, lib, docs)) out.push(`${TI_LINE}.`);
+  if (usedTi(lt, lib, docs) || cmp?.src === 'tickerinside') out.push(`${TI_LINE}.`);
   const built = date(lib?.manifest?.built);
   if (built) out.push(`Library built ${built}${lib.saved ? ' (saved copy)' : ''}.`);
+  if (cmp) out.push(`Compared with ${cmp.ticker}${date(cmp.asof) ? `, holdings as of ${date(cmp.asof)}` : ''}.`);
   return out.join(' ');
 }
+
+// The Mix tab's line. ctx is the tab's (js/views/mix.js); a household with no stock is compared with nothing.
+const compared = ctx => (ctx.mix.stock ? cmpOf(ctx) : null);
+export const mixFootLine = ctx => footLine(ctx.lt, ctx.lib, ctx.docs, compared(ctx));
 
 // The Costs tab's line: where the fees come from and when, TickerInside when used, and when the library was built.
 export function costsFootLine(lt, lib, docs, cs) {
@@ -129,6 +137,21 @@ export const taxWait = failed => (failed ? 'The tax figures couldn’t be read j
 // In place of the Taxes & location pages, when print comes before the figures.
 export const taxLeftOut = failed => `The Taxes & location pages couldn’t be included: ${failed ? 'the tax figures couldn’t be read just now' : 'the tax figures are still being read'}.`;
 
+// ----- the Mix tab -----
+
+// The comparison fund and the date of its holdings, then how each part is worked out and what is left unsorted: short
+// plain notes for the drawer.
+export function mixNotes(ctx) {
+  const c = compared(ctx), of = !c ? '' : `${c.name ? `${c.name} (${c.ticker})` : c.ticker}, holdings ${date(c.asof) ? `as of ${date(c.asof)}` : 'date not given'}`;
+  return [
+    ...(c ? [`Comparison: ${of}. As with the household, only its stocks are counted.`] : ctx.mix.stock ? [ctx.cmpFailed ? CMP_MISSING : 'The comparison fund is still being read.'] : []),
+    'Sectors: each company is in one of 11 sectors. A company that files with the SEC is sorted by the industry code it files under, and any other by its industry on Wikidata. A.A.I. set the sector of 177 companies by its own judgment (as of December 2026).',
+    'Regions: a company is placed by the country it is based in, not by where it does business. Korea and Taiwan count as developed Asia. Israel is counted in Africa & Middle East, which is grouped here with the emerging markets.',
+    "Size & style: the largest companies that together make up the first 70% of their market's value, U.S. or international, are large, the next 20% mid-size, and the rest small. U.S. companies of each size are then ranked by their price against earnings, book value, sales, cash flow and dividends, and by how fast the business has grown, and split into thirds: value, blend and growth. This is A.A.I.'s own calculation from annual reports filed with the SEC.",
+    "Not yet sorted: money in a company whose sector or country isn't known is shown as not yet sorted, never spread over the rest. What has no size or style is listed under the grid.",
+  ];
+}
+
 const DASH = '<span class="dim">—</span>';
 
 function cells(r, ctx) {
@@ -150,7 +173,7 @@ export const sourcesOpen = () => !!current;
 export const closeSources = () => current?.close();
 
 // The drawer's frame: its header and body, sliding in from the right, closed by a click outside it, Esc (js/app.js)
-// or its Close button. kind names what it shows ('look', 'tax', or 'tax-wait' while the tax figures are on their way);
+// or its Close button. kind names what it shows ('look', 'mix', 'tax', or 'tax-wait' while the tax figures are on their way);
 // fill(kind, title, body) changes what it shows without closing it.
 function drawer(kind, title, body, returnTo) {
   if (current) return current;
@@ -195,21 +218,37 @@ function drawer(kind, title, body, returnTo) {
   return current;
 }
 
-export function openSources(ctx, { returnTo } = {}) {
-  if (current) return current;
-  const { lt } = ctx;
+const TITLE = 'Where each holding\'s figures come from.';
+// Every holding, then notes, then the tab's line.
+function lookBody(ctx, notes, foot) {
   const acctName = id => ctx.h.accounts.find(a => a.id === ctx.h.holdings.find(x => x.id === id)?.acct)?.name || '';
-  return drawer('look', 'Where each holding\'s figures come from.', `
+  return `
       <table class="srcs">
         <thead><tr><th>Holding</th><th>Account</th><th>Holdings as of</th><th>Source</th><th class="r">Coverage</th><th></th></tr></thead>
-        <tbody>${lt.rows.map(r => {
+        <tbody>${ctx.lt.rows.map(r => {
           const [asof, src, cov, fl] = cells(r, ctx);
           return `<tr class="hold"><td class="ho"><b>${esc(r.sym || '')}</b><span>${esc(holdingName(r, ctx))}</span></td><td>${esc(acctName(r.id))}</td>
             <td>${asof}</td><td class="so">${src}</td><td class="r">${cov}</td><td>${fl}</td></tr>`;
         }).join('')}</tbody>
       </table>
-      <p class="dr-note">Coverage: the share of a fund's holdings that could be sorted. Partial: part of the fund sits in derivatives or isn't listed line by line. Older filing: a newer list of holdings may exist.</p>
-      <p class="dr-note">${esc(footLine(lt, ctx.lib, ctx.docs))}</p>`, returnTo);
+      ${["Coverage: the share of a fund's holdings that could be sorted. Partial: part of the fund sits in derivatives or isn't listed line by line. Older filing: a newer list of holdings may exist.",
+        ...notes, foot].map(n => `<p class="dr-note">${esc(n)}</p>`).join('')}`;
+}
+
+export function openSources(ctx, { returnTo } = {}) {
+  if (current) return current;
+  return drawer('look', TITLE, lookBody(ctx, [], footLine(ctx.lt, ctx.lib, ctx.docs)), returnTo);
+}
+
+// The Mix tab's drawer: the same list, with the comparison fund and how the money is sorted. ctx is the tab's.
+const mixBody = ctx => lookBody(ctx, mixNotes(ctx), mixFootLine(ctx));
+export function openMixSources(ctx, { returnTo } = {}) {
+  if (current) return current;
+  return drawer('mix', TITLE, mixBody(ctx), returnTo);
+}
+// The comparison funds have come in, or have failed: the Mix drawer, if it is open, says so.
+export function fillMixSources(ctx) {
+  if (current?.el.dataset.kind === 'mix') current.fill('mix', TITLE, mixBody(ctx));
 }
 
 // The Taxes & location tab's drawer: each holding's tax source and its date, then how the figures are worked out.

@@ -23,6 +23,7 @@ export function create(el, ctx) {
   let scale = Math.max(REACH, ...all.map(k => mine(k) * 1.04));
   let picked = null, on = true;   // the sector picked, and whether this step shows the comparison
   let drawn = null;               // the comparison the marks show, or null
+  let known = null;               // the comparison the tickers make way for: the one there was when the part was last drawn
   const live = () => (on ? cmpOf(ctx) : null);
 
   function pieces(k) {
@@ -32,7 +33,7 @@ export function create(el, ctx) {
     return wide.map(s => `<i style="flex-grow:${s.usd}" title="${esc(`${s.label}, ${usd(s.usd)}`)}"><b>${esc(s.label)}</b></i>`).join('');
   }
   const headline = mine(keys[0]) ? `${SECTORS[keys[0]]} is <b>${headShr(mine(keys[0]))}</b> of the stock money.` : 'None of the stock money could be sorted yet.';
-  el.innerHTML = `<div class="mxv">${frame('Sectors', headline, 'Every fund opened up and its companies sorted by what they do. Pick a sector to see which funds it comes from.')}
+  el.innerHTML = `<div class="mxv">${frame('Sectors', headline, 'Every fund opened up and its companies sorted by what they do. <span class="ask">Pick a sector to see which funds it comes from.</span>')}
     <div class="ctl"><div class="lg"><span><i></i>This household, by fund</span><span class="cx"><i class="tick"></i><span class="cname"></span></span></div>${cmpControl(ctx)}</div>${cmpMissing}
     <div class="secs"><span class="hd"></span><span class="hd"></span><span class="hd r">Household</span><span class="hd r cx cfund"></span>${all.map(k => `
       <button type="button" class="srow${k === UN ? ' un' : ''}" data-sec="${k}" aria-pressed="false"><span class="nm">${nameOf(k)}</span><span class="trk"><span class="sb">${pieces(k)}</span><span class="mk cx"></span></span><span class="hh">${esc(shr(mine(k)))}</span><span class="cc cx"></span></button>`).join('')}
@@ -42,7 +43,7 @@ export function create(el, ctx) {
   // ----- drawing -----
   // The comparison's marks and figures, as the step and the choice have them. Marks that come in start in place.
   function paint(instant) {
-    const c = cmpOf(ctx), now = live();
+    const c = known = cmpOf(ctx), now = live();
     syncCompare(root, ctx);
     root.classList.toggle('still', instant || !drawn);
     if (c) scale = Math.max(scale, ...all.map(k => theirs(c, k)));
@@ -63,7 +64,7 @@ export function create(el, ctx) {
 
   // A ticker shows only where it fits its piece and no mark crosses it; the piece's title always carries it.
   function label() {
-    const c = cmpOf(ctx);
+    const c = known;
     for (const r of rows) {
       const t = r.querySelector('.trk').getBoundingClientRect(), x = c ? t.left + theirs(c, r.dataset.sec) / scale * t.width : null;
       if (!t.width) return;   // not on screen
@@ -102,13 +103,18 @@ export function create(el, ctx) {
   onCompare(el, ctx, () => { paint(false); ctx.setPanel(panel()); });
 
   // ----- the contract -----
-  const steps = () => [
+  const steps = coming => [
     { name: "The household's sectors", say: 'Each bar is a share of the stock money, split by the fund it comes from.' },
-    ...(cmpOf(ctx) ? [{ name: `Beside the ${cmpName(ctx)}`, say: `The black mark is what the ${cmpName(ctx)} holds in the same sector.` }] : []),
+    ...(cmpOf(ctx) || coming ? [{ name: `Beside the ${cmpName(ctx)}`, say: `The black mark is what the ${cmpName(ctx)} holds in the same sector.` }] : []),
   ];
   return {
     render() { paint(true); },
-    relayout() { const was = drawn; paint(false); if (drawn !== was) ctx.setPanel(panel()); },
+    relayout() {
+      if (!on) { label(); return; }   // the household's own step: a comparison that comes in now waits, unseen, for its step
+      const was = drawn;
+      paint(false);
+      if (drawn !== was) ctx.setPanel(panel());
+    },
     beats: steps,
     panel,
     beat(i, instant) {

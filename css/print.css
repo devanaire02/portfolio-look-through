@@ -112,3 +112,13 @@
 .pp-pic .txp.t2{gap:.6rem;padding-top:0}
 .pp-pic .txp.t2>header .lead{display:block;font-size:1rem;margin-top:.25rem;max-width:none}
 .pp-body:has(.txp.t2) .pp-panel .big .unit{white-space:normal}
+
+/* the Mix tab on paper: a page for each part, the picture as tall as the page allows. The sentence under the headline
+   stays (the page's 43rem box trips the short-sheet rule that hides it on screen), without what it says to pick, and
+   the switch reads as the comparison chosen. What a class shows on screen waits, here, for the pages themselves to show. */
+.pp-pic .mxv{gap:.8rem;padding:0}
+.pp-pic .mxv .lead{display:block;font-size:1.05rem;margin-top:.3rem;max-width:none;text-wrap:balance}
+.pp-pic .trio>div{min-width:0}.pp-pic .trio .full{display:none}.pp-pic .trio .tick{display:inline}   /* so the switch keeps to their line */
+.pp-pic .mxv .cmp .seg,.pp-pic .mxv .cmp .seg button{border:0}
+.pp-pic .mxv .cmp .seg button:not([aria-pressed=true]),.pp-pic .mxv:not(.in) .cmp,.pp-pic .mxv .ask{display:none}
+#pp .mxv.in .cx,#pp .sas.whole .strip{visibility:inherit}

@@ -45,6 +45,7 @@ export function create(el, ctx) {
   const clip = `rgn-draw-${++uid}`;
   let on = true, fresh = true;   // whether this step shows the comparison; whether the part has just been opened
   let drawn = null;              // the comparison on show, or null
+  let laid = '';                 // the size the picture was drawn for
   const other = () => (sorted ? cmpOf(ctx) : null), live = () => (on ? other() : null);
   const alone = () => !sorted || ctx.cmpFailed;   // no second column is coming
 
@@ -78,6 +79,7 @@ export function create(el, ctx) {
   function draw() {
     const W = pic.clientWidth, H = pic.clientHeight;
     if (!W || !H) return;
+    laid = [W, H].join();
     const c = other(), R = rem(), narrow = W < NARROW * R, tight = narrow || H < 22 * R, single = alone();
     const keys = order.flatMap(o => o.keys).filter(k => mine(k) > 0 || (c && of(c, k) > 0));
     const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: tight ? 'tight' : null, role: 'img', 'aria-label': aria(keys, live()) });
@@ -205,13 +207,19 @@ export function create(el, ctx) {
   onCompare(el, ctx, () => { paint(false); ctx.setPanel(panel()); });
 
   // ----- the contract -----
-  const steps = () => [
+  const steps = coming => [
     { name: 'Where the companies are', say: 'Each block is a share of the stock money, placed where the company is based.' },
-    ...(other() ? [{ name: `Beside the ${cmpName(ctx)}`, say: `Follow the lines across: a band that widens is a region the ${cmpName(ctx)} holds more of.` }] : []),
+    ...(other() || (sorted && coming) ? [{ name: `Beside the ${cmpName(ctx)}`, say: `Follow the lines across: a band that widens is a region the ${cmpName(ctx)} holds more of.` }] : []),
   ];
   return {
     render() { paint(true); fresh = true; },
-    relayout() { const was = drawn; paint(false); bringUp(el, pic); if (drawn !== was) ctx.setPanel(panel()); },
+    relayout() {
+      if (!on && laid === [pic.clientWidth, pic.clientHeight].join()) return;   // the household's own step: a comparison that comes in now waits, unseen, for its step
+      const was = drawn;
+      paint(false);
+      bringUp(el, pic);
+      if (drawn !== was) ctx.setPanel(panel());
+    },
     beats: steps,
     panel,
     beat(i, instant) {

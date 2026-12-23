@@ -3,9 +3,11 @@
 // with two more methods:
 //   relayout()         the sheet changed size, or the comparison funds came in: draw again, keeping what is picked
 //   back() (optional)  the panel's back button (class "back"): nothing picked any more
+// Its beats take one argument: beats(true) counts the step that a comparison still on its way will add.
 // ctx is the Look-through tab's ctx with:
 //   mix        the household's stock money, sorted (js/engine/mix.js)
-//   cmp        { VT, VTI }, each a mix or null when it couldn't be read; null while they are still on their way
+//   cmp        { VT, VTI }, each a mix with its fund's ticker, name, asof and src, or null when it couldn't be read;
+//              null while they are still on their way
 //   cmpFailed  true when the comparison chosen couldn't be read
 //   choice     which comparison is chosen (cmpChoice below): one for the page, shared by every part
 // Every share is of the household's stock money. A comparison that isn't there leaves no marks and no figures.
@@ -54,7 +56,7 @@ export async function readCmp(lib) {
   const one = async ticker => {
     try {
       const f = lib.fund(ticker), doc = f ? await lib.doc(f.s) : null, m = doc ? mixOf(doc, lib) : null;
-      return m?.stock ? m : null;
+      return m?.stock ? { ...m, ticker, name: f.n, asof: doc.asof, src: doc.src } : null;
     } catch { return null; }
   };
   const [VT, VTI] = await Promise.all(['VT', 'VTI'].map(one));
@@ -79,7 +81,8 @@ export function onCompare(el, ctx, redraw) {
 }
 
 // The switch and the line that says a comparison couldn't be read, matched to the choice.
-export const cmpMissing = '<p class="miss" role="status" hidden>The comparison fund couldn\'t be read just now, so only the household is shown.</p>';
+export const CMP_MISSING = "The comparison fund couldn't be read just now, so only the household is shown.";
+export const cmpMissing = `<p class="miss" role="status" hidden>${CMP_MISSING}</p>`;
 export function syncCompare(el, ctx) {
   for (const b of el.querySelectorAll('button[data-cmp]')) b.setAttribute('aria-pressed', String(b.dataset.cmp === ctx.choice.key));
   el.querySelector('.miss').hidden = !ctx.cmpFailed;

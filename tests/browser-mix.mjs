@@ -50,6 +50,7 @@ const rows = page => page.evaluate(() => [...document.querySelectorAll('#view-m1
 const marksIn = page => until(async () => (await rows(page)).every(r => r.mark !== null), 'the marks');
 const picked = page => page.evaluate(() => [...document.querySelectorAll('#view-m1 [data-sec][aria-pressed="true"]')].map(r => r.dataset.sec));
 const pick = (page, k) => page.locator(`#view-m1 [data-sec="${k}"]`).click();
+const sourced = async page => (await page.locator('#foot .srcline').innerText()).replace(/\s*Sources$/, '');   // the line under the page, without its button
 // ----- the Regions part as drawn -----
 const toRegions = async page => { await toMix(page); await page.locator('#parts [data-part="m2"]').click(); await until(() => page.locator('#view-m2').isVisible(), 'the Regions part'); };
 // Each column on show: its blocks, top to bottom, and its labels, as text. Something still fading isn't on show.
@@ -110,7 +111,8 @@ try {
     assert.equal(await page.locator('#view-m1 h2').innerText(), `Technology is ${pct(share(M, 'sector', 'technology'), 0)} of the stock money.`);
     assert.equal(await page.locator('#view-m1 h2 b').innerText(), pct(share(M, 'sector', 'technology'), 0));
     assert.equal(await page.locator('#present').isVisible(), true);
-    assert.equal(await page.locator('#foot .srcline').innerText(), foot, 'the same sources line as Look-through');
+    await text(page.locator('#foot .srcline'), /Compared/);
+    assert.equal(await sourced(page), `${foot.replace(/\s*Sources$/, '')} Compared with VT, holdings as of Sep 30, 2026.`, 'the Look-through line, and the comparison fund');
   });
 
   await step('the rows run largest first with Not yet sorted last, and each figure equals the engine\'s', async () => {
@@ -730,6 +732,255 @@ try {
     assert.match(await X.page.locator('#view-m2 .lead').innerText(), /^The same regions in both columns/);
     assert.equal(c.theirs?.head, 'Total world'); assert.deepEqual(Object.keys(c.lines), held(M, CMP.VT));
     await clean(X);
+  });
+
+  // ----- Present across the parts, print, and sources -----
+  const RAIL = ["The household's sectors", 'Beside the total-world fund', 'Where the companies are', 'Beside the total-world fund', 'Companies on the grid', 'International, by size'];
+  const part = page => page.locator('#parts [aria-current="true"]').getAttribute('data-part');
+  const rail = page => page.locator('#rail button').allInnerTexts();
+
+  await step('Present steps through all three parts with → / Space / Page Down and back with ← / Page Up; Full view and Esc work', async () => {
+    const X = await open({ viewport: { width: 911, height: 512 } }), p = X.page;   // the shortest sheet, where the panel has least room
+    await look(p, main);
+    await toMix(p);
+    await marksIn(p);
+    await p.locator('#present').click();
+    assert.deepEqual(await rail(p), RAIL);
+    const at = async (i, id) => {
+      await until(() => settled(p), `step ${i + 1} to settle`);
+      assert.deepEqual([await current(p), await part(p)], [i, id]);
+      assert.ok((await p.locator('#notes').innerText()).length > 20, 'with its caption');
+      await p.waitForTimeout(220);   // the panel's fade
+      assert.equal((await farShown(p)).scrolls, false, `the whole panel shows at step ${i + 1}`);
+    };
+    await at(0, 'm1');
+    for (const [i, key, id] of [[1, 'ArrowRight', 'm1'], [2, 'Space', 'm2'], [3, 'PageDown', 'm2'], [4, 'ArrowRight', 'm3'], [5, 'Space', 'm3']]) {
+      await p.keyboard.press(key);
+      if (i === 3) { await p.keyboard.press('PageDown'); await p.keyboard.press('ArrowRight'); }   // while the lines draw, a key skips nothing
+      await at(i, id);
+    }
+    await p.keyboard.press('PageDown');
+    await at(5, 'm3');
+    for (const [i, key, id] of [[4, 'ArrowLeft', 'm3'], [3, 'PageUp', 'm2'], [2, 'ArrowLeft', 'm2'], [1, 'PageUp', 'm1'], [0, 'ArrowLeft', 'm1']]) { await p.keyboard.press(key); await at(i, id); }
+    await p.keyboard.press('f');
+    await at(1, 'm1');
+    await p.keyboard.press('PageDown');
+    await at(2, 'm2');
+    await p.locator('#full').click();
+    await at(3, 'm2');
+    assert.ok((await columns(p)).theirs, 'the part whole');
+    await p.keyboard.press('Escape');
+    assert.equal(await p.locator('#rail').isHidden(), true);
+    assert.equal(await part(p), 'm2', 'and Esc stays on the part shown');
+    await both(p);
+    await clean(X);
+  });
+
+  await step('the comparison comes in while presenting: its steps join the rail, and the step showing stays as it is', async () => {
+    const frameOf = page => page.evaluate(() => ['sheet', 'notes', 'rail'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(' '); }));
+    await Promise.all([[1720, 1440], [1080, 700]].map(async ([width, height]) => {
+      const wait = [];
+      const X = await open({ viewport: { width, height }, routes: [[/\/h\/M[23]\.json$/, r => { wait.push(r); }]] }), p = X.page;
+      await look(p, plain);
+      await toMix(p);
+      await p.locator('#present').click();
+      assert.deepEqual(await rail(p), [RAIL[0], RAIL[2], RAIL[4], RAIL[5]]);
+      await p.keyboard.press('PageDown');
+      await until(() => settled(p), 'the Regions step to settle');
+      await p.waitForTimeout(250);   // the sheet has its size for this caption
+      const was = [await places(p), await frameOf(p), await p.locator('#notes').innerText()];
+      for (const r of wait) await r.continue();
+      await until(async () => (await rail(p)).length === 6, 'the comparison\'s steps');
+      await p.waitForTimeout(400);
+      assert.deepEqual(await rail(p), RAIL);
+      assert.deepEqual([await current(p), await part(p)], [2, 'm2']);
+      assert.deepEqual([await places(p), await frameOf(p), await p.locator('#notes').innerText()], was, `${width}x${height}: nothing on screen moves`);
+      assert.deepEqual((await compared(p)).seen, [], 'and nothing of the comparison shows before its step');
+      await p.keyboard.press('PageDown');
+      assert.equal(await current(p), 3);
+      await both(p);
+      await clean(X);
+    }));
+    // Sectors: the tickers its marks will cross stay until their step
+    const S = await open({ routes: [[/\/h\/M[23]\.json$/, r => { held.push(r); }]] }), held = [], shown = () => S.page.locator('#view-m1 .sb b:not(.gone)').allInnerTexts();
+    await look(S.page, await save('crossed.json', household([row('h1', 'USF', 60000), row('h2', 'AAPL', 60000), row('h3', 'TSM', 30000)])));   // VT's mark crosses USF in Not yet sorted
+    await toMix(S.page);
+    await S.page.locator('#present').click();
+    await S.page.waitForTimeout(250);
+    const tickers = await shown();
+    for (const r of held) await r.continue();
+    await until(async () => (await rail(S.page)).length === 6, 'the comparison\'s steps');
+    await S.page.waitForTimeout(200);
+    assert.deepEqual(await shown(), tickers);
+    await S.page.keyboard.press('PageDown');
+    await until(() => settled(S.page), 'the marks');
+    assert.deepEqual(await shown(), tickers.slice(0, -1), 'a mark takes the place of the ticker it crosses');
+    await clean(S);
+    // while a step runs: it settles first
+    const wait = [];
+    const X = await open({ routes: [[/\/h\/M[23]\.json$/, r => { wait.push(r); }]] }), p = X.page;
+    await look(p, plain);
+    await toMix(p);
+    await p.locator('#present').click();
+    await p.locator('#rail button').nth(2).click();
+    await p.evaluate(() => { window.__early = false; new MutationObserver(() => { if (document.body.classList.contains('busy') && document.querySelectorAll('#rail button').length === 6) window.__early = true; }).observe(document.getElementById('rail'), { childList: true }); });
+    await p.keyboard.press('PageDown');
+    assert.equal(await settled(p), false);
+    for (const r of wait) await r.continue();
+    await until(async () => (await rail(p)).length === 6, 'the comparison\'s steps');
+    assert.equal(await p.evaluate(() => window.__early), false, 'the running step settles before anything changes');
+    assert.equal(await current(p), 5);
+    await until(() => p.locator('#view-m3 .cf').first().evaluate(e => getComputedStyle(e).opacity === '1' && / in VT$/.test(e.textContent)), 'the comparison\'s figures');
+    await clean(X);
+  });
+
+  // The print pages as built: their order, and what each Mix page says and shows.
+  const stubPrint = () => { window.__printed = 0; window.print = () => { window.__printed++; }; };
+  const keys = page => page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec));
+  const FULL = ['a', 'b', 'c', 'm1', 'm2', 'm3', 'costs', 't1', 't2', 't3'];
+  const onPaper = async page => {
+    await page.emulateMedia({ media: 'print' });
+    const got = await page.evaluate(() => ['m1', 'm2', 'm3'].map(id => {
+      const s = document.querySelector(`#pp > section[data-sec="${id}"]`), seen = e => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      const body = s.querySelector('.pp-pic').getBoundingClientRect(), cut = [];
+      for (const e of s.querySelectorAll('.pp-pic *')) { const r = e.getBoundingClientRect(); if (r.width && seen(e) && !e.closest('clipPath') && (r.right > body.right + 1 || r.bottom > body.bottom + 1 || r.left < body.left - 1 || r.top < body.top - 1)) cut.push(`${e.className.baseVal ?? (e.className || e.tagName)} ${e.textContent.slice(0, 20)}`); }
+      const side = s.querySelector('.pp-panel');
+      return { high: s.getBoundingClientRect().height, cut, head: s.querySelector('thead').innerText, foot: s.querySelector('tfoot').innerText, body: s.querySelector('.pp-view').innerText, panel: side.innerText,
+        over: [side.scrollHeight - side.clientHeight, side.scrollWidth - side.clientWidth],
+        lead: s.querySelector('.lead').getClientRects().length > 0, faded: [...s.querySelectorAll('.cx, .strip')].filter(e => !['0', '1'].includes(getComputedStyle(e).opacity)).length,
+        theirs: [...s.querySelectorAll('.cx')].filter(seen).length,
+        controls: [...s.querySelectorAll('button, input, a[href], [role="button"]')].filter(e => seen(e) && !e.matches('.srow, circle, [data-cmp][aria-pressed="true"]')).map(e => e.textContent), choice: [...s.querySelectorAll('.cmp')].filter(seen).map(e => e.innerText.replace(/\s+/g, ' ')), picked: s.querySelectorAll('[aria-pressed="true"]:not([data-cmp]), .ring').length };
+    }));
+    const gold = await page.evaluate(() => ['m1 .sb i', 'm2 [data-col=mine] .us rect', 'm3 .co'].map(q => { const [id, ...r] = q.split(' '), c = getComputedStyle(document.querySelector(`#pp > section[data-sec="${id}"] ${r.join(' ')}`)); return r[0] === '.sb' ? c.backgroundColor : c.fill; }));
+    await page.emulateMedia({ media: null });
+    return { got, gold };
+  };
+  const whole = ({ got, gold }, tick) => {
+    got.forEach((g, i) => {
+      const name = ['Sectors', 'Regions', 'Size & style'][i];
+      assert.match(g.head, rx(`Mix · ${name}`));
+      assert.ok(g.high <= 676, `${name} fits its page: ${g.high}px of 676`);
+      assert.deepEqual([g.cut, g.over, g.faded, g.controls, g.picked, g.lead], [[], [0, 0], 0, [], 0, true], name);
+      assert.doesNotMatch(`${g.body} ${g.panel}`, /NaN|undefined|Infinity|Pick (a|one)/);
+      assert.equal(g.body.includes(MISSING), !tick, name);
+      assert.deepEqual(g.choice, tick ? [`Compare with ${tick === 'VT' ? 'Total world (VT)' : 'Total U.S. (VTI)'}`] : [], 'the comparison chosen, and no switch');
+      assert.equal(/Compared with/.test(g.foot), !!tick, name);
+      if (tick) { assert.match(g.foot, rx(`Compared with ${tick}, holdings as of Sep 30, 2026.`)); assert.ok(g.theirs > 3); }
+      else assert.doesNotMatch(`${g.body} ${g.panel}`, /Furthest|% in (VT|the total)/);
+    });
+    assert.deepEqual(gold, ['rgb(165, 121, 44)', 'rgb(107, 73, 18)', 'rgb(165, 121, 44)'], 'gold prints as gold');
+  };
+
+  await step('Print has three Mix pages between Look-through and Costs, whether or not the tab was opened, and waits for the comparison', async () => {
+    const wait = [];
+    const X = await open({ init: stubPrint, routes: [['**/h/M2.json', r => { wait.push(r); }]] }), p = X.page;
+    await look(p, plain);
+    await p.locator('#print').click();
+    await until(async () => (await p.locator('#print').getAttribute('aria-busy')) === 'true', 'Print waiting for the comparison');
+    await p.waitForTimeout(400);   // the tax figures have long failed over to the page's own copy
+    assert.equal(await p.evaluate(() => window.__printed), 0);
+    for (const r of wait) await r.continue();
+    await until(async () => (await p.evaluate(() => window.__printed)) === 1, 'the print, once it is in');
+    assert.equal(await p.locator('#print').getAttribute('aria-busy'), null);
+    assert.deepEqual(await keys(p), FULL.filter(k => k !== 't3'), 'no cost basis, so no If sold today');
+    assert.equal(await p.locator('#tab-look').getAttribute('aria-current'), 'page', 'the screen stays where it was');
+    assert.deepEqual(await p.locator('#pp *').evaluateAll(es => es.filter(e => getComputedStyle(e).visibility === 'visible').map(e => e.className.baseVal ?? e.className)), [], 'nothing of the pages can be seen, or reached with Tab, on screen');
+    whole(await onPaper(p), 'VT');
+    // the comparison and the figures are the ones on screen, and a pick on screen is not on paper
+    await toMix(p);
+    await pick(p, 'technology');
+    await p.locator('#view-m1 [data-cmp="VTI"]').click();
+    const shown = await rows(p);
+    await p.locator('#print').click();
+    await until(async () => (await p.evaluate(() => window.__printed)) === 2, 'the second print');
+    const paper = await onPaper(p);
+    whole(paper, 'VTI');
+    assert.deepEqual(await p.locator('#pp .srow').evaluateAll(rs => rs.map(r => ['.nm', '.hh', '.cc'].map(q => r.querySelector(q).textContent))), shown.map(r => [r.name, r.hh, r.cc]));
+    assert.match(paper.got[1].body, /Total U\.S\./);
+    assert.match(paper.got[0].panel, /Furthest from the total U\.S\. fund/);
+    assert.deepEqual(await picked(p), ['technology'], 'and the pick stays on screen');
+    await clean(X);
+  });
+
+  await step('Print with no comparison, before it is in, with no stock, and from Present: each prints what there is', async () => {
+    const printed = async (page, n = 1) => { await page.locator('#print').click(); await until(async () => (await page.evaluate(() => window.__printed)) === n, 'the print'); };
+    await Promise.all([
+      (async () => {   // it couldn't be read
+        const X = await open({ init: stubPrint, routes: [['**/h/M2.json', r => r.abort()]] });
+        await look(X.page, main);
+        await printed(X.page);
+        whole(await onPaper(X.page), null);
+        await clean(X);
+      })(),
+      (async () => {   // the browser's own Print command can't wait
+        const wait = [];
+        const X = await open({ init: stubPrint, routes: [[/\/h\/M2\.json$/, r => { wait.push(r); }]] });
+        await look(X.page, plain);
+        await X.page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+        assert.deepEqual((await keys(X.page)).slice(0, 7), FULL.slice(0, 7));
+        whole(await onPaper(X.page), null);
+        for (const r of wait) await r.continue();
+        await toMix(X.page);
+        await marksIn(X.page);
+        await X.page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+        whole(await onPaper(X.page), 'VT');
+        await clean(X);
+      })(),
+      (async () => {   // bonds and cash only
+        const X = await open({ init: stubPrint });
+        await look(X.page, bonds);
+        await printed(X.page);
+        assert.deepEqual((await keys(X.page)).slice(0, 5), ['a', 'b', 'c', 'costs', 't1'], 'nothing to sort, no page');
+        await clean(X);
+      })(),
+      (async () => {   // from a step of Present: whole pages, not the step
+        const X = await open({ init: stubPrint });
+        await look(X.page, main);
+        await toMix(X.page);
+        await marksIn(X.page);
+        await X.page.locator('#present').click();
+        await printed(X.page);
+        whole(await onPaper(X.page), 'VT');
+        await clean(X);
+      })(),
+    ]);
+  });
+
+  await step('the Sources drawer on Mix: the comparison fund and its date, how each part is worked out, and what is left unsorted', async () => {
+    const wait = [];
+    const X = await open({ routes: [['**/h/M2.json', r => { wait.push(r); }]] }), p = X.page, d = p.locator('#drawer');
+    await look(p, plain);
+    await toMix(p);
+    assert.doesNotMatch(await sourced(p), /Compared/, 'nothing to compare with yet');
+    await p.locator('#sources').click();
+    await d.waitFor({ state: 'visible' });
+    const note = d.locator('.dr-note').nth(1);   // under the list's own key
+    assert.equal(await note.innerText(), 'The comparison fund is still being read.');
+    assert.equal(await d.locator('tr.hold').count(), 2, 'every holding, as on Look-through');
+    for (const r of wait) await r.continue();
+    await text(note, /^Comparison: Sample Total World Fund \(VT\), holdings as of Sep 30, 2026\./);
+    const notes = (await d.locator('.dr-note').allInnerTexts()).join('\n');
+    for (const said of [/^Sectors: .*177 companies by its own judgment \(as of December 2026\)\./m, /^Regions: .*Korea and Taiwan count as developed Asia.*Israel.*Africa & Middle East/m, /^Size & style: .*A\.A\.I\.'s own calculation from annual reports filed with the SEC/m, /^Not yet sorted: /m, /^Coverage: /m, /Compared with VT, holdings as of Sep 30, 2026\.$/m]) assert.match(notes, said);
+    await p.keyboard.press('Escape');
+    await d.waitFor({ state: 'hidden' });
+    assert.equal(await p.evaluate(() => document.activeElement?.id), 'sources');
+    await p.locator('#view-m1 [data-cmp="VTI"]').click();
+    assert.match(await sourced(p), /Compared with VTI, holdings as of Sep 30, 2026\.$/, 'the line follows the choice');
+    await p.locator('#sources').click();
+    await text(note, /^Comparison: Sample Total U\.S\. Fund \(VTI\)/);
+    await p.keyboard.press('Escape');
+    await d.waitFor({ state: 'hidden' });
+    await p.locator('#tab-look').click();
+    assert.doesNotMatch(await sourced(p), /Compared/, 'and is this tab\'s alone');
+    await p.locator('#sources').click();
+    assert.doesNotMatch(await d.innerText(), /Size & style|Comparison/);
+    await clean(X);
+    const N = await open();
+    await look(N.page, bonds);
+    await toMix(N.page);
+    await N.page.waitForTimeout(300);
+    assert.doesNotMatch(await sourced(N.page), /Compared/, 'no stock, nothing compared');
+    await clean(N);
   });
 } catch { /* reported by step() */ }
 finally { await finish(); }

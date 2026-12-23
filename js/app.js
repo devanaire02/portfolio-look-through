@@ -10,7 +10,7 @@ import { stockGroups } from './engine/overlap.js';
 import { mix } from './engine/mix.js';
 import { createPresenter } from './present.js';
 import { buildPrint, clearPrint } from './print.js';
-import { footLine, costsFootLine, taxesFootLine, openSources, openTaxSources, openTaxWait, fillTaxSources, closeSources, sourcesOpen, taxWait, taxLeftOut } from './views/sources.js';
+import { footLine, mixFootLine, costsFootLine, taxesFootLine, openSources, openMixSources, fillMixSources, openTaxSources, openTaxWait, fillTaxSources, closeSources, sourcesOpen, taxWait, taxLeftOut } from './views/sources.js';
 import { costsOf } from './views/panel.js';
 import { loadRates } from './rates.js';
 import { esc } from './format.js';
@@ -70,7 +70,8 @@ loaded.catch(() => {});
 
 // looked: the household, resolutions and holdings documents from the last Look through.
 // look: what the Look-through tab draws from them ({ ctx, views, part }), or null.
-// mix: the Mix tab ({ ctx, views, part, asked }), or null; asked once its comparison funds have been asked for.
+// mix: the Mix tab ({ ctx, views, part, p }), or null; p, once its comparison funds have been asked for, settles when
+// they are in or have failed.
 // costs: the Costs tab ({ ctx, view }), or null.
 // taxIn: the Taxes & location tab's figures for the household looked through ({ look, p, ctx, parts, failed }), asked
 // for as soon as it is looked through; ctx and parts once they are in.
@@ -148,7 +149,7 @@ function show(name) {
     presenter.setBeats(state.taxes ? taxBeats() : []);
   } else if (state.look) {
     const { lt, docs } = state.look.ctx;
-    setFoot(name === 'costs' ? costsFootLine(lt, lib, docs, costsOf(state.look.ctx)) : footLine(lt, lib, docs));
+    setFoot(name === 'costs' ? costsFootLine(lt, lib, docs, costsOf(state.look.ctx)) : name === 'mix' ? mixFootLine(state.mix.ctx) : footLine(lt, lib, docs));
     presenter.setBeats(name === 'costs' ? costsBeats() : name === 'mix' ? mixBeats() : lookBeats());
   }
 }
@@ -209,12 +210,12 @@ const presenter = createPresenter({
   onBusy: on => { document.body.classList.toggle('busy', on); if (!on && relayout) redraw(); },
 });
 
-// On the Mix tab the caption keeps the height of its part's longest one. A line more or less would change the sheet's
-// size, and the part's picture with it, from one step to the next.
+// On the Mix tab the caption keeps the height of its part's longest one, counting the step a comparison still on its way
+// will add. A line more or less would change the sheet's size, and the part's picture with it, from one step to the next.
 function holdCaption(part) {
   const n = $('notes'), said = n.textContent;
   n.style.minHeight = '';
-  const tall = Math.max(...presenter.beats.filter(b => b.part === part).map(b => { n.textContent = b.say; return n.getBoundingClientRect().height; }));
+  const tall = Math.max(...state.mix.views[part].beats(!state.mix.ctx.cmp).map(b => { n.textContent = b.say; return n.getBoundingClientRect().height; }));
   n.textContent = said;
   n.style.minHeight = `${Math.ceil(tall)}px`;
 }
@@ -294,20 +295,25 @@ function mountMix() {
     get cmpFailed() { return !!this.cmp && !this.cmp[this.choice.key]; } };
   $('view-mix').innerHTML = MIX_PARTS.map(p => `<section class="pv" id="view-${p.id}" data-part="${p.id}" hidden></section>`).join('');
   const views = Object.fromEntries(MIX_PARTS.map(p => [p.id, p.view.create($(`view-${p.id}`), ctx)]));
-  state.mix = { ctx, views, part: MIX_PARTS[0].id, asked: false };
+  state.mix = { ctx, views, part: MIX_PARTS[0].id, p: null };
   if (!costsOnly) readCompare();   // #costs asks for them only once All tabs brings the tab back
 }
 
 function readCompare() {
   const M = state.mix;
-  if (!M || M.asked) return;
-  M.asked = true;
-  readCmp(lib).then(cmp => {
+  if (!M || M.p) return;
+  M.p = readCmp(lib).then(cmp => {
     if (state.mix !== M) return;   // Start over, or another household, while they were on their way
     M.ctx.cmp = cmp;
-    if (state.screen === 'mix') redraw();   // a part not on screen draws them when it is shown
+    if (state.screen !== 'mix') return;   // a part not on screen draws them when it is shown
+    setFoot(mixFootLine(M.ctx));
+    fillMixSources(M.ctx);
+    redraw();
   });
 }
+
+// Another comparison fund chosen (the part has drawn it by now): the line under the page names it.
+$('view-mix').addEventListener('click', e => { if (e.target.closest('button[data-cmp]') && state.mix) setFoot(mixFootLine(state.mix.ctx)); });
 
 function showMixPart(id) {
   state.mix.part = id;
@@ -418,11 +424,12 @@ $('parts').addEventListener('click', e => {
 });
 
 // Sources: on the Taxes & location tab, each holding's tax source (or, while those figures are on their way, a line
-// saying so); elsewhere, where each holding's figures come from.
+// saying so); elsewhere, where each holding's figures come from, and on the Mix tab how they are sorted as well.
 $('foot').addEventListener('click', e => {
   if (!e.target.closest('#sources') || !state.look) return;
   if (sourcesOpen()) { closeSources(); return; }
   const at = { returnTo: $('sources') };
+  if (state.screen === 'mix') { openMixSources(state.mix.ctx, at); return; }
   if (state.screen !== 'taxes') { openSources(state.look.ctx, at); return; }
   const T = state.taxes;
   if (T) openTaxSources(T.ctx, { ...at, sale: T.parts.some(p => p.id === 't3') });
@@ -439,7 +446,14 @@ function redraw() {
   if (presenter.busy) { relayout = true; return; }
   relayout = false;
   if (tax) state.taxes.views[state.taxes.part].relayout?.();
-  else if (mixed) { if (presenter.presenting) holdCaption(state.mix.part); state.mix.views[state.mix.part].relayout(); }
+  else if (mixed) {
+    if (presenter.presenting) {
+      const beats = mixBeats();
+      if (beats.length !== presenter.beats.length) presenter.renew(beats);   // the comparison came in: its steps join
+      holdCaption(state.mix.part);
+    }
+    state.mix.views[state.mix.part].relayout();
+  }
   else state.look.views[state.look.part].render(state.look.ctx.lt);
 }
 const sized = new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 120); });
@@ -450,10 +464,17 @@ sized.observe($('view-taxes'));
 // ----- Print -----
 // The pages are built into #pp from fresh views (js/print.js) and left there, so the browser's own Print command
 // finds them as well. They are built when Print is clicked and again just before any print, so they match the
-// screen's household and growth rate. #costs prints the Costs page alone. The Taxes & location pages come from the
-// figures read when the household was looked through, opened or not: Print waits for them if they are still on their
-// way; the browser's own Print command cannot wait, so then one line says those pages couldn't be included.
+// screen's household, growth rate and comparison fund. #costs prints the Costs page alone. The Mix and Taxes & location
+// pages come from what was read when the household was looked through, opened or not: Print waits for it if it is still
+// on its way. The browser's own Print command cannot wait: then the Mix pages show the household alone, and one line
+// says the Taxes & location pages couldn't be included.
 const quiet = () => {};
+function mixSections() {
+  const M = state.mix;
+  if (costsOnly || !M?.ctx.mix.stock) return [];   // with no stock there is nothing to sort
+  const cmp = M.ctx.cmp || {}, ctx = { ...M.ctx, cmp, cmpFailed: !cmp[compare.key], setPanel: quiet };
+  return MIX_PARTS.map(p => ({ key: p.id, tag: `Mix · ${p.name}`, foot: mixFootLine(ctx), view: p.view, ctx }));
+}
 function taxSections() {
   const I = state.taxIn?.look === state.look ? state.taxIn : null;
   if (costsOnly || !I) return [];
@@ -467,17 +488,18 @@ function preparePrint() {
   const parts = costsOnly ? [] : PARTS.map(p => ({ key: p.id, tag: `${p.n} of 3 · ${p.name}`, foot: footLine(lt, lib, docs), view: p.view, ctx: { ...ctx, setPanel: quiet } }));
   buildPrint($('pp'), {
     tool: TOOL_NAME, label: String(state.looked?.household?.label ?? '').trim(), seal: $('seal').innerHTML, legal: LEGAL,
-    sections: [...parts, { key: 'costs', tag: 'Costs', flow: true, foot: costsFootLine(lt, lib, docs, costsOf(ctx)), view: costsView, ctx: { ...cctx, setPanel: quiet } }, ...taxSections()],
+    sections: [...parts, ...mixSections(), { key: 'costs', tag: 'Costs', flow: true, foot: costsFootLine(lt, lib, docs, costsOf(ctx)), view: costsView, ctx: { ...cctx, setPanel: quiet } }, ...taxSections()],
   });
   return true;
 }
 let printing = false;
 $('print').addEventListener('click', async () => {
-  const I = state.taxIn, btn = $('print');
-  if (!costsOnly && I && I.look === state.look && !I.ctx && !I.failed) {
-    btn.disabled = true; btn.setAttribute('aria-busy', 'true');   // the Taxes & location figures: a plain read, seconds at most
-    try { await I.p; } finally { btn.disabled = false; btn.removeAttribute('aria-busy'); }
-    if (state.taxIn !== I) return;   // Start over, or another household, while they were on their way
+  const { look, mix: M, taxIn: I } = state, btn = $('print');
+  const due = costsOnly ? [] : [M?.ctx.mix.stock && !M.ctx.cmp && M.p, I?.look === look && !I.ctx && !I.failed && I.p].filter(Boolean);
+  if (due.length) {
+    btn.disabled = true; btn.setAttribute('aria-busy', 'true');   // the comparison funds, the tax figures: plain reads, seconds at most
+    try { await Promise.all(due); } finally { btn.disabled = false; btn.removeAttribute('aria-busy'); }
+    if (state.look !== look) return;   // Start over, or another household, while they were on their way
   }
   if (!preparePrint()) return;
   printing = true;   // print() fires beforeprint, which would build the same pages again

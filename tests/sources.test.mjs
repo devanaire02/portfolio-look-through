@@ -1,8 +1,8 @@
 // The sources drawer on the Taxes & location tab: each holding's tax source and its date, the notes on how the tax
-// figures are worked out, the rates line, and the tab's footer line.
+// figures are worked out, the rates line, and the tab's footer line. On the Mix tab: its footer line and its notes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { familyOf, taxSource, taxNotes, ratesSource, taxesFootLine, taxWait, taxLeftOut } from '../js/views/sources.js';
+import { familyOf, taxSource, taxNotes, ratesSource, taxesFootLine, taxWait, taxLeftOut, footLine, mixNotes, TI_LINE } from '../js/views/sources.js';
 import { FIGURES } from '../js/rates.js';
 import { taxes } from '../js/engine/taxes.js';
 
@@ -138,4 +138,30 @@ test('the footer line: the rates, the yields’ dates, where the makeup and cost
   assert.equal(taxesFootLine(ctx, lib), 'Federal rates for 2026, last verified Dec 19, 2026. Trailing yields from Tiingo (Dec 17, 2026 to Dec 21, 2026); '
     + 'tax makeup from fund companies’ year-end tax documents; reported tax costs from fund prospectuses filed with the SEC. Library built Dec 20, 2026.');
   assert.ok(taxesFootLine(ctx, lib, { rates: false }).startsWith('Trailing yields from Tiingo'), 'the drawer names the rates on their own line');
+});
+
+// ----- the Mix tab -----
+const VT = { ticker: 'VT', name: 'Vanguard Total World Stock ETF', asof: '2026-07-31', src: 'sec_nport' };
+const LT = { rows: [{ asof: '2026-09-30', src: 'sec_nport' }] }, LIB = { manifest: { built: '2026-12-20' } };
+
+test('the Mix tab’s footer line is the Look-through one, then the comparison fund and the date of its holdings', () => {
+  const look = footLine(LT, LIB, new Map());
+  assert.equal(footLine(LT, LIB, new Map(), null), look, 'no comparison: nothing more');
+  assert.equal(footLine(LT, LIB, new Map(), VT), `${look} Compared with VT, holdings as of Jul 31, 2026.`);
+  assert.equal(footLine(LT, LIB, new Map(), { ...VT, asof: null }), `${look} Compared with VT.`);
+  assert.ok(footLine(LT, LIB, new Map(), { ...VT, src: 'tickerinside' }).includes(TI_LINE), 'the comparison’s own source is credited');
+});
+
+test('the Mix notes: the comparison fund and its date, how each part is worked out, and what is left unsorted', () => {
+  const ctx = { mix: { stock: 1 }, choice: { key: 'VT' }, cmp: { VT, VTI: null } }, all = mixNotes(ctx), words = all.join(' ');
+  assert.equal(all[0], 'Comparison: Vanguard Total World Stock ETF (VT), holdings as of Jul 31, 2026. As with the household, only its stocks are counted.');
+  assert.match(words, /A\.A\.I\. set the sector of 177 companies by its own judgment \(as of December 2026\)\./);
+  assert.match(words, /Korea and Taiwan count as developed Asia/); assert.match(words, /Israel (is|as|counts)[^.]* Africa & Middle East/);
+  assert.match(words, /A\.A\.I\.'s own calculation from annual reports filed with the SEC/);
+  assert.match(words, /not yet sorted/);
+  const first = c => mixNotes({ ...ctx, ...c })[0];
+  assert.equal(first({ cmp: null }), 'The comparison fund is still being read.');
+  assert.equal(first({ choice: { key: 'VTI' }, cmpFailed: true }), "The comparison fund couldn't be read just now, so only the household is shown.");
+  assert.match(first({ mix: { stock: 0 } }), /^Sectors:/, 'no stock: nothing is compared');
+  assert.equal(first({ cmp: { VT: { ...VT, asof: '', name: '' }, VTI: null } }), 'Comparison: VT, holdings date not given. As with the household, only its stocks are counted.');
 });

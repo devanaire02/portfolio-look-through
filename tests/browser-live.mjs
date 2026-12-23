@@ -6,11 +6,12 @@
 // site folder (local only, never committed).
 //
 // For each viewport: the sample household, then tests/fixtures/positions.csv, each looked through; every Present
-// step of parts 1 to 3, of Costs and of Taxes & location; Sources on each tab; Print (window.print is stubbed, the
-// print pages are built); a screenshot of each part. Asserted: no console or page errors; every request goes to the
-// site, the fund library, the shared rates file, TickerInside or (once LOOKUPS is set in the live js/config.js) the
-// lookup host; no text overflows its box in the panel, the Costs table, the Taxes views or the Sources drawer; no
-// holding's amount or cost basis, account name, account number or household label is ever in a request.
+// step of parts 1 to 3, of Mix, of Costs and of Taxes & location; Sources on each tab; Print (window.print is
+// stubbed, the print pages are built); a screenshot of each part. Asserted: no console or page errors; every request
+// goes to the site, the fund library, the shared rates file, TickerInside or (once LOOKUPS is set in the live
+// js/config.js) the lookup host; no text overflows its box in the panel, the Mix views, the Costs table, the Taxes
+// views or the Sources drawer; no holding's amount or cost basis, account name, account number or household label is
+// ever in a request.
 // Then the two blocked-library cases: a saved copy after one good load, and a fresh profile with every library
 // request aborted. Clicks are real mouse clicks; keys are real key presses.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -169,7 +170,7 @@ const beatNow = page => page.locator('#rail button').evaluateAll(bs => ({ at: bs
 
 // Steps through every Present step on the tab that is open, with the three step keys in turn, one key back and F.
 async function stepThrough(page, tab, problems) {
-  const box = tab === 'costs' ? '#view-costs' : tab === 'taxes' ? '#view-taxes' : '#view-main';
+  const box = { mix: '#view-mix', costs: '#view-costs', taxes: '#view-taxes' }[tab] || '#view-main';
   await page.locator('#present').click();
   await until(async () => (await page.locator('#rail button').count()) > 0, 'the Present rail');
   let { at, n } = await beatNow(page);
@@ -227,49 +228,52 @@ async function stepThrough(page, tab, problems) {
   return n;
 }
 
-// Print from whichever tab is open: the pages for the look-through, Costs and Taxes & location are all built. It
-// may wait for the tax figures first.
+// Print from whichever tab is open: the pages for the look-through, Mix, Costs and Taxes & location are all built. It
+// may wait for the comparison funds and the tax figures first.
 async function printPages(page) {
   const before = await page.evaluate(() => window.__printed);
   await page.locator('#print').click();
   await until(async () => (await page.evaluate(() => window.__printed)) === before + 1, 'Print to ask for the dialog');
   const keys = await page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec));
-  need(keys.join() === 'a,b,c,costs,t1,t2,t3', `Print builds three parts, Costs and t1 to t3 (built ${keys.join()})`);
+  need(keys.join() === 'a,b,c,m1,m2,m3,costs,t1,t2,t3', `Print builds three parts, m1 to m3, Costs and t1 to t3 (built ${keys.join()})`);
   need((await page.locator('#pp > section.note').count()) === 0, 'no Taxes page is left out of print');
 }
 
-// The Taxes & location tab: each part whole, every Present step of the three, its Sources drawer and Print.
-async function taxes(page, which, shotName, problems) {
-  await page.locator('#tab-taxes').click();
-  await until(async () => (await page.locator('#tab-taxes').getAttribute('aria-current')) === 'page'
-    && (await page.locator('#view-t1 .txp').isVisible()), 'the Taxes & location tab');
-  const ids = await page.locator('#parts button').evaluateAll(bs => bs.map(b => b.dataset.part));
-  need(ids.join() === 't1,t2,t3', `Taxes & location has its three parts (saw ${ids.join()})`);
-  for (const id of ids) {
+// A tab of three parts, Mix or Taxes & location: each part whole, every Present step of the three, its Sources drawer
+// and Print. ready is on the first part once all its figures are in.
+const MIX = { tab: 'mix', name: 'Mix', ids: 'm1,m2,m3', ready: '#view-m1 .mxv.in' };
+const TAXES = { tab: 'taxes', name: 'Taxes & location', ids: 't1,t2,t3', ready: '#view-t1 .txp' };
+async function threeParts(page, which, shotName, problems, { tab, name, ids, ready }) {
+  await page.locator(`#tab-${tab}`).click();
+  await until(async () => (await page.locator(`#tab-${tab}`).getAttribute('aria-current')) === 'page'
+    && (await page.locator(ready).isVisible()), `the ${name} tab`);
+  const parts = await page.locator('#parts button').evaluateAll(bs => bs.map(b => b.dataset.part));
+  need(parts.join() === ids, `${name} has its three parts (saw ${parts.join()})`);
+  for (const id of parts) {
     await page.locator(`#parts button[data-part="${id}"]`).click();
     await until(async () => (await page.locator(`#view-${id}`).getAttribute('hidden')) === null, `part ${id}`);
     await page.waitForTimeout(900);
     const o = [...await overflow(page, '#panel'), ...await overflow(page, `#view-${id}`)];
     if (o.length) problems.push(`${which} ${id} whole: ${o.slice(0, 3).join(' | ')}`);
     if (!(await pageFits(page))) problems.push(`${which} ${id}: the page is wider than the window`);
-    await page.screenshot({ path: join(SHOTS, `${shotName}-${which}-taxes-${id}.png`) });
+    await page.screenshot({ path: join(SHOTS, `${shotName}-${which}-${tab}-${id}.png`) });
   }
-  await page.locator('#parts button[data-part="t1"]').click();
+  await page.locator(`#parts button[data-part="${parts[0]}"]`).click();
   await page.waitForTimeout(400);
-  const n = await stepThrough(page, 'taxes', problems);
+  const n = await stepThrough(page, tab, problems);
 
   await page.locator('#sources').click();
-  await page.locator('#drawer.open[data-kind="tax"]').waitFor();
+  await page.locator(`#drawer.open[data-kind="${tab === 'taxes' ? 'tax' : tab}"]`).waitFor();
   await page.waitForTimeout(600);
   const so = await overflow(page, '#drawer');
-  if (so.length) problems.push(`${which} tax Sources: ${so.slice(0, 3).join(' | ')}`);
-  need((await page.locator('#drawer tr.hold').count()) > 0, 'tax Sources lists the holdings');
-  await page.screenshot({ path: join(SHOTS, `${shotName}-${which}-taxes-sources.png`) });
+  if (so.length) problems.push(`${which} ${name} Sources: ${so.slice(0, 3).join(' | ')}`);
+  need((await page.locator('#drawer tr.hold').count()) > 0, `${name} Sources lists the holdings`);
+  await page.screenshot({ path: join(SHOTS, `${shotName}-${which}-${tab}-sources.png`) });
   await page.locator('#drawer [data-close]').click();
-  await until(async () => (await page.locator('#drawer').count()) === 0, 'Sources to close on Taxes & location', 5000);
+  await until(async () => (await page.locator('#drawer').count()) === 0, `Sources to close on ${name}`, 5000);
 
   await printPages(page);
-  return `taxes ${n} steps, sources, print`;
+  return `${tab} ${n} steps, sources, print`;
 }
 
 // One household, from the empty holdings screen to every check.
@@ -312,6 +316,8 @@ async function household(page, log, vp, which, shotName, problems) {
   await printPages(page);
   done.push('print');
 
+  done.push(await threeParts(page, which, shotName, problems, MIX));
+
   // Costs
   await page.locator('#tab-costs').click();
   await costsOpen(page);
@@ -325,7 +331,7 @@ async function household(page, log, vp, which, shotName, problems) {
   await page.locator('#drawer.open').waitFor();
   await page.locator('#drawer [data-close]').click();
   await until(async () => (await page.locator('#drawer').count()) === 0, 'Sources to close on Costs', 5000);
-  done.push(await taxes(page, which, shotName, problems));
+  done.push(await threeParts(page, which, shotName, problems, TAXES));
   await page.locator('#tab-look').click();
   await looked(page);
   return done;

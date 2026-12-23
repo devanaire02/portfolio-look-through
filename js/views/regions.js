@@ -6,6 +6,7 @@
 // States, and the regions inside a group by the household's share, so nothing of the household's moves when the
 // comparison arrives or another is chosen. Money with no country yet is a grey block at the foot, with no lines to
 // it. In Present the household comes first; then the lines draw across, and the second column fades in after them.
+// There the caption stands in for the lead (css/mix.css).
 import { usd, esc } from '../format.js';
 import { REGIONS, GROUPS, share } from '../engine/mix.js';
 import { presenting, cmpOf, cmpName, cmpControl, cmpMissing, onCompare, syncCompare, shr, headShr, frame, farRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
@@ -20,6 +21,7 @@ const HEADS = { VT: 'Total world', VTI: 'Total U.S.' };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 const nameOf = k => REGIONS[k] || 'Not yet sorted';
+const cap = s => s[0].toUpperCase() + s.slice(1);
 const sum = a => a.reduce((t, v) => t + v, 0);
 const group = Object.fromEntries(GROUPS.map(g => [g.key, g]));
 const svgEl = (tag, attrs, parent) => {
@@ -56,9 +58,8 @@ export function create(el, ctx) {
   const other = () => (sorted ? cmpOf(ctx) : null), live = () => (on ? other() : null);
   const alone = () => !sorted || ctx.cmpFailed;   // no second column is coming
 
-  const us = headShr(mine('us'));
   const headline = !sorted ? 'None of the stock money could be sorted yet.' : !mine('us') ? 'None of the stock money is in U.S. companies.'
-    : `<b>${us[0].toUpperCase()}${us.slice(1)}</b> of the stock money is in U.S. companies.`;
+    : `<b>${cap(headShr(mine('us')))}</b> of the stock money is in U.S. companies.`;
   const trio = GROUPS.map(g => `<div data-group="${g.key}"><p>${g.label}</p><strong>${esc(shr(inGroup(m, g.key)))}</strong><small class="cx">&nbsp;</small></div>`).join('');
   el.innerHTML = `<div class="mxv rgn">${frame('Regions', headline, sorted ? '&nbsp;' : '')}
     ${sorted ? `<div class="ctl"><div class="trio">${trio}</div>${cmpControl(ctx)}</div>${cmpMissing}` : ''}
@@ -205,8 +206,9 @@ export function create(el, ctx) {
     const note = 'A company is placed where it is based, not where it sells.';
     if (!sorted) return moneyTop(ctx) + smallNote(unreadNote(ctx));
     const c = live(), out = sum(Object.keys(REGIONS).filter(k => k !== 'us').map(k => m.region[k]?.usd || 0));
-    return `<p class="k">Outside the United States</p><p class="big">${esc(shr(abroad(m)))}</p>
-      <p class="say">${usd(out)} of the stock money.${c ? ` The ${cmpName(ctx)} holds <b>${esc(shr(abroad(c)))}</b>.` : ''}</p>
+    const big = cap(headShr(abroad(m)));   // whole percents here: the group figures, rounded each on its own, can add to a tenth more or less
+    return `<p class="k">Outside the United States</p><p class="big${big.length > 5 ? ' sm' : ''}">${big}</p>
+      <p class="say">${usd(out)} of the stock money.${c ? ` The ${cmpName(ctx)} holds <b>${headShr(abroad(c))}</b>.` : ''}</p>
       ${c ? farRows(ctx, Object.keys(REGIONS).map(k => [REGIONS[k], mine(k), of(c, k)])) : ''}${smallNote(note, unreadNote(ctx))}`;
   }
 

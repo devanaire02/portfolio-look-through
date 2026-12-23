@@ -36,6 +36,7 @@ const unknown = await save('unknown.json', household([row('h1', null, 250000, { 
 const even = await save('even.json', household([row('h1', 'USF', 40000), row('h2', 'VT', 60000)]));   // no sector above 40%
 const spread = await save('spread.json', household([row('h1', 'USF', 100000), row('h2', 'INT', 14000)]));   // a little of every region
 const few = await save('few.json', household([row('h1', 'USF', 15000), row('h2', 'TSM', 85000)]));   // two regions, so every other label joins with the comparison
+const speck = await save('speck.json', household([row('h1', 'USF', 99800), row('h2', 'TSM', 200)]));   // a little outside the U.S.
 const allUs = await save('all-us.json', household([row('h1', 'USF', 100000)]));
 const abroad = await save('abroad.json', household([row('h1', 'TSM', 10000), row('h2', null, -2000, { cash: true })]));   // a margin balance adds nothing
 const mystery = await save('mystery.json', household([row('h1', 'AAPL', 6000), row('h2', 'ZZZQ', 4000, { kind: 'stock' })]));   // a stock with no known country
@@ -167,6 +168,11 @@ const columns = page => page.evaluate(() => {
 });
 const both = page => until(async () => { const c = await columns(page); return !!c.theirs && Object.keys(c.lines).length > 0; }, 'the comparison\'s column and its lines');
 const trio = page => page.locator('#view-m2 [data-group]').evaluateAll(ds => Object.fromEntries(ds.map(d => [d.dataset.group, [d.querySelector('strong').textContent, getComputedStyle(d.querySelector('small')).opacity === '1' ? d.querySelector('small').innerText : '']])));
+// Where everything of the household's sits, and the switch: nothing here moves between Present's steps.
+const places = page => page.locator('#view-m2 h2, #view-m2 .seg, #view-m2 [data-group], #view-m2 [data-group] strong, #view-m2 .under, #view-m2 .pic, #view-m2 [data-col="mine"] rect, #view-m2 [data-col="mine"] text')
+  .evaluateAll(es => es.map(e => { const r = e.getBoundingClientRect(); return [e.className.baseVal ?? (e.className || e.tagName), r.x, r.y, r.width, r.height].map(v => (typeof v === 'number' ? Math.round(v * 10) / 10 : v)); }));
+// Everything of the comparison's that has a place on the page, by whether any of it can be seen. The lines draw themselves, so they are left out.
+const compared = page => page.locator('#view-m2 .cx:not(.lines)').evaluateAll(es => { const on = es.filter(e => e.getClientRects().length); return { count: on.length, seen: on.filter(e => getComputedStyle(e).opacity !== '0').map(e => e.textContent.trim().slice(0, 40)), full: on.every(e => getComputedStyle(e).opacity === '1') }; });
 // What a real pointer at the middle of something is told: the title of what lies under it.
 const told = async (page, b) => { const at = [b.x + b.w / 2, b.y + b.h / 2]; await page.mouse.move(...at); return page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('g')?.querySelector(':scope > title')?.textContent, at); };
 // Every label's own box against the others, the picture and both columns.
@@ -557,8 +563,9 @@ try {
 
   await step('the panel: the money outside the United States, and the regions furthest from the comparison', async () => {
     const p = await text(R.page.locator('#panel'), /Furthest from the total-world fund/), out = m => inGroup(m, 'developed') + inGroup(m, 'emerging');
-    assert.match(p, rx(`Outside the United States\n\n${pct(out(M))}`));
-    assert.match(p, rx(`${usd(out(M) * M.stock)} of the stock money. The total-world fund holds ${pct(out(CMP.VT))}.`));
+    // whole percents, so they aren't read as the sum of the group figures' decimals
+    assert.match(p, rx(`Outside the United States\n\n${pct(out(M), 0)}\n`));
+    assert.match(p, rx(`${usd(out(M) * M.stock)} of the stock money. The total-world fund holds ${pct(out(CMP.VT), 0)}.`));
     const far = furthest(Object.keys(REGIONS).map(k => [REGIONS[k], share(M, 'region', k), share(CMP.VT, 'region', k)]).filter(([, a, b]) => pct(a) !== pct(b)));
     assert.deepEqual(await panelRows(R.page), far.map(([l, a]) => [l, pct(a)]));
   });
@@ -602,8 +609,9 @@ try {
     const mine = c.mine.blocks;
     assert.equal(c.theirs, undefined); assert.deepEqual(c.lines, {});
     await until(async () => !/Furthest|total-world/.test(await p.locator('#panel').innerText()), 'the panel without the comparison');
-    assert.deepEqual(Object.values(await trio(p)).map(x => x[1]), ['', '', '']);
-    assert.equal((await p.locator('#view-m2 .lead').innerText()).trim(), '', 'the lead is about both columns, so it comes with the second');
+    assert.deepEqual((await compared(p)).seen, []);
+    const lead = p.locator('#view-m2 .lead'), was = await places(p);
+    assert.equal(await lead.evaluate(e => e.getClientRects().length), 0, 'no lead while presenting, and no room kept for it');
     await p.keyboard.press('PageDown');
     assert.equal(await p.locator('#notes').innerText(), 'Follow the lines across: a band that widens is a region the total-world fund holds more of.');
     await p.waitForTimeout(900);
@@ -611,6 +619,9 @@ try {
     const half = await wide();
     assert.ok(half > 0.05 && half < 0.98, `the lines are part way across (${half})`);
     assert.equal((await columns(p)).theirs, undefined, 'the second column waits for them');
+    const mid = await compared(p);
+    assert.ok(mid.count > 3, 'the group small lines and the second column are there to come'); assert.deepEqual(mid.seen, [], 'nothing of the comparison\'s shows before the lines are across');
+    assert.deepEqual(await places(p), was, 'nothing moves while they draw');
     await p.keyboard.press('PageDown'); await p.keyboard.press('PageUp');
     assert.equal(await current(p), 3, 'a key while the step settles is ignored');
     await until(() => settled(p), 'the step to settle');
@@ -618,6 +629,9 @@ try {
     assert.equal(await wide(), 1);
     assert.equal(c.theirs.head, 'Total world'); assert.deepEqual(Object.keys(c.lines), held(M, CMP.VT));
     assert.deepEqual(c.mine.blocks, mine, 'the household\'s column has not moved');
+    assert.deepEqual(await places(p), was, 'nor have the headline, the group figures and the switch');
+    assert.equal((await compared(p)).full, true); assert.deepEqual(Object.values(await trio(p)).map(x => x[1]), GROUPS.map(g => `${pct(inGroup(CMP.VT, g.key))} in the total-world fund`));
+    assert.equal(await lead.evaluate(e => e.getClientRects().length), 0);
     await text(p.locator('#panel'), /Furthest from the total-world fund/);
     await p.keyboard.press('PageUp');
     await until(() => settled(p), 'the step back to settle');
@@ -631,6 +645,7 @@ try {
     await until(() => settled(p), 'the step to settle');
     await p.keyboard.press('Escape');
     await both(p);
+    assert.equal(await lead.isVisible(), true, 'the lead is back outside Present');
     await clean(R);
   });
 
@@ -699,7 +714,12 @@ try {
       assert.match(t, /100% of the stock money is in U\.S\. companies\./);
       assert.deepEqual(c.mine.blocks.map(b => b.k), ['us']); assert.doesNotMatch(t, /no country yet/);
       assert.deepEqual(c.mine.labels.map(l => l.k), c.theirs.labels.map(l => l.k).filter(k => k !== UN));
-      assert.match(await p.locator('#panel').innerText(), /0\.0%\n+\$0 of the stock money\./);
+      assert.match(await p.locator('#panel').innerText(), /United States\n+0%\n+\$0 of the stock money\./);
+    });
+    await seen(speck, async (p, t) => {
+      assert.match(t, /^[^]*Over 99% of the stock money is in U\.S\. companies\./);
+      assert.match(await p.locator('#panel').innerText(), /United States\n+Under 1%\n+\$200 of the stock money\./);
+      assert.equal(await p.locator('#panel .big').evaluate(e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right <= document.getElementById('panel').getBoundingClientRect().right; }), true, 'it fits the panel');
     });
     await seen(abroad, async (p, t, c) => {
       assert.match(t, /None of the stock money is in U\.S\. companies\./);

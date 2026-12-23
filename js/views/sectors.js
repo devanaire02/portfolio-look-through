@@ -11,7 +11,7 @@ import { presenting, cmpOf, cmpName, cmpControl, cmpMissing, onCompare, syncComp
 
 const UN = 'not_classified';
 const SETTLE = 460;    // a little longer than the marks' fade
-const REACH = 0.4;     // the least a full track stands for: room for either comparison fund's marks before they are in
+const REACH = 0.45;    // the least a full track stands for: room for either comparison fund's marks before they are in
 const THIN = 0.024;    // a piece narrower than this share of the track joins the last piece
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const nameOf = k => SECTORS[k] || 'Not yet sorted';
@@ -85,10 +85,9 @@ export function create(el, ctx) {
       return `<p class="k">${nameOf(picked)}</p><p class="big">${esc(shr(mine(picked)))}</p><p class="say">${usd(usdIn)} of the household's stock money</p>
         ${sourceRows(ctx, m.sector[picked]?.via)}<button type="button" class="back">All sectors</button>${smallNote(said, unreadNote(ctx))}`;
     }
-    // sectors come from U.S. filings, so what a world fund has no sector for is nearly all abroad
-    const bare = [c && theirs(c, UN) ? `${shr(theirs(c, UN))} of the ${name}${ctx.choice.key === 'VT' ? ', mostly smaller international companies,' : ''}` : '', mine(UN) ? `${shr(mine(UN))} of the household` : ''].filter(Boolean);
+    const bare = [c && theirs(c, UN) ? `${shr(theirs(c, UN))} of the ${name}` : '', mine(UN) ? `${shr(mine(UN))} of the household` : ''].filter(Boolean);
     return moneyTop(ctx) + (c ? farRows(ctx, keys.map(k => [SECTORS[k], mine(k), theirs(c, k)])) : '')
-      + smallNote(bare.length ? `${bare.join(' and ')} has no sector yet.` : '', unreadNote(ctx));
+      + smallNote(bare.length ? `${bare.join(' and ')} ${bare.length > 1 ? 'have' : 'has'} no sector yet.` : '', unreadNote(ctx));
   }
 
   // ----- picking (not while presenting) -----

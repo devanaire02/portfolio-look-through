@@ -33,6 +33,7 @@ const plain = await save('plain.json', household([row('h1', 'USF', 100000), row(
 const bonds = await save('bonds.json', household([row('h1', 'BND', 40000), row('h2', null, 3000, { cash: true })]));
 const annuity = await save('annuity.json', household([row('h1', 'USF', 100000), row('h2', null, 250000, { desc: 'Deferred annuity', kind: 'other' })]));
 const unknown = await save('unknown.json', household([row('h1', null, 250000, { desc: 'Deferred annuity', kind: 'other' })]));
+const even = await save('even.json', household([row('h1', 'USF', 40000), row('h2', 'VT', 60000)]));   // no sector above 40%
 const single = await save('single.json', household([row('h1', 'AAPL', 5000)]));
 
 const fixLib = new Library({
@@ -133,6 +134,8 @@ const clickAt = async (page, q) => { const b = await page.locator(q).boundingBox
 const current = page => page.locator('#rail button').evaluateAll(bs => bs.findIndex(b => b.getAttribute('aria-current') === 'step'));
 const settled = page => page.evaluate(() => !document.body.classList.contains('busy'));
 const panelRows = page => page.locator('#panel dl.rows > div').evaluateAll(ds => ds.map(d => [d.querySelector('dt').firstChild.textContent, d.querySelector('dd').textContent]));
+// How many of the panel's furthest rows show, and whether the panel runs past its foot.
+const farShown = page => page.evaluate(() => { const p = document.getElementById('panel'); return { rows: [...p.querySelectorAll('.rows.far > div')].filter(d => d.offsetHeight).length, scrolls: p.scrollHeight > p.clientHeight + 1 }; });
 const near = (a, b, what, by = 0.004) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} is not ${b}`);
 const clean = async X => { assert.deepEqual(X.log.errors, []); assert.deepEqual(X.log.outside, []); assert.deepEqual(X.log.bad, []); await X.ctx.close(); };
 
@@ -178,8 +181,8 @@ try {
     assert.match(p, rx(`of the household's ${usd(TOTAL)}. Bonds and cash are left out.`));
     const far = furthest(Object.keys(SECTORS).map(k => [SECTORS[k], share(M, 'sector', k), share(CMP.VT, 'sector', k)]));
     assert.deepEqual(await panelRows(page), far.map(([l, a]) => [l, pct(a)]));
-    assert.match(p, rx(`${pct(share(CMP.VT, 'sector', UN))} of the total-world fund`)); assert.match(p, rx(`${pct(share(M, 'sector', UN))} of the household has no sector yet`));
-    assert.doesNotMatch(p, /couldn't be read/);
+    assert.match(p, rx(`${pct(share(CMP.VT, 'sector', UN))} of the total-world fund`)); assert.match(p, rx(` and ${pct(share(M, 'sector', UN))} of the household have no sector yet.`));
+    assert.doesNotMatch(p, /couldn't be read|international/);
   });
 
   await step('clicking Financials shows where it comes from; again, or All sectors, goes back', async () => {
@@ -266,6 +269,21 @@ try {
     assert.deepEqual((await rows(page)).map(r => r.cc), want);
     await page.locator('#view-m1 [data-cmp="VT"]').click();
     await text(page.locator('#panel'), /Furthest from the total-world fund/);
+  });
+
+  await step('a comparison share past 40% moves its mark and no bar; a note about one side alone reads "has"', async () => {
+    const doc = JSON.parse(await readFile(join(root, LIB, 'h/M3.json'), 'utf8'));
+    doc.x.sector = { technology: 0.44, financials: 0.3, healthcare: 0.26 };
+    const X = await open({ routes: [['**/h/M3.json', r => r.fulfill({ json: doc })]] });
+    await look(X.page, even);
+    await toMix(X.page);
+    await marksIn(X.page);
+    const before = await rows(X.page);
+    await X.page.locator('#view-m1 [data-cmp="VTI"]').click();
+    await until(async () => (await rows(X.page))[0].cc === '44.0%' && (await rows(X.page))[0].mark > 0.95, 'the mark at 44%');
+    assert.deepEqual((await rows(X.page)).map(r => r.bar), before.map(r => r.bar));
+    assert.match(await text(X.page.locator('#panel'), /Furthest from the total U\.S\. fund/), /\n27\.0% of the household has no sector yet\./);
+    await clean(X);
   });
 
   await step('nothing about the household is sent: only plain reads of library files', async () => {
@@ -435,6 +453,7 @@ try {
         return out;
       });
       assert.deepEqual(bad, [], `${width}x${height}`);
+      assert.deepEqual(await farShown(X.page), { rows: height > 512 ? 6 : 4, scrolls: false }, `the panel at ${width}x${height}`);
     }
     await clean(X);
   });

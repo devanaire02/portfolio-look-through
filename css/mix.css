@@ -71,6 +71,27 @@
 @keyframes rgn-draw{from{transform:scaleX(0)}}
 .under{border-top:1px solid var(--faint);padding-top:clamp(.5rem,1.4cqh,.9rem);font-size:.9rem;line-height:1.5;color:var(--mute)}.under b{font-weight:500;color:var(--soft)}
 
+/* part 3: the companies as circles, in a grid of nine cells and a strip of three */
+.presenting .sas .lead{display:none}
+.sas .lg i{width:.72rem;height:.72rem;border-radius:50%}
+.sas .pic{min-height:24rem}.presenting .sas .pic{min-height:17.8rem}   /* in Present all of it stays in view */
+.sas .pic.hot{cursor:pointer}
+.sas .strip{opacity:0;visibility:hidden;transition:opacity .9s var(--ease),visibility .9s}
+.sas.whole .strip{opacity:1;visibility:visible}
+.sas:not(.whole) .strip .cx{visibility:hidden}
+.sas [data-cell] rect{fill:#fffdf8;stroke:rgba(110,80,20,.28);transition:fill .25s,stroke .25s}
+.sas [data-cell].on rect{fill:#f8f0dd;stroke:var(--line)}
+.sas .rule{fill:none;stroke:var(--line);stroke-width:1}
+.sas .co{fill:var(--g2);outline:none;transition:fill .2s}
+.sas .co.near,.sas .co.on,.sas .co:focus-visible{fill:var(--g1)}
+.sas .co:focus-visible{stroke:var(--ink);stroke-width:2.5}
+.sas .ring{fill:none;stroke:var(--ink);stroke-width:2;pointer-events:none}.sas .ring.halo{stroke:#fffdf8;stroke-width:6}
+.sas .pic svg .hd{font-size:1rem;font-weight:500}
+.sas .pic svg .tot,.sas .pic svg .fig{font:300 1.45rem var(--serif);font-variant-numeric:lining-nums tabular-nums;fill:var(--gold)}
+.sas .pic svg .cf{font-size:.86rem;fill:var(--mute)}
+.sas .pic svg.tight .tot,.sas .pic svg.tight .fig{font-size:1.25rem}.sas .pic svg.tight .cf{font-size:.8rem}
+.sas .pic svg .tk{font-weight:600;fill:#fffdf8;pointer-events:none}
+
 /* the panel */
 @container (max-height:460px){.panel .rows.far div:nth-child(n+5){display:none}}   /* six rows wherever they fit; four on the shortest panel */
 @container (min-height:461px) and (max-height:540px){.panel .rows.far div{padding:.2rem 0}}   /* room enough to keep each row apart from the next */

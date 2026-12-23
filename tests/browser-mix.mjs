@@ -105,7 +105,7 @@ try {
     await look(page, main);
     const foot = await page.locator('#foot .srcline').innerText();
     await toMix(page);
-    assert.deepEqual(await page.locator('#parts button').allInnerTexts().then(t => t.map(x => x.replace(/\s+/g, ' ').trim())), ['1 Sectors', '2 Regions']);
+    assert.deepEqual(await page.locator('#parts button').allInnerTexts().then(t => t.map(x => x.replace(/\s+/g, ' ').trim())), ['1 Sectors', '2 Regions', '3 Size & style']);
     assert.equal(await page.locator('#parts button[data-part="m1"]').getAttribute('aria-current'), 'true');
     assert.equal(await page.locator('#view-m1 h2').innerText(), `Technology is ${pct(share(M, 'sector', 'technology'), 0)} of the stock money.`);
     assert.equal(await page.locator('#view-m1 h2 b').innerText(), pct(share(M, 'sector', 'technology'), 0));
@@ -260,7 +260,7 @@ try {
     await pick(X.page, 'technology');
     assert.doesNotMatch(await text(X.page.locator('#panel'), /^Technology/), /total-world|NaN/);
     await X.page.locator('#present').click();
-    assert.deepEqual(await X.page.locator('#rail button').allInnerTexts(), ["The household's sectors", 'Where the companies are']);
+    assert.deepEqual(await X.page.locator('#rail button').allInnerTexts(), ["The household's sectors", 'Where the companies are', 'Companies on the grid', 'International, by size']);
     await X.page.keyboard.press('Escape');
     // the other fund is there, so the switch still works
     await X.page.locator('#view-m1 [data-cmp="VTI"]').click();
@@ -499,7 +499,7 @@ try {
   await step('Present: the household first; then the lines draw across, then the second column; and on from Sectors', async () => {
     const { page: p } = R;
     await p.locator('#present').click();
-    assert.deepEqual(await p.locator('#rail button').allInnerTexts(), ["The household's sectors", 'Beside the total-world fund', 'Where the companies are', 'Beside the total-world fund']);
+    assert.deepEqual(await p.locator('#rail button').allInnerTexts(), ["The household's sectors", 'Beside the total-world fund', 'Where the companies are', 'Beside the total-world fund', 'Companies on the grid', 'International, by size']);
     assert.equal(await current(p), 2, 'it starts on the part shown');
     assert.equal(await p.locator('#notes').innerText(), 'Each block is a share of the stock money, placed where the company is based.');
     await until(() => settled(p), 'the first step to settle');
@@ -564,7 +564,7 @@ try {
     const at = await X.page.evaluate(() => { const s = document.querySelector('#view-m2 .pic').getBoundingClientRect(), b = document.querySelector('#view-m2 [data-region] rect').getBoundingClientRect(); return (b.x + b.width / 2 - s.x) / s.width; });
     assert.ok(at > 0.4 && at < 0.75, `the column stands near the middle (${at})`);
     await X.page.locator('#present').click();
-    assert.deepEqual(await X.page.locator('#rail button').allInnerTexts(), ["The household's sectors", 'Where the companies are']);
+    assert.deepEqual(await X.page.locator('#rail button').allInnerTexts(), ["The household's sectors", 'Where the companies are', 'Companies on the grid', 'International, by size']);
     await X.page.keyboard.press('Escape');
     await X.page.locator('#view-m2 [data-cmp="VTI"]').click();
     await both(X.page);

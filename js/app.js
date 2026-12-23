@@ -20,6 +20,7 @@ import * as mosaic from './views/mosaic.js';
 import { cmpChoice, readCmp } from './views/mix.js';
 import * as sectors from './views/sectors.js';
 import * as regions from './views/regions.js';
+import * as sizestyle from './views/sizestyle.js';
 import * as costsView from './views/costs.js';
 import * as taxesView from './views/taxes.js';
 import * as locationView from './views/location.js';
@@ -32,7 +33,7 @@ const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'
 const PARTS = [{ id: 'a', n: 1, name: 'Follow the money', view: threads }, { id: 'b', n: 2, name: 'Where funds overlap', view: overlap },
   { id: 'c', n: 3, name: 'Pick and compare', view: mosaic }];
 // The parts of the Mix tab, in order.
-const MIX_PARTS = [{ id: 'm1', name: 'Sectors', view: sectors }, { id: 'm2', name: 'Regions', view: regions }];
+const MIX_PARTS = [{ id: 'm1', name: 'Sectors', view: sectors }, { id: 'm2', name: 'Regions', view: regions }, { id: 'm3', name: 'Size & style', view: sizestyle }];
 const isMixPart = id => MIX_PARTS.some(p => p.id === id);
 // The parts of the Taxes & location tab, in order; a part whose view says it doesn't apply is left out. Parts are
 // numbered as shown. Part 2's picture fills its page in print; the other two run on from page to page.
@@ -181,6 +182,7 @@ const presenter = createPresenter({
   onShow: (b, instant) => {
     if (b.part === 'costs') return state.costs.view.beat(b.i, instant || reduced());
     if (isMixPart(b.part)) {
+      holdCaption(b.part);
       if (b.part !== state.mix.part) showMixPart(b.part);
       return state.mix.views[b.part].beat(b.i, instant || reduced());
     }
@@ -196,6 +198,7 @@ const presenter = createPresenter({
   },
   onStop: part => {
     document.body.classList.remove('presenting');
+    $('notes').style.minHeight = '';
     $('full').hidden = true;
     $('present').textContent = 'Present';
     if (part === 'costs') { if (state.costs && state.screen === 'costs') wholeCosts(); }
@@ -205,6 +208,16 @@ const presenter = createPresenter({
   },
   onBusy: on => { document.body.classList.toggle('busy', on); if (!on && relayout) redraw(); },
 });
+
+// On the Mix tab the caption keeps the height of its part's longest one. A line more or less would change the sheet's
+// size, and the part's picture with it, from one step to the next.
+function holdCaption(part) {
+  const n = $('notes'), said = n.textContent;
+  n.style.minHeight = '';
+  const tall = Math.max(...presenter.beats.filter(b => b.part === part).map(b => { n.textContent = b.say; return n.getBoundingClientRect().height; }));
+  n.textContent = said;
+  n.style.minHeight = `${Math.ceil(tall)}px`;
+}
 
 function present(on) {
   const tab = state.screen;
@@ -426,7 +439,7 @@ function redraw() {
   if (presenter.busy) { relayout = true; return; }
   relayout = false;
   if (tax) state.taxes.views[state.taxes.part].relayout?.();
-  else if (mixed) state.mix.views[state.mix.part].relayout();
+  else if (mixed) { if (presenter.presenting) holdCaption(state.mix.part); state.mix.views[state.mix.part].relayout(); }
   else state.look.views[state.look.part].render(state.look.ctx.lt);
 }
 const sized = new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 120); });

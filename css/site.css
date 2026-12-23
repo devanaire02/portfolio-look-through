@@ -642,3 +642,9 @@ tr.more td{color:var(--mute)}
 .panel .pair b.long{font-size:clamp(1.4rem,3.2cqh,1.9rem)}
 .panel.close{padding-block:.6rem .4rem}.panel.close .rows{margin-top:.25rem}.panel.close .rows div{padding-block:0}.panel.close .rows dt small{display:inline;margin-left:.45rem}.panel.close h3{margin-top:.35rem;padding-top:.3rem}.panel.close .src{padding-top:.25rem;line-height:1.3}.panel.close .say{margin-top:.2rem}
 .presenting .pv .threads{min-height:0}
+/* The tab row carries on the header's flat onyx. The page behind it is lighter on the right, so the onyx fades out below
+   the row instead of stopping at an edge. */
+@media screen{
+.tabs{background:#171717}
+body{background:linear-gradient(#171717 calc(4.6*var(--hu) + 2.9rem),rgba(23,23,23,0) calc(4.6*var(--hu) + 17rem)),radial-gradient(120% 95% at 68% 18%,var(--bg2),var(--bg) 46%,#080808 100%)}
+}

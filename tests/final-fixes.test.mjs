@@ -142,13 +142,16 @@ test('the tool name is sentence case everywhere, with a gold rule and Newsreader
   const [cfg, html, site, print] = await Promise.all(['js/config.js', 'index.html', 'css/site.css', 'css/print.css'].map(f => readFile(join(root, f), 'utf8')));
   assert.match(cfg, /TOOL_NAME = 'Every dollar, traced'/);
   assert.match(html, /<title>Every dollar, traced · A\.A\.I\. Research Intelligence<\/title>/);
-  assert.match(html, /id="tool-name">Every dollar, traced</);
+  assert.match(html, /id="tool-name" class="aai-tool">Every dollar, traced</);
   for (const css of [site, print]) {
     const rule = css.match(/\.(?:pp-)?brand em\{[^}]*\}/)[0];
     assert.match(rule, /font:normal 300 1\.\d+rem\/1 var\(--serif\)/, rule);
     assert.match(rule, /border-left:1px solid var\(--gold\)/, rule);
   }
-  assert.match(site.match(/\.brand em\{[^}]*\}/)[0], /1\.25rem/);
+  // on screen the shared A.A.I. header sets the tool name: Newsreader 300 at 1.25 of its unit, with a thin gold rule
+  const tool = site.match(/\.aai-tool\{[^}]*\}/)[0];
+  assert.match(tool, /300 calc\(1\.25\*var\(--hu\)\)\/1\.2 'Newsreader'/, tool);
+  assert.match(tool, /border-left:1px solid rgba\(220,188,124,\.45\)/, tool);
 });
 test('the figures panel scrolls when it is too short, and unknown costs read in the idle grey', async () => {
   const site = await readFile(join(root, 'css/site.css'), 'utf8');

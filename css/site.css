@@ -7,7 +7,7 @@
 html{font-size:clamp(13px,min(1vw,1.36vh),24px);background:var(--bg)}
 /* Present in a window under 1280x720 (a laptop zoomed to 150%): the type shrinks with the window, so the screen is the
    1280x720 one drawn smaller and nothing is cut. Zoomed in, it is as large on the glass as at 100%. */
-html:has(body.presenting){font-size:clamp(8px,max(min(1vw,1.36vh),min(13px,1.8vh,1.015vw)),24px)}
+html:has(body.presenting){font-size:clamp(8px,max(min(1vw,1.36vh),min(13px,2vh - 1.44px,1.015vw)),24px)}
 body{height:100vh;overflow:hidden;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;font:400 1rem/1.45 var(--sans);color:var(--ink);background:radial-gradient(120% 95% at 68% 18%,var(--bg2),var(--bg) 46%,#080808 100%);-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}button:disabled{cursor:default}
 [hidden]{display:none!important}

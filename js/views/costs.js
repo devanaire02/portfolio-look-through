@@ -9,6 +9,7 @@
 import { usd, pct, date, esc, safeUrl } from '../format.js';
 import { costOverTime } from '../engine/costs.js';
 import { costsOf, holdingName, count } from './panel.js';
+import { fitRows, fadeIn } from '../fit.js';
 
 export const GROWTH = { min: 0, max: 0.1, step: 0.005, start: 0.05, key: 'lt:growth' };
 const PAID = '#171717', LOST = '#b0a898';   // dollars paid; the growth those dollars gave up
@@ -101,11 +102,11 @@ export function create(el, ctx) {
         <p class="lead">${known ? 'Each fund’s net expense ratio, applied to what the household holds in it.' : esc(NO_DATA)}</p></header>
       <section class="blk cst-table" data-b="1"><table class="ct">
         <thead><tr><th>Holding</th><th class="r">Value</th><th class="r">Net expense ratio</th><th class="r">Cost a year</th></tr></thead>
-        <tbody>${body}</tbody></table></section>
+        <tbody>${body}<tr class="more" hidden><td colspan="4"></td></tr></tbody></table></section>
       <section class="blk cst-bars" data-b="2"></section>
     </div>`;
   const root = el.querySelector('.cst'), tableBlk = el.querySelector('.cst-table'), barsBlk = el.querySelector('.cst-bars');
-  const rows = [...el.querySelectorAll('tr.cr')];
+  const rows = [...el.querySelectorAll('tr.cr')], moreRow = el.querySelector('tr.more');
 
   // ----- the bars and the stepper -----
   const barsHtml = co => {
@@ -197,23 +198,31 @@ export function create(el, ctx) {
   };
   const setDrawn = on => { barsBlk.classList.toggle('drawn', on); drawn = on; };
 
-  // Present's step keys do not scroll, so each step scrolls just far enough to bring what it shows into view.
-  function scrollTo(k, instant) {
-    if (!presenting()) { el.scrollTop = 0; return; }
-    const id = steps()[k]?.id, base = el.getBoundingClientRect().top - el.scrollTop, h = el.clientHeight;
-    let y = 0;
-    const marked = rows.filter(r => topIds.has(r.dataset.id));
-    const target = id === 'over' ? barsBlk : id === 'top' ? marked[marked.length - 1] : null;
-    if (target) {
-      const r = target.getBoundingClientRect(), t = r.top - base, b = r.bottom - base;
-      y = Math.max(0, Math.min(b - h + 24, t - 12));
-    }
-    el.scrollTo({ top: y, behavior: instant || reduced() ? 'auto' : 'smooth' });
+  // In Present, when the table and the bars don't both fit on the sheet, a step shows the one it is about. A table
+  // still too long gives up its cheapest holdings and counts them; the three that cost the most always stay.
+  let step = 0;
+  const byId = new Map(cs.rows.map(r => [r.id, r])), costOf = r => byId.get(r.dataset.id)?.yearly || 0;
+  const giving = rows.filter(r => !topIds.has(r.dataset.id)).sort((a, b) => costOf(a) - costOf(b));
+  const sayGone = gone => {
+    const sum = gone.reduce((t, r) => t + costOf(r), 0);
+    moreRow.firstElementChild.textContent = `${plural(gone.length, 'more holding')}${sum >= 0.5 ? `, ${usd(sum)} a year${gone.length > 1 ? ' together' : ''}` : ''}, counted in the totals`;
+  };
+  function fit(instant = true) {
+    const was = root.classList.contains('solo-b') ? 'b' : root.classList.contains('solo-t') ? 't' : '';
+    root.classList.remove('solo-b', 'solo-t');
+    fitRows({ view: el, rows: giving, more: moreRow, say: sayGone, on: false });
+    el.scrollTop = 0;
+    if (!presenting() || el.scrollHeight <= el.clientHeight + 1) return;
+    const now = steps()[step]?.id === 'over' ? 'b' : 't';
+    root.classList.add(`solo-${now}`);
+    if (now === 't') fitRows({ view: el, rows: giving, more: moreRow, say: sayGone });
+    if (was && was !== now) fadeIn(now === 'b' ? barsBlk : tableBlk, instant);
   }
 
   return {
     destroy: () => clearTimeout(timer),
     render() {},
+    relayout() { fit(); },
     beats: () => steps().map(({ name, say }) => ({ name, say })),
     panel,
     beat(i, instant) {
@@ -244,7 +253,8 @@ export function create(el, ctx) {
         if (instant || reduced()) snap(() => setDrawn(false));
         else timer = setTimeout(() => snap(() => setDrawn(false)), SETTLE);
       }
-      scrollTo(k, instant);
+      step = k;
+      fit(instant);
       if (instant || i === 0) ctx.setPanel(panel());
       return instant || reduced() ? undefined : wait(drawing ? DRAW_MS + 200 : SETTLE);
     },

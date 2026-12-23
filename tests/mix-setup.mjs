@@ -48,7 +48,7 @@ const base = await new Promise((ok, no) => {
 });
 const browser = await chromium.launch();
 
-export async function open({ viewport = { width: 1720, height: 1440 }, hash = '', reducedMotion = 'no-preference', routes = [], init = null } = {}) {
+export async function open({ viewport = { width: 1720, height: 1440 }, hash = '', reducedMotion = 'no-preference', routes = [], init = null, lib = LIB } = {}) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion });
   const log = { outside: [], bad: [], errors: [], asked: [] };
   await ctx.route('**/*', route => {
@@ -68,7 +68,7 @@ export async function open({ viewport = { width: 1720, height: 1440 }, hash = ''
   page.on('pageerror', e => log.errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) log.errors.push(m.text()); });
   page.on('response', r => { const u = new URL(r.url()); if (u.hostname === '127.0.0.1' && r.status() >= 400) log.bad.push(`${r.status()} ${u.pathname}`); });
-  await page.goto(`${base}?lib=${LIB}${hash}`);
+  await page.goto(`${base}?lib=${lib}${hash}`);
   return { ctx, page, log };
 }
 

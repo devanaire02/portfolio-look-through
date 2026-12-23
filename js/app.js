@@ -176,11 +176,13 @@ function setPanel(html, now = false) {
     p.classList.remove('out');
   }, 180);
 }
-// On the Mix tab the list of what is furthest from the comparison gives up rows, last first, before the note under it
-// is cut, and has them back when there is room.
+// A list that can give up rows (what is furthest from the comparison on Mix, the years of tax drag in If sold today)
+// does so, last first, before the note under it is cut, and has them back when there is room.
 function fitPanel() {
-  const p = $('panel'), rows = [...p.querySelectorAll('.rows.far > div')];
+  const p = $('panel'), rows = [...p.querySelectorAll('.rows.far > div, .rows.give > div')];
   for (const r of rows) r.hidden = false;
+  p.classList.remove('close');
+  if (document.body.classList.contains('presenting') && p.scrollHeight > p.clientHeight) p.classList.add('close');   // nobody scrolls in Present: the figures draw closer first
   while (rows.length > 1 && p.scrollHeight > p.clientHeight) rows.pop().hidden = true;
 }
 new ResizeObserver(fitPanel).observe($('panel'));
@@ -189,9 +191,9 @@ new ResizeObserver(fitPanel).observe($('panel'));
 const presenter = createPresenter({
   rail: $('rail'), notes: $('notes'),
   onShow: (b, instant) => {
+    holdCaption(b.part);
     if (b.part === 'costs') return state.costs.view.beat(b.i, instant || reduced());
     if (isMixPart(b.part)) {
-      holdCaption(b.part);
       if (b.part !== state.mix.part) showMixPart(b.part);
       return state.mix.views[b.part].beat(b.i, instant || reduced());
     }
@@ -218,13 +220,16 @@ const presenter = createPresenter({
   onBusy: on => { document.body.classList.toggle('busy', on); if (!on && relayout) redraw(); },
 });
 
-// On the Mix tab the caption keeps the height of its part's longest one, counting the step a comparison that isn't there
-// adds or would have added, and what a step said before the comparison was in. A line more or less would change the
-// sheet's size, and the part's picture with it, from one step to the next, or as the comparison comes in or fails.
+// The caption keeps the height of its part's longest one: a line more or less would change the sheet's size, and the
+// part's picture with it, from one step to the next. On the Mix tab that counts the step a comparison that isn't there
+// adds or would have added, and what a step said before the comparison was in.
+const beatsOf = part => (part === 'costs' ? state.costs.view.beats()
+  : isMixPart(part) ? state.mix.views[part].beats(!cmpOf(state.mix.ctx))
+    : isTaxPart(part) ? state.taxes.views[part].beats() : state.look.views[part].beats());
 function holdCaption(part) {
   const n = $('notes'), said = n.textContent, say = t => { n.innerHTML = unbroken(esc(t)); };
   n.style.minHeight = '';
-  const tall = Math.max(...state.mix.views[part].beats(!cmpOf(state.mix.ctx)).flatMap(b => (b.or ? [b.say, b.or] : [b.say])).map(t => { say(t); return n.getBoundingClientRect().height; }));
+  const tall = Math.max(...beatsOf(part).flatMap(b => (b.or ? [b.say, b.or] : [b.say])).map(t => { say(t); return n.getBoundingClientRect().height; }));
   say(said);
   n.style.minHeight = `${Math.ceil(tall)}px`;
 }
@@ -454,10 +459,11 @@ $('foot').addEventListener('click', e => {
 // settle, so its motion is never cut short.
 let resizeTimer = 0, relayout = false;
 function redraw() {
-  const tax = state.screen === 'taxes' && state.taxes, mixed = state.screen === 'mix' && state.mix;
-  if (!tax && !mixed && (state.screen !== 'look' || !state.look)) return;
+  const tax = state.screen === 'taxes' && state.taxes, mixed = state.screen === 'mix' && state.mix, costs = state.screen === 'costs' && state.costs;
+  if (!tax && !mixed && !costs && (state.screen !== 'look' || !state.look)) return;
   if (presenter.busy) { relayout = true; return; }
   relayout = false;
+  if (presenter.presenting && !mixed) holdCaption(presenter.part);
   if (tax) state.taxes.views[state.taxes.part].relayout?.();
   else if (mixed) {
     if (presenter.presenting) {
@@ -467,11 +473,13 @@ function redraw() {
     }
     state.mix.views[state.mix.part].relayout();
   }
+  else if (costs) costs.view.relayout();
   else state.look.views[state.look.part].render(state.look.ctx.lt);
 }
 const sized = new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 120); });
 sized.observe($('view-main'));
 sized.observe($('view-mix'));
+sized.observe($('view-costs'));
 sized.observe($('view-taxes'));
 
 // ----- Print -----

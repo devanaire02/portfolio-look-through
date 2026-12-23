@@ -7,7 +7,8 @@
 import { usd, kd, pct, esc } from '../format.js';
 import { basis, isCollectible, collectibleRate } from '../engine/taxes.js';
 import { taxesOf, holdingName, word } from './panel.js';
-import { isSheltered, bigClass } from './taxes.js';
+import { isSheltered, bigClass, plural } from './taxes.js';
+import { fitRows } from '../fit.js';
 
 const DRAW_MS = 1100, SETTLE = 760;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -70,7 +71,7 @@ export function create(el, ctx) {
       <section class="blk p3">
         <table class="st3">
           <thead><tr><th>Holding</th><th>Cost and gain</th><th class="r">Gain</th><th>Holding period</th><th class="r">Illustrated tax on a sale</th><th class="r">About this many years<br>of its yearly tax drag</th></tr></thead>
-          <tbody>${gs.map(g => rowHtml(g, max)).join('')}</tbody></table>
+          <tbody>${gs.map(g => rowHtml(g, max)).join('')}<tr class="more" hidden><td colspan="2"></td><td class="gn r"></td><td></td><td class="tx r"></td><td></td></tr></tbody></table>
       </section>
       <div class="p3key"><span><i class="bs"></i>Cost basis</span><span><i class="gn"></i>Gain</span><span><i class="cu"></i>Illustrated federal tax on the gain</span></div>
       <p class="p3note">Purchase dates aren’t recorded here, so each gain counts as long-term unless switched. ${esc(rateNote(gs, rowOf, ctx.rates, o))} The years compare the tax on a sale with the holding’s own tax drag from part 1; they are not a forecast.</p>
@@ -90,7 +91,7 @@ export function create(el, ctx) {
     <p class="big cu${bigClass(big)}">${big}</p>
     <p class="say">on <b>${usd(gains)}</b> of gains${allLong && rates.length === 1 ? `, all long-term at <span class="cu">${pct(rates[0], 1)}</span>` : ''}</p>
     <h3>Years of each holding’s yearly tax drag</h3>
-    <dl class="rows">${byYears.map(g => {
+    <dl class="rows give">${byYears.map(g => {
       const r = rowOf(g.id), y = !(g.gain > 0) || g.years == null ? '—' : g.years < 1 ? 'under 1' : `about ${Math.round(g.years)}`;
       return `<div><dt>${esc(r.sym || holdingName(r, ctx))}</dt><dd>${y}</dd></div>`;
     }).join('')}</dl>
@@ -106,7 +107,17 @@ export function create(el, ctx) {
 
   const snap = fn => { root.classList.add('snap'); fn(); void root.offsetHeight; root.classList.remove('snap'); };
   const setDrawn = on => { root.querySelector('.p3').classList.toggle('drawn', on); drawn = on; };
+  // In Present, a table too long for the sheet gives up the smallest gains and adds them up in one line.
+  function fit() {
+    const of = new Map(gainsOf(ctx).map(g => [g.id, g])), more = root.querySelector('tr.more');
+    fitRows({ view: el, more, rows: [...root.querySelectorAll('tbody tr[data-id]')].reverse(), say: gone => {
+      const gs = gone.map(x => of.get(x.dataset.id)).filter(Boolean), sum = k => gs.reduce((t, g) => t + g[k], 0);
+      more.cells[0].textContent = plural(gone.length, 'more holding');
+      more.cells[1].textContent = usd(sum('gain')); more.cells[3].textContent = usd(sum('taxIfSold'));
+    } });
+  }
   function apply(instant) {
+    fit();
     if (drawn) return false;
     if (instant || reduced() || !presenting()) { snap(() => setDrawn(true)); return false; }
     snap(() => setDrawn(false));
@@ -132,10 +143,11 @@ export function create(el, ctx) {
   return {
     destroy() {},
     render() { const top = el.scrollTop; paint(); apply(true); el.scrollTop = top; },
+    relayout: fit,
     beats: () => steps(),
     panel,
     beat(i, instant) {
-      if (presenting()) { drawn = false; el.scrollTo({ top: 0, behavior: 'auto' }); }
+      if (presenting()) { drawn = false; el.scrollTop = 0; }
       const drawing = apply(instant);
       ctx.setPanel(panel());
       return instant || reduced() ? undefined : wait(drawing ? DRAW_MS + 200 : SETTLE);

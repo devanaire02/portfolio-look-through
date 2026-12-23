@@ -29,7 +29,7 @@ export function createPresenter({ rail, notes, onShow, onStop, onBusy } = {}) {
     if (!rail) return;
     rail.innerHTML = list.map((b, k) => {
       const cls = [k < at ? 'done' : '', k && b.i === 0 ? 'part' : ''].filter(Boolean).join(' ');
-      return `<button type="button" data-i="${k}"${cls ? ` class="${cls}"` : ''}${k === at ? ' aria-current="step"' : ''} title="${esc(b.name)}"><span>${esc(b.name)}</span></button>`;
+      return `<button type="button" data-i="${k}"${cls ? ` class="${cls}"` : ''}${k === at ? ' aria-current="step"' : ''} title="${esc(b.name)}"><span>${esc(b.name).replaceAll(' · ', '\u00a0·\u00a0')}</span></button>`;   // the share classes of one fund stay on one line
     }).join('');
   }
 

@@ -74,7 +74,8 @@ export function create(el, ctx) {
   const box = el.querySelector('.threads'), svg = box.querySelector('svg');
   const byId = new Map(lt.rows.map(r => [r.id, r]));
 
-  let G = null, focus = null, pinned = null;
+  let G = null, focus = null, pinned = null, laid = '';
+  const size = () => `${box.clientWidth}x${box.clientHeight}${presenting()}`;   // what a layout was made for
   let state = { drawn: true, lit: null };   // what the lines show: drawn or not, and which are lit
 
   // ----- the steps -----
@@ -97,9 +98,22 @@ export function create(el, ctx) {
     box.classList.remove('tall'); svg.style.height = '';
     const H0 = box.clientHeight;
     if (!box.clientWidth || !H0) return;
+    laid = size();
     svg.innerHTML = '';
     const R = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const slots = F.rows.length + F.accts.length * 0.95;
+    // In Present the picture never scrolls: when the holdings take more height than there is, the smallest share one
+    // row at the foot, "9 more holdings", and their lines leave from it. The two funds a step names go last.
+    let accts = F.accts, gone = new Set();
+    const slotsNow = () => accts.reduce((s, g) => s + g.rows.length + 0.95, gone.size ? 1 : 0);
+    if (presenting()) {
+      const named = new Set(tp ? [...tp.a.holdings, ...tp.b.holdings] : []);
+      for (const f of [...F.rows].sort((a, b) => named.has(a.r.id) - named.has(b.r.id) || a.value - b.value)) {
+        if (slotsNow() * 1.35 * R <= H0 || F.rows.length - gone.size <= 1) break;
+        gone.add(f.r.id);
+        accts = F.accts.map(g => ({ a: g.a, all: g.rows, rows: g.rows.filter(x => !gone.has(x.r.id)) })).filter(g => g.rows.length);
+      }
+    }
+    const slots = slotsNow();
     const rh = Math.max(H0 / slots, 1.35 * R), H = Math.max(H0, rh * slots);
     if (H > H0 + 1) { box.classList.add('tall'); svg.style.height = `${H}px`; }   // many holdings: the picture scrolls
     const W = box.clientWidth;
@@ -113,8 +127,8 @@ export function create(el, ctx) {
     const nmX = Math.max(3.9, 1.1 + 0.56 * tkLen) * R;
     const frow = new Map();
     let y = 0;
-    for (const g of F.accts) {
-      const total = g.rows.reduce((s, f) => s + f.r.value, 0);
+    for (const g of accts) {
+      const total = (g.all || g.rows).reduce((s, f) => s + f.r.value, 0);
       svgEl('text', { x: 0, y: y + rh * 0.68, class: 'ac' }, gl).textContent = `${acctTitle(g.a)}  ·  ${kd(total)}`;
       y += rh * 0.95;
       for (const f of g.rows) {
@@ -129,6 +143,12 @@ export function create(el, ctx) {
         frow.set(f.r.id, { y0: y + rh * 0.12, y1: y + rh * 0.88 });
         y += rh;
       }
+    }
+    if (gone.size) {
+      const sum = F.rows.filter(f => gone.has(f.r.id)).reduce((s, f) => s + f.r.value, 0), t = svgEl('g', { class: 'more' }, gl);
+      svgEl('text', { x: 0, y: y + rh * 0.5, class: 'tk' }, t).textContent = `${count(gone.size)} more ${holdingNoun(ctx, gone.size)}`;
+      svgEl('text', { x: FW - 0.8 * R, y: y + rh * 0.5, class: 'vl', 'text-anchor': 'end' }, t).textContent = kd(sum);
+      frow.set('more', { y0: y + rh * 0.12, y1: y + rh * 0.88 });
     }
 
     // right: the largest companies, then everything else
@@ -174,7 +194,8 @@ export function create(el, ctx) {
 
     // the lines: one per unit of dollars, gold to the largest companies
     const lines = [];
-    const order = new Map(F.rows.map((f, i) => [f.r.id, i]));
+    const rowOf = id => (gone.has(id) ? 'more' : id);   // the row a holding's lines leave from
+    const order = new Map(F.rows.map((f, i) => [f.r.id, gone.has(f.r.id) ? F.rows.length + i : i]));
     const destOrder = d => (typeof d === 'number' ? d : { rest: 10, other: 11, unsorted: 12 }[d]);
     for (const f of F.rows) {
       for (const [i, v] of f.toTop) for (let k = Math.round(v / unit); k > 0; k--) lines.push({ r: f.r.id, d: i, gold: true, series: f.series });
@@ -182,7 +203,8 @@ export function create(el, ctx) {
     }
     const atRow = new Map(), atDest = new Map();
     for (const l of lines) {
-      if (!atRow.has(l.r)) atRow.set(l.r, []); atRow.get(l.r).push(l);
+      const at = rowOf(l.r);
+      if (!atRow.has(at)) atRow.set(at, []); atRow.get(at).push(l);
       if (!atDest.has(l.d)) atDest.set(l.d, []); atDest.get(l.d).push(l);
     }
     for (const [id, list] of atRow) {
@@ -275,6 +297,7 @@ export function create(el, ctx) {
     beat(i, instant) {
       const s = steps[Math.max(0, Math.min(steps.length - 1, i))];
       pinned = null; focus = null;
+      if (laid !== size()) layout();
       let panel = homePanel(ctx), next = { drawn: true, lit: null };
       if (s.id === 'funds') next = { drawn: false, lit: null };
       else if (s.id === 'company') { next.lit = { c: 0 }; panel = companyPanel(big, ctx); }

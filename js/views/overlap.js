@@ -5,6 +5,7 @@
 import { kd, pct, usd, esc } from '../format.js';
 import { pairs, shared, grid, dotRem } from '../engine/overlap.js';
 import { homePanel, nice, count, SHARES_NONE } from './panel.js';
+import { fitRows, presenting } from '../fit.js';
 
 // What Part 2 says about its most alike pair. When even that pair shares almost nothing (it rounds to 0%),
 // the part says the funds hold different companies instead of claiming an overlap.
@@ -113,13 +114,23 @@ export function create(el, ctx) {
     sec.style.setProperty('--fade-bg', `rgb(${fd})`); sec.style.setProperty('--fade-0', `rgba(${fd},0)`);
   };
   const cue = () => { tone(); sec.classList.toggle('more', gs.scrollHeight - gs.scrollTop - gs.clientHeight > 2); };
+  // In Present the grid shows the rows that fit whole, from the largest company down.
+  const gridRows = [...gs.querySelectorAll('tbody tr')].reverse();
+  // With many funds on a narrow sheet its columns draw closer, so the last one is whole too.
+  const fit = () => {
+    if (presenting()) gs.scrollTop = 0;
+    gs.classList.remove('narrow');
+    gs.classList.toggle('narrow', presenting() && gs.scrollWidth > gs.clientWidth + 1);
+    fitRows({ view: gs, rows: gridRows });
+    cue();
+  };
   gs.addEventListener('scroll', cue, { passive: true });
   const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(cue) : null;
   watch?.observe(gs); watch?.observe(gs.querySelector('table'));
 
   return {
     destroy() { watch?.disconnect(); gs.removeEventListener('scroll', cue); },
-    render: cue,
+    render: fit,
     beats: () => steps.map(({ name, say }) => ({ name, say })),
     panel,
     beat(i, instant) {
@@ -130,7 +141,7 @@ export function create(el, ctx) {
         if (instant) { void b.offsetHeight; b.style.transition = ''; }
       });
       el.querySelector('.vb2').classList.toggle('grid-only', k === 1);
-      cue();
+      fit();
       ctx.setPanel(panel());
       return instant ? undefined : wait(SETTLE);
     },

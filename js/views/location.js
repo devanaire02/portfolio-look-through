@@ -16,6 +16,7 @@ import { place, RESEARCH_RANGE, TYPES, NO_TAX, accountType, costIn, benefit } fr
 import { BRACKETS } from '../rates.js';
 import { taxesOf, holdingName } from './panel.js';
 import { isSheltered, list, bigClass, ratesLine, leftOut, leftNotes } from './taxes.js';
+import { fitRows } from '../fit.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const SETTLE = 760;
@@ -442,12 +443,13 @@ export function create(el, ctx) {
         ${pnotes()}
         <p class="src">${esc(src)}</p>`;
     }
+    const long = Math.max(usd(P.today).length, usd(P.illustrated).length) > 7 ? ' class="long"' : '';   // six figures and up: a size smaller
     const f = P.saved / L.total, big = usd(P.saved), lo = RESEARCH_RANGE.lo * 1e4, hi = RESEARCH_RANGE.hi * 1e4;
     return `<p class="k">Illustrated, a year</p>
       <p class="big${bigClass(big)}">${big}<span class="unit long">less federal tax on distributions</span></p>
       <p class="say"><b>${bpsText(P.savedBps)}</b> basis points of the household’s ${usd(L.total)}</p>
       <p class="range">That is ${rangeWord(f)} the range published research finds, about <b>${pct(RESEARCH_RANGE.lo, 2)}</b> to <b>${pct(RESEARCH_RANGE.hi, 2)}</b> a year (${lo} to ${hi} basis points).</p>
-      <div class="pair sep"><p>Today<b>${usd(P.today)}</b></p><p>Illustrated<b>${usd(P.illustrated)}</b></p></div>
+      <div class="pair sep"><p>Today<b${long}>${usd(P.today)}</b></p><p>Illustrated<b${long}>${usd(P.illustrated)}</b></p></div>
       ${pnotes()}
       <p class="src">${esc(src)}</p>`;
   }
@@ -481,7 +483,14 @@ export function create(el, ctx) {
     const set = () => { for (let i = 1; i < STEPS; i++) root.classList.toggle(`k${i}`, k >= i); };
     if (now) snap(set); else set();
   }
-  // In Present, a picture taller than the sheet brings the part of it the step is about into view.
+  // In Present, a short sheet draws the picture lower and sets the notes closer; the rates line, which the panel also
+  // has, goes last. The picture is drawn again when its height has changed.
+  function fit() {
+    const was = pic?.clientHeight;
+    fitRows({ view: el, rows: [...el.querySelectorAll('.p2notes .rl')] });
+    if (pic && pic.clientHeight !== was) draw();
+  }
+  // A picture still taller than the sheet brings the part of it the step is about into view.
   function bringIntoView(k, now) {
     if (el.scrollHeight <= el.clientHeight + 1) return;
     const behavior = now ? 'auto' : 'smooth';
@@ -497,7 +506,7 @@ export function create(el, ctx) {
   return {
     destroy() { root = null; pic = null; },
     render() { const top = el.scrollTop; paint(); apply(step, true); el.scrollTop = top; fresh = true; },
-    relayout() { if (pic) draw(); },
+    relayout() { if (pic) draw(); fit(); },
     beats: () => steps().map(({ name, say }) => ({ name, say })),
     panel: () => { figures(); return panelAt(why ? 0 : step); },
     beat(i, instant) {
@@ -507,6 +516,7 @@ export function create(el, ctx) {
       const before = panelAt(from);
       fresh = false; step = k;
       apply(k, jump);
+      fit();
       if (pres) bringIntoView(k, jump);
       const now = panelAt(k);
       if (instant || now !== before) ctx.setPanel(now);

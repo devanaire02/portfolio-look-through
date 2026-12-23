@@ -9,6 +9,7 @@ import { squarify } from '../treemap.js';
 import { overlapOf, contrast, outsideShare } from '../engine/overlap.js';
 import { SECTORS } from '../engine/mix.js';
 import { homePanel, nice, word, count, through, throughText, SHARES_NONE } from './panel.js';
+import { fitRows } from '../fit.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MAX_TILES = 700;
@@ -107,7 +108,7 @@ export function create(el_, ctx) {
       <header><p class="kicker">Pick and compare</p><h2>Everything the household owns, one tile per company.</h2>
         <p class="lead">Each tile is a company, sized by the dollars the household has in it. ${groups.length ? 'Pick funds on the left to see where they land, and where they land on each other.' : ''}</p>
         <div class="crow"><div class="ckey">${key}</div><p class="note" hidden>Fine grain along a sector's edge is its smaller companies, colored the same way.</p></div></header>
-      <nav class="picks" aria-label="Funds to pick">${picks}</nav>
+      <nav class="picks" aria-label="Funds to pick">${picks}<p class="note more" hidden></p></nav>
       <div class="mosaic"><svg role="img" aria-label="One tile for each of the household's largest companies, grouped by sector"></svg></div>
     </div>`;
   const box = el_.querySelector('.mosaic'), svg = box.querySelector('svg'), pickNav = el_.querySelector('.picks');
@@ -277,6 +278,19 @@ export function create(el_, ctx) {
     toggle(b.dataset.s);
   });
 
+  // In Present, a list too long for the sheet gives up its smallest funds, never a picked one, and counts them.
+  // An account whose funds have all gone takes its name with it.
+  const more = pickNav.querySelector('.more'), heads = [...pickNav.querySelectorAll('h4')];
+  function fitPicks() {
+    const rows = [...pickNav.querySelectorAll('.pk')].filter(b => !sel.has(b.dataset.s)).sort((a, b) => byId.get(a.dataset.s).usd - byId.get(b.dataset.s).usd);
+    if (presenting()) pickNav.scrollTop = 0;
+    for (const b of pickNav.querySelectorAll('.pk')) b.hidden = false;
+    fitRows({ view: pickNav, rows, more, say: gone => {
+      more.textContent = `${count(gone.length)} more ${gone.length === 1 ? 'fund' : 'funds'}, ${kd(gone.reduce((t, b) => t + byId.get(b.dataset.s).usd, 0))}`;
+      for (const h4 of heads) { let n = h4.nextElementSibling, left = false; while (n?.classList.contains('pk')) { left ||= !n.hidden; n = n.nextElementSibling; } h4.hidden = !left; }
+    } });
+  }
+
   // ----- the steps -----
   const big = groups[0] || null;   // the largest fund (groups arrive largest first)
   let partner = null, pv = -1;
@@ -305,7 +319,7 @@ export function create(el_, ctx) {
   return {
     render() {
       if (!resizeBound) { resizeBound = true; document.fonts?.ready.then(() => { built = null; if (box.clientWidth) layout(); }); }
-      layout();
+      layout(); fitPicks();
     },
     beats: () => steps.map(({ name, say }) => ({ name, say })),
     panel,
@@ -314,6 +328,7 @@ export function create(el_, ctx) {
       sel.clear(); s.ids.forEach(id => sel.add(id));
       rings = s.rings;
       apply(!!instant);
+      fitPicks();
       ctx.setPanel(panel());
       return instant ? undefined : wait(SETTLE);
     },

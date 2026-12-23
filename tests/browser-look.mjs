@@ -555,10 +555,17 @@ try {
       await wp.waitForTimeout(300);
       assert.equal(await current(wp), fin, `${w}x${h}: a wheel over the grid does not advance Present`);
       const pr = await rowsInfo(wp);
-      assert.equal(pr.rows, 18, `${w}x${h} in Present: all rows`);
-      assert.equal(pr.hiddenRows, 0);
+      // nobody scrolls in Present: the rows that fit are whole, from the largest company down, and the rest step aside
+      assert.equal(pr.rows, 18, `${w}x${h} in Present: all rows are still in the grid`);
+      assert.ok(!pr.scrollable && pr.top === 0, `${w}x${h} in Present: nothing is left to scroll to: ${JSON.stringify(pr)}`);
+      const whole = await wp.evaluate(() => {
+        const gs = document.querySelector('#view-b .ovg'), b = gs.getBoundingClientRect(), all = [...gs.querySelectorAll('tbody tr')], on = all.filter(t => !t.hidden);
+        return { n: on.length, first: on.every((t, i) => t === all[i]), cut: on.filter(t => t.getBoundingClientRect().bottom > b.bottom + 1).length };
+      });
+      assert.ok(whole.n >= 3 && whole.first && whole.cut === 0, `${w}x${h} in Present: whole rows only: ${JSON.stringify(whole)}`);
       await wp.mouse.move(2, 2);
       await wp.keyboard.press('Escape');
+      await until(async () => (await rowsInfo(wp)).hiddenRows === 0, `${w}x${h}: every row is back after Present`);
     }
     assert.equal(seen[1720].rows, 18);
     // print: every row on the page, no scroller, none clipped by the page's picture box
@@ -1845,7 +1852,7 @@ try {
     assert.equal(G.length, TAXABLE_HELD.length, 'every taxable holding in the sample has a basis');
     await text(page.locator('#view-t3 h2'), rx(`The taxable holdings carry ${usd(gains)} of gains.`));
     await until(async () => (await bigText(page)) === usd(sum(G, g => g.taxIfSold)), 'the sale tax in the panel');
-    assert.deepEqual(await page.locator('#view-t3 tbody tr').evaluateAll(rs => rs.map(r => r.dataset.id)), [...G].sort((a, b) => b.gain - a.gain).map(g => g.id));
+    assert.deepEqual(await page.locator('#view-t3 tbody tr[data-id]').evaluateAll(rs => rs.map(r => r.dataset.id)), [...G].sort((a, b) => b.gain - a.gain).map(g => g.id));
     const voo = G.find(g => g.id === 'h1');
     assert.match(await page.locator('#view-t3 tr[data-id="h1"] td.tx').innerText(), rx(usd(voo.taxIfSold)));
     if (voo.years) assert.match(await page.locator('#view-t3 tr[data-id="h1"] td.yy').innerText(), rx(String(Math.round(voo.years))));

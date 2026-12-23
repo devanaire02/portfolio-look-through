@@ -14,6 +14,7 @@
 import { usd, pct, date, esc } from '../format.js';
 import { BRACKETS } from '../rates.js';
 import { taxesOf, holdingName, count } from './panel.js';
+import { fitRows } from '../fit.js';
 
 const SETTLE = 760, DRAW_MS = 1100;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -197,7 +198,7 @@ export function create(el, ctx) {
       <td colspan="2" class="nt">${esc(leftNotes(leftOut(t).taxable).join('; '))}</td></tr>` : '';
     return `<table class="dragt">
       <thead><tr><th>Holding</th><th>Account</th><th>Tax drag, a year</th><th class="r">Tax a year</th><th>Source</th><th class="r">Fund’s own reported tax cost</th></tr></thead>
-      <tbody>${rows.map(r => rowHtml(r, max)).join('')}${tot}</tbody></table>`;
+      <tbody>${rows.map(r => rowHtml(r, max)).join('')}<tr class="more" hidden><td colspan="6"></td></tr>${tot}</tbody></table>`;
   }
 
   function paint() {
@@ -249,6 +250,15 @@ export function create(el, ctx) {
   const snap = fn => { root.classList.add('snap'); fn(); void root.offsetHeight; root.classList.remove('snap'); };
   const setDrawn = on => { tableBlk.classList.toggle('drawn', on); drawn = on; };
 
+  // In Present, a table too long for the sheet gives up rows from its foot: no figures first, then the lowest drag.
+  function fit() {
+    const t = taxesOf(ctx), of = new Map(t.rows.map(r => [r.id, r])), more = tableBlk.querySelector('tr.more');
+    fitRows({ view: el, more, rows: [...tableBlk.querySelectorAll('tbody tr[data-id]')].reverse(), say: gone => {
+      const owed = gone.map(x => of.get(x.dataset.id)).filter(r => r && !r.sheltered && r.usd > 0).reduce((s, r) => s + r.usd, 0);
+      more.firstElementChild.textContent = `${plural(gone.length, 'more holding')}${owed >= 0.5 ? `, ${usd(owed)} of the yearly tax` : ''}`;
+    } });
+  }
+
   // Shows step k on the sheet. Returns true when the bars are drawing.
   function apply(k, instant) {
     const pres = presenting(), show = !pres || k >= 1;
@@ -265,7 +275,8 @@ export function create(el, ctx) {
       if (instant || reduced() || drawn === null) snap(() => setDrawn(false));
       else timer = setTimeout(() => snap(() => setDrawn(false)), SETTLE);
     }
-    if (pres) el.scrollTo({ top: 0, behavior: instant || reduced() ? 'auto' : 'smooth' });
+    if (pres) el.scrollTop = 0;
+    fit();
     return drawing;
   }
 
@@ -287,6 +298,7 @@ export function create(el, ctx) {
   return {
     destroy: () => clearTimeout(timer),
     render() { const top = el.scrollTop; paint(); apply(step, true); el.scrollTop = top; },
+    relayout: fit,
     beats: () => steps().map(({ name, say }) => ({ name, say })),
     panel,
     beat(i, instant) {

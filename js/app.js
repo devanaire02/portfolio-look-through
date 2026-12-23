@@ -169,13 +169,21 @@ let panelTimer = 0;
 function setPanel(html, now = false) {
   const p = $('panel');
   clearTimeout(panelTimer);
-  if (reduced() || now) { p.classList.remove('out'); p.innerHTML = html; return; }
+  if (reduced() || now) { p.classList.remove('out'); p.innerHTML = html; fitPanel(); return; }
   p.classList.add('out');
   panelTimer = setTimeout(() => {
-    if (onTab()) { p.innerHTML = html; p.scrollTop = 0; }
+    if (onTab()) { p.innerHTML = html; p.scrollTop = 0; fitPanel(); }
     p.classList.remove('out');
   }, 180);
 }
+// On the Mix tab the list of what is furthest from the comparison gives up rows, last first, before the note under it
+// is cut, and has them back when there is room.
+function fitPanel() {
+  const p = $('panel'), rows = [...p.querySelectorAll('.rows.far > div')];
+  for (const r of rows) r.hidden = false;
+  while (rows.length > 1 && p.scrollHeight > p.clientHeight) rows.pop().hidden = true;
+}
+new ResizeObserver(fitPanel).observe($('panel'));
 
 // ----- Present -----
 const presenter = createPresenter({

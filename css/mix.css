@@ -95,8 +95,7 @@
 .sas .pic svg.tight .tot,.sas .pic svg.tight .fig{font-size:1.25rem}.sas .pic svg.tight .cf{font-size:.8rem}
 .sas .pic svg .tk{font-weight:600;fill:#fffdf8;pointer-events:none}
 
-/* the panel. The list gives way to what is said around it: a row there is no room for goes to a second column, out of sight. */
-.panel .rows.far{flex:0 1 auto;min-height:2.6rem;display:flex;flex-flow:column wrap;overflow:hidden}.panel .rows.far div{flex:none;width:100%}
+/* the panel. How many rows its list may have; it gives up more where what is said around it is long (js/app.js, fitPanel). */
 @container (max-height:460px){.panel .rows.far div:nth-child(n+5){display:none}}   /* six rows wherever they fit; at most four on the shortest panel */
 @container (max-height:300px){   /* Present on the shortest sheet: at most three, closed up, so the note under them still shows */
   .presenting .panel .rows.far{margin-top:0}.presenting .panel .rows.far div:nth-child(n+4){display:none}.presenting .panel .rows.far small{line-height:1.2}

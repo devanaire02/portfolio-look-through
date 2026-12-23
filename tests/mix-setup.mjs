@@ -120,7 +120,7 @@ export const current = page => page.locator('#rail button').evaluateAll(bs => bs
 export const settled = page => page.evaluate(() => !document.body.classList.contains('busy'));
 export const panelRows = page => page.locator('#panel dl.rows > div').evaluateAll(ds => ds.map(d => [d.querySelector('dt').firstChild.textContent, d.querySelector('dd').textContent]));
 // How many of the panel's furthest rows show, and whether the panel runs past its foot.
-export const farShown = page => page.evaluate(() => { const p = document.getElementById('panel'); const list = p.querySelector('.rows.far')?.getBoundingClientRect(); return { rows: [...p.querySelectorAll('.rows.far > div')].filter(d => { const r = d.getBoundingClientRect(); return r.height && r.left < list.right && r.bottom <= list.bottom + 1; }).length, scrolls: p.scrollHeight > p.clientHeight + 1 }; });
+export const farShown = page => page.evaluate(() => { const p = document.getElementById('panel'); return { rows: [...p.querySelectorAll('.rows.far > div')].filter(d => d.offsetHeight).length, scrolls: p.scrollHeight > p.clientHeight + 1 }; });
 // The parts of the page's text where "total-world" could break at its hyphen, by the words around it.
 export const broken = (page, within) => page.evaluate(within => [...document.querySelectorAll(within)].flatMap(root => {
   const out = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);

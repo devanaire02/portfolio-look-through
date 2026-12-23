@@ -499,6 +499,8 @@ try {
         assert.equal(scrolls, false, `${id} at 911x${height}`);
       }
     }
+    await X.page.setViewportSize({ width: 1720, height: 1440 });
+    await until(async () => (await farShown(X.page)).rows === 6, 'every row back where there is room');
     await clean(X);
   });
 

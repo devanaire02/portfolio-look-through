@@ -265,6 +265,21 @@ test('furthest ranks by the size of the gap, either way', () => {
   assert.equal(furthest(Array.from({ length: 9 }, (_, i) => [i, i, 0])).length, 6);
 });
 
+test('a stock held directly carries its ticker tidied, however it was typed', () => {
+  const m = one('AAPL', 5000, { sym: ' aapl ' });
+  assert.equal(m.companies[0].t, 'AAPL');
+  assert.equal(m.sector.technology.usd, 5000);
+});
+
+test('one set of sector names, shared with Pick and compare', async () => {
+  assert.equal(SECTORS.healthcare, 'Healthcare');
+  assert.equal(SECTORS.consumer_defensive, 'Everyday consumer');
+  assert.equal(SECTORS.consumer_cyclical, 'Discretionary consumer');
+  const src = await readFile(new URL('../js/views/mosaic.js', import.meta.url), 'utf8');
+  assert.match(src, /import \{ SECTORS \} from '\.\.\/engine\/mix\.js';/);
+  assert.doesNotMatch(src, /const SECTORS\b/);
+});
+
 test('the labels and groups cover every region once', () => {
   assert.equal(Object.keys(SECTORS).length, 11);
   assert.deepEqual(GROUPS.map(g => g.key), ['us', 'developed', 'emerging']);

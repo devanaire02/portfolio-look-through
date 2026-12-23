@@ -7,14 +7,13 @@
 import { usd, kd, pct, esc } from '../format.js';
 import { squarify } from '../treemap.js';
 import { overlapOf, contrast, outsideShare } from '../engine/overlap.js';
+import { SECTORS } from '../engine/mix.js';
 import { homePanel, nice, word, count, through, throughText, SHARES_NONE } from './panel.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MAX_TILES = 700;
 const MIN_AREA = 560;   // a company whose tile would be smaller than this (square pixels) joins the grain
 const SETTLE = 640;     // a little longer than the colors' fade
-const SECTORS = { technology: 'Technology', communication: 'Communication', healthcare: 'Healthcare', financials: 'Financials', real_estate: 'Real estate',
-  energy: 'Energy', utilities: 'Utilities', consumer_defensive: 'Everyday consumer', consumer_cyclical: 'Discretionary consumer', industrials: 'Industrials', materials: 'Materials' };
 // Any sector the page does not know, or none, is "Other": a company is never dropped for want of one.
 const sectorName = s => {
   if (typeof s !== 'string' || !s || s === 'not_classified') return 'Other';

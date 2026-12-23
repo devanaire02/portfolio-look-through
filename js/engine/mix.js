@@ -4,9 +4,10 @@
 import { norm } from '../resolve.js';
 import { SHORTFALL } from './lookthrough.js';
 
+// The sectors' names, on every tab.
 export const SECTORS = {
-  technology: 'Technology', financials: 'Financials', industrials: 'Industrials', consumer_cyclical: 'Consumer cyclical',
-  communication: 'Communication', healthcare: 'Health care', consumer_defensive: 'Consumer staples', energy: 'Energy',
+  technology: 'Technology', financials: 'Financials', industrials: 'Industrials', consumer_cyclical: 'Discretionary consumer',
+  communication: 'Communication', healthcare: 'Healthcare', consumer_defensive: 'Everyday consumer', energy: 'Energy',
   materials: 'Materials', utilities: 'Utilities', real_estate: 'Real estate',
 };
 export const REGIONS = {
@@ -120,7 +121,7 @@ export function mix(h, res, docs, lib) {
 
     if (r?.kind === 'stock') {
       const s = lib?.stock?.(norm(hold.sym));
-      const p = { k: r.k, n: r.name, t: hold.sym, c: r.c, sec: s?.sec, sz: s?.sz, ss: s?.ss, usd: value };
+      const p = { k: r.k, n: r.name, t: norm(hold.sym), c: r.c, sec: s?.sec, sz: s?.sz, ss: s?.ss, usd: value };
       addCompany(p, hold.id, value);
       add(hold.id, value, p.c === 'US' ? value : 0, fromPositions([p], lib));
       continue;

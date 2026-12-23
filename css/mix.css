@@ -75,6 +75,7 @@
 .presenting .sas .lead{display:none}
 .sas .lg i{width:.72rem;height:.72rem;border-radius:50%}
 .sas .pic{min-height:24rem}.presenting .sas .pic{min-height:17.8rem}   /* in Present all of it stays in view */
+@container (max-height:330px){.presenting #view-mix{padding-top:.3rem}.presenting .sas .pic{min-height:18.5rem}}   /* the shortest sheet: what room there is goes to the cells */
 .sas .pic.hot{cursor:pointer}
 .sas .strip{opacity:0;visibility:hidden;transition:opacity .9s var(--ease),visibility .9s}
 .sas.whole .strip{opacity:1;visibility:visible}

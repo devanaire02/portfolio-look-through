@@ -203,7 +203,10 @@ try {
     await page.keyboard.press('PageUp');
     await until(() => settled(page), 'the step back to settle');
     assert.ok((await rows(page)).every(r => r.mark === null));
+    const kept = () => page.locator('#notes').evaluate(n => n.style.minHeight);
+    assert.match(await kept(), /^\d+px$/, 'the caption keeps one height through the part');
     await page.keyboard.press('Escape');
+    assert.equal(await kept(), '', 'and gives it back with Escape');
     await marksIn(page);
   });
 
@@ -312,6 +315,27 @@ try {
     await marksIn(X.page);
     assert.equal(await X.page.locator('#view-m1 h2').innerText(), 'Technology is 100% of the stock money.');
     await clean(X);
+  });
+
+  await step('a tab clicked while a household is still being looked through is the one it opens on', async () => {
+    for (const [tabs, on] of [[['mix'], 'mix'], [['mix', 'costs'], 'costs']]) {
+      const held = [];
+      const X = await open({ routes: [[/\/h\/M1\.json$/, r => { held.push(r); }]] });
+      await X.page.locator('input[data-in="saved"]').setInputFiles(plain);
+      await until(async () => (await X.page.locator('[data-act="look"]').count()) === 1 && await X.page.locator('[data-act="look"]').isEnabled(), 'the household to be ready');
+      await clickAt(X.page, '[data-act="look"]');
+      await until(() => held.length === 1, 'the fund\'s holdings asked for');
+      for (const t of tabs) await clickAt(X.page, `#tab-${t}`);
+      await X.page.waitForTimeout(100);
+      await held[0].continue();
+      await until(async () => (await X.page.locator('.tabs [aria-current="page"]').count()) === 1, 'the household to be looked through');
+      assert.equal(await X.page.locator('.tabs [aria-current="page"]').getAttribute('id'), `tab-${on}`);
+      // and it is not remembered past that: the next look opens on Look-through
+      await X.page.locator('#holdings').click();
+      await X.page.locator('[data-act="look"]').click();
+      await until(async () => (await X.page.locator('#tab-look').getAttribute('aria-current')) === 'page', 'Look-through');
+      await clean(X);
+    }
   });
 
   await step('bonds and cash only: one line says there is nothing to sort, and there is nothing to present', async () => {

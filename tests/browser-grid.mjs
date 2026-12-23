@@ -16,7 +16,7 @@ const FUND = [
   pos('NVDA', 'NVIDIA Corp', 'US', 'L', 'LG', 0.08), pos('MSFT', 'Microsoft Corp', 'US', 'L', 'LG', 0.06), pos('GOOGL', 'Alphabet Inc', 'US', 'L', 'LG', 0.05),
   pos('AAPL', 'Apple Inc', 'US', 'L', 'LB', 0.05), pos('JPM', 'JPMorgan Chase & Co', 'US', 'L', 'LV', 0.02), pos('BRK/B', 'Berkshire Hathaway Inc', 'US', 'L', null, 0.01),
   pos('MDT', 'Medtronic PLC', 'IE', 'L', 'LB', 0.012),   // based abroad, with a style of its own
-  pos('TSM', 'Taiwan Semiconductor', 'TW', 'L', null, 0.03), pos('NSZ', 'Nosize PLC', 'GB', null, null, 0.004),
+  pos('TSM', 'Taiwan Semiconductor', 'TW', 'L', null, 0.03), pos('NSZ', 'Nosize PLC', 'GB', null, null, 0.004), pos('ODD', 'Oddsize PLC', 'GB', 'constructor', null, 0.003),   // no size, and one that isn't a size
   ...CELLS.flatMap(k => fill(k, 24, 0.006, 'US', k[0], k)), ...fill('IL', 70, 0.006, 'JP', 'L', null), ...fill('IM', 9, 0.003, 'GB', 'M', null), ...fill('IS', 7, 0.002, 'GB', 'S', null), ...fill('Speck', 6, 0.0002, 'GB', 'S', null),
   ...Array.from({ length: 12 }, (_, i) => pos(`DUST${i}`, `Dust ${i} Inc`, 'US', 'L', 'LG', 0.00002)),
 ];
@@ -114,7 +114,7 @@ try {
     assert.ok(g.cells.LB.circles.some(c => c.k === 'K-MDT'), 'Medtronic files a U.S. annual report, so it has a style');
     const all = Object.values(g.cells).flatMap(c => c.circles.map(x => x.k)), want = drawn(M);
     assert.deepEqual([...all].sort(), want.map(c => c.k).sort(), 'everything worth 1/12,000 of the stock money, once each');
-    assert.ok(!all.includes('K-BRK/B') && !all.includes('K-NSZ') && !all.includes('K-DUST0'));
+    assert.ok(!['K-BRK/B', 'K-NSZ', 'K-ODD', 'K-DUST0'].some(k => all.includes(k)));
     assert.equal(await page.locator(`${V} .under`).innerText(), `What the grid leaves out. ${shr(M.usNoStyle / M.stock)} is U.S. companies with no style figure yet, ${shr(M.small / M.stock)} is positions too small to list one by one, and ${shr(M.intl.N / M.stock)} is international with no size yet. ${want.length} companies are drawn; smaller ones are counted in the figures.`);
   });
 
@@ -253,6 +253,10 @@ try {
     assert.deepEqual([g.rows, g.cols.I], [{ L: '', M: '', S: '' }, ''], 'a row\'s total takes in the strip, so it waits too');
     assert.doesNotMatch(await panel(page), /International/);
     assert.deepEqual(await listed(page), far(CMP.VT, CELLS));
+    assert.equal(await page.locator(`${V} circle[tabindex]`).count(), 0, 'no circle takes the focus while presenting');
+    const n = await circle(page, 'K-NVDA');
+    await page.mouse.click(n.x, n.y);
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
     await mark(page);
     const was = await places(page), t = Date.now();
     await page.keyboard.press('PageDown');
@@ -279,6 +283,7 @@ try {
     await page.keyboard.press('Escape');
     assert.equal(await page.locator(V).isVisible(), true);
     assert.equal(Object.keys((await grid(page)).cells).length, 12, 'whole again');
+    assert.equal(await page.locator(`${V} circle[tabindex="0"]`).count(), 10, 'and the ten largest take the focus again');
     await clean(A);
   });
 
@@ -390,7 +395,7 @@ try {
       });
       for (const t of root.querySelectorAll('.tk')) {
         const c = root.querySelector(`circle[data-k="${CSS.escape(t.dataset.of)}"]`), r = +c.getAttribute('r'), w = t.getComputedTextLength(), f = parseFloat(getComputedStyle(t).fontSize);
-        if (Math.hypot(w / 2, f * 0.35) > r) out.push(`${t.textContent} spills`);
+        if (Math.sqrt(r * r - (f * 0.35) ** 2) - w / 2 < 0.08 * 2 * r - 0.05) out.push(`${t.textContent} is too close to the edge of its circle`);
         if (f < 0.7 * R - 0.01) out.push(`${t.textContent} is too small`);
       }
       for (const e of root.querySelectorAll('h2, .seg, .lg, .under, .pic')) { const r = e.getBoundingClientRect(); if (r.width && (r.left < sheet.left - 0.5 || r.right > sheet.right + 0.5)) out.push(`${e.className || e.tagName} leaves the sheet`); }
@@ -420,6 +425,8 @@ try {
       assert.deepEqual(await crowded(X.page), [], `${width}x${height} presenting`);
       const cut = await X.page.evaluate(V => { const a = document.querySelector(`${V} .pic`).getBoundingClientRect(), b = document.querySelector(V).getBoundingClientRect(); return Math.round(a.bottom - b.bottom); }, V);
       assert.ok(cut <= 1, `${width}x${height}: ${cut} px of the picture is cut off in Present`);
+      const { box } = (await grid(X.page)).cells.LG, R = await X.page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+      assert.ok(box.bottom - box.top > 4.7 * R, `${width}x${height}: a cell is only ${((box.bottom - box.top) / R).toFixed(2)}rem high in Present`);
       await clean(X);
     }));
   });

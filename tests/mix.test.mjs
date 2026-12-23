@@ -199,6 +199,20 @@ test('a leveraged fund’s unsorted part is unread even when the rest adds to th
   addsUp(m);
 });
 
+test('a file whose unsorted share runs past the whole fund leaves no more unread than the fund is worth', () => {
+  const m = withAlloc({ cash: 0, us_stock: 0, intl_stock: 0, bond: 0, other: 0, not_classified: 1.4 });
+  near(m.stock, 0); near(m.unread.usd, 1000);
+  near(withAlloc({ cash: 0, us_stock: .5, intl_stock: 0, bond: 0, other: 0, not_classified: 1.4 }).unread.usd, 1000);
+});
+
+test('U.S. dollars never come to more than the fund’s stock', () => {
+  // a short position abroad: the U.S. share alone is more than U.S. and international together
+  const m = withAlloc({ cash: 0, us_stock: 1.2, intl_stock: -.3, bond: 0, other: 0, not_classified: 0 });
+  near(m.stock, 900); near(m.region.us.usd, 900);
+  assert.deepEqual(Object.keys(m.region), ['us'], 'and nothing is left for anywhere else');
+  addsUp(m);
+});
+
 test('cash and bonds are known: nothing unread', () => {
   const h = house([hold('BND', 40000), hold('CASH', 3000, { cash: true })]);
   assert.deepEqual(mix(h, new Map([['BND', res.get('BND')], ['CASH', res.get('CASH')]]), docs, lib).unread, { usd: 0, via: [] });

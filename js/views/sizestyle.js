@@ -15,6 +15,7 @@ import { wait, rem, svgEl, bringUp, presenting, cmpOf, cmpName, cmpControl, cmpM
 
 const LEAST = 1 / 12000, MOST = 1500;   // what is drawn: companies worth this much of the stock money, this many at most
 const KEYS = 10;                // circles the keyboard can reach
+const EDGE = 0.08;              // of a circle's width: what its ticker keeps clear on each side
 const NEAR = 6;                 // px: how far from a circle's edge the pointer still means it
 const FADE = 460, STRIP = 960;  // a little longer than the comparison's fade, and the strip's (css: .strip)
 const SIZES = { L: 'Large', M: 'Mid-size', S: 'Small' }, STYLES = { V: 'Value', B: 'Blend', G: 'Growth' };
@@ -24,7 +25,7 @@ const lower = k => nameOf(k).toLowerCase();
 const of = (m, k) => (k[0] === 'I' ? m.intl[k[1]] / m.stock : share(m, 'grid', k));
 const sum = (m, keys) => keys.reduce((t, k) => t + of(m, k), 0);
 // Where a company goes: a cell of the grid if it has a style, else the strip if it is based abroad and has a size.
-const cellOf = c => (CELLS.includes(c.ss) ? c.ss : c.c && c.c !== 'US' && SIZES[c.sz] ? `I${c.sz}` : null);
+const cellOf = c => (CELLS.includes(c.ss) ? c.ss : c.c && c.c !== 'US' && Object.hasOwn(SIZES, c.sz) ? `I${c.sz}` : null);
 const list = parts => (parts.length < 3 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1)}`);
 
 // How wide a ticker is for each px of its type size.
@@ -87,7 +88,9 @@ export function create(el, ctx) {
 
     // the grid, the strip beside it, and one size for all twelve cells
     const g = 3, L = Math.max(side, Math.min(7.6 * R, W * 0.11)), split = Math.min(3.2 * R, W * 0.045), cw = (W - L - split - 2 * g) / 4;
-    const two = head > cw, T = ((two ? 3.05 : 1.95) - (tight ? 0.35 : 0)) * R, B = (tight ? 1.9 : 2.35) * R, ch = (H - T - B - 2 * g) / 3;
+    // On a short sheet the strip's heading keeps to one line, ending with its column, where Growth's leaves it the room.
+    const hang = tight && head > cw && W - head > L + 2 * (cw + g) + (cw + wide('hd', ['Growth'])) / 2 + R, two = head > cw && !hang;
+    const T = ((two ? 3.05 : 1.95) - (tight ? 0.35 : 0)) * R, B = (tight ? 1.9 : 2.35) * R, ch = (H - T - B - 2 * g) / 3;
     const X = i => L + i * (cw + g) + (i === 3 ? split - g : 0), Y = i => T + i * (ch + g);
     const pad = 0.6 * R, beside = cw >= fig + cf + 2 * pad + 0.5 * R, over = (beside ? 1.95 : tight ? 2.3 : 2.9) * R;   // the figures keep the top of a cell to themselves
 
@@ -99,7 +102,7 @@ export function create(el, ctx) {
     });
     [...Object.entries(STYLES), ['I', '']].forEach(([s, name], i) => {
       const col = svgEl('g', { 'data-col': s, class: s === 'I' ? 'strip' : null }, svg), mid = X(i) + cw / 2, lines = name ? [name] : two ? ['International,', 'by size'] : ['International, by size'];
-      lines.forEach((t, j) => put(col, 'hd', mid, T - ((tight ? 0.5 : 0.75) + (lines.length - 1 - j) * 1.15) * R, 'middle', t));
+      lines.forEach((t, j) => put(col, 'hd', !name && hang ? W : mid, T - ((tight ? 0.5 : 0.75) + (lines.length - 1 - j) * 1.15) * R, !name && hang ? 'end' : 'middle', t));
       put(col, 'tot', mid, H - (tight ? 0.3 : 0.45) * R, 'middle', shr(sum(m, name ? CELLS.filter(k => k[1] === s) : ABROAD)));
     });
     svgEl('path', { class: 'rule strip', d: `M${(X(3) - split / 2).toFixed(1)} ${T.toFixed(1)}V${(H - B).toFixed(1)}` }, svg);
@@ -117,7 +120,7 @@ export function create(el, ctx) {
       const circles = packed.at[n].map(c => {
         const d = { x: x + c.x, y: y + over + c.y, r: c.r, item: c.item, cell: k };
         d.el = svgEl('circle', { class: 'co', 'data-k': c.item.k, cx: d.x.toFixed(2), cy: d.y.toFixed(2), r: c.r.toFixed(3),
-          ...(top.has(c.item) ? { tabindex: 0, role: 'button', 'aria-pressed': 'false', 'aria-label': `${called(c.item)}, ${usd(c.item.usd)}, ${lower(k)}` } : {}) }, cell);
+          ...(top.has(c.item) ? { role: 'button', 'aria-pressed': 'false', 'aria-label': `${called(c.item)}, ${usd(c.item.usd)}, ${lower(k)}` } : {}) }, cell);
         dots.set(c.item, d);
         return d;
       });
@@ -125,7 +128,7 @@ export function create(el, ctx) {
       for (const d of circles) {
         const t = d.item.t.replace('/', '.');
         if (!t || d.r < 0.7 * R) continue;
-        const f = Math.min(1.1 * R, (d.r - 1.5) / Math.hypot(inked(t) / 2, 0.35));
+        const f = Math.min(1.1 * R, (1 - 2 * EDGE) * d.r / Math.hypot(inked(t) / 2, 0.35));
         if (f < 0.7 * R) continue;
         const e = put(cell, 'tk', d.x, d.y + 0.35 * f, 'middle', t);
         e.style.fontSize = `${f.toFixed(2)}px`;
@@ -160,6 +163,11 @@ export function create(el, ctx) {
     root.classList.toggle('whole', whole);
     void root.offsetWidth;
     root.classList.remove('still');
+    // the ten largest take the keyboard's focus, except while presenting
+    for (const c of top) {
+      const e = dots.get(c)?.el;
+      if (presenting()) e?.removeAttribute('tabindex'); else e?.setAttribute('tabindex', 0);
+    }
     drawn = now;
   }
   document.fonts?.ready.then(() => { if (root.isConnected) paint(true); });

@@ -135,7 +135,7 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
   const asking = new Map();     // series -> one shared request
   const st = {
     screen: 'start', h: null, res: new Map(), left: [], mapping: null, typed: '', total: '',
-    lib: 'loading', gen: 0, stamp: new Map(), runs: new Set(), busy: false,
+    lib: 'loading', gen: 0, stamp: new Map(), runs: new Set(), busy: false, looking: null,
   };
 
   const whenLib = Promise.resolve(loaded ?? lib.load()).then(
@@ -336,8 +336,13 @@ export function mountHoldings(el, { lib, loaded, onDone, onChange, onReset, look
     msg('save', `Saved as ${a.download}.`);
   }
 
-  async function look() {
-    if (st.busy || !canLook()) return false;
+  // Asked again while it is under way (a tab clicked then), it is the same look: whoever asked waits for its end.
+  function look() {
+    if (!st.busy) st.looking = lookThem();
+    return st.looking;
+  }
+  async function lookThem() {
+    if (!canLook()) return false;
     const gen = st.gen;
     st.busy = true; paintActs();
     try {

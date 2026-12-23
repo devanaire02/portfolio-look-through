@@ -193,6 +193,12 @@ test('the part of a fund file with no asset type is unread; a rounding hair is n
   near(mixOf({ ...docs.get('M4'), x: { ...docs.get('M4').x, alloc: { long: { bond: .9 } } } }, lib).unread.usd, .1);
 });
 
+test('a leveraged fund’s unsorted part is unread even when the rest adds to the whole fund or more', () => {
+  const m = withAlloc({ cash: 0, us_stock: 1, intl_stock: 0, bond: .5, other: 0, not_classified: .1 });
+  near(m.stock, 1000); near(m.unread.usd, 100);
+  addsUp(m);
+});
+
 test('cash and bonds are known: nothing unread', () => {
   const h = house([hold('BND', 40000), hold('CASH', 3000, { cash: true })]);
   assert.deepEqual(mix(h, new Map([['BND', res.get('BND')], ['CASH', res.get('CASH')]]), docs, lib).unread, { usd: 0, via: [] });

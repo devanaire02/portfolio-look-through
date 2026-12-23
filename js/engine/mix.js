@@ -144,7 +144,9 @@ export function mix(h, res, docs, lib) {
     const us = Math.min(stock, !totals && !said ? positions.reduce((t, p) => t + (p.c === 'US' ? p.usd : 0), 0) : saidUs);
     add(hold.id, stock, us, totals ? fromTotals(doc.x, positions, stock, us) : fromPositions(positions, lib));
 
-    const gap = 1 - KNOWN.reduce((t, k) => t + Math.max(0, num(long?.[k])), 0) - (part - said);
+    const known = KNOWN.reduce((t, k) => t + Math.max(0, num(long?.[k])), 0);
+    // The file's own unsorted share counts even where a leveraged fund's other types already fill it.
+    const gap = Math.max(num(long?.not_classified), 1 - known) - (part - said);
     if (gap > SHORTFALL) unread(hold.id, value * gap);
   }
 

@@ -1472,18 +1472,21 @@ try {
   await step('the header carries the tool name in Newsreader 300, sentence case, behind a thin gold rule', async () => {
     const H = await open({ viewport: { width: 1720, height: 1440 } });
     const p = H.page;
-    await p.locator('.brand em').waitFor();
+    await p.locator('#tool-name').waitFor();
     const info = await p.evaluate(() => {
-      const e = document.querySelector('.brand em'), c = getComputedStyle(e), b = document.querySelector('.brand');
-      return { text: e.textContent, family: c.fontFamily, weight: c.fontWeight, style: c.fontStyle, size: parseFloat(c.fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize),
+      // the shared A.A.I. header sizes the top row from its own unit (--hu), the hub's, not this page's rem
+      const e = document.getElementById('tool-name'), c = getComputedStyle(e), b = document.querySelector('.brand'), hu = Math.min(24, Math.max(13, Math.min(innerWidth / 100, innerHeight * 1.36 / 100)));
+      const order = [...document.querySelector('.top').children].map(x => x.id || x.className.split(' ')[0]).join(' ');
+      return { order, text: e.textContent, family: c.fontFamily, weight: c.fontWeight, style: c.fontStyle, size: parseFloat(c.fontSize) / hu,
         tt: c.textTransform, rule: c.borderLeftWidth, ruleStyle: c.borderLeftStyle, ruleColor: c.borderLeftColor, gold: getComputedStyle(b).color, title: document.title };
     });
     assert.equal(info.text, 'Every dollar, traced');
     assert.match(info.family, /Newsreader/);
     assert.equal(info.weight, '300'); assert.equal(info.style, 'normal'); assert.equal(info.tt, 'none');
-    assert.ok(info.size >= 1.2 && info.size <= 1.3, `about 1.2 to 1.3rem: ${info.size}`);
+    assert.ok(Math.abs(info.size - 1.25) < 0.01, `1.25 of the header unit: ${info.size}`);
+    assert.match(info.order, /^brand alltools tool-name/, 'seal and name, then All tools, then the tool name');
     assert.equal(info.ruleStyle, 'solid'); assert.ok(parseFloat(info.rule) <= 1.5, `thin: ${info.rule}`);
-    assert.equal(info.ruleColor, info.gold, 'the rule is the wordmark gold');
+    assert.match(info.ruleColor, /^rgba\(220, 188, 124, 0\.45\)$/, 'the rule is the wordmark gold, softened as on the hub');
     assert.equal(info.title, 'Every dollar, traced · A.A.I. Research Intelligence');
     await p.locator('.top').screenshot({ path: join(SHOTS_DIR, 'final-fix-header.png') });
     assert.deepEqual(H.log.errors, []);

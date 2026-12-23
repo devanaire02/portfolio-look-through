@@ -99,5 +99,36 @@ try {
     assert.equal(r.accts, 6, 'every account keeps its row');
     await clean(X);
   });
+
+  // Four kinds of account, one a sliver: a name that has no room must not leave its neighbour's name over its block.
+  await step('the accounts picture names every account, or the largest ones when there is no room for all', async () => {
+    const h = make(ACCTS, [row('h0', 'VOO', 37000000), row('h1', 'BND', 9000000, { acct: 'a2' }), row('h2', 'VTSAX', 12300000, { acct: 'a3' }), row('h3', 'VFIFX', 1700000, { acct: 'a4' }), row('h4', 'QQQ', 4245000, { acct: 'a5' }), row('h5', 'VTI', 140000, { acct: 'a6' })]);
+    const file = await save('names.json', h);
+    await Promise.all([[1918, 1430], [1720, 1440], [1366, 768], [911, 512]].map(async ([width, height]) => {
+      const X = await open({ viewport: { width, height }, reducedMotion: 'reduce', lib: LIB }), p = X.page;
+      await look(p, file);
+      await until(() => p.locator('#tab-taxes').isEnabled(), 'the Taxes tab');
+      await p.locator('#tab-taxes').click();
+      await p.locator('#parts button:visible').nth(1).click();
+      await p.waitForTimeout(400);
+      const r = await p.evaluate(() => {
+        const box = e => { const b = e.getBoundingClientRect(); return [b.left, b.right]; };
+        const top = [...document.querySelectorAll('#view-t2 .pic rect.ab-acct')].slice(0, 4).map(e => ({ t: e.dataset.t, at: box(e) }));
+        const names = [...document.querySelectorAll('#view-t2 .pic .nm-t .ab-an')].map(e => ({ t: e.dataset.t, says: e.textContent, at: box(e) }));
+        return { top, names, right: document.querySelector('#view-t2 .pic svg').getBoundingClientRect().right };
+      });
+      const where = `${width}x${height}: ${JSON.stringify(r)}`;
+      assert.equal(r.top.length, 4, where);
+      if (width >= 1366) assert.equal(r.names.length, 4, `every account is named, ${where}`);
+      const size = Object.fromEntries(r.top.map(b => [b.t, b.at[1] - b.at[0]])), named = new Set(r.names.map(n => n.t));
+      for (const b of r.top) if (!named.has(b.t)) assert.ok(r.names.every(n => size[n.t] > size[b.t]), `only the smallest go unnamed, ${where}`);
+      r.names.forEach((n, i) => {
+        const own = r.top.find(b => b.t === n.t).at;
+        assert.ok(n.at[1] >= own[0] && n.at[0] <= own[1], `${n.says} is at its own block, ${where}`);
+        assert.ok(n.at[1] <= r.right + 1.5 && (!i || n.at[0] > r.names[i - 1].at[1]), `${n.says} is whole and clear of the one before, ${where}`);
+      });
+      await clean(X);
+    }));
+  });
 } catch { /* said by step */ }
 await finish();

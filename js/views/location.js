@@ -150,6 +150,9 @@ export function create(el, ctx) {
   const shelterWhere = shelter.length && shelter.length <= 3 ? `the ${list(shelter.map(a => a.name))}` : 'the sheltered accounts';
   const typeName = t => list(accts.filter(a => (TYPES.includes(a.type) ? a.type : 'taxable') === t).map(a => a.name))
     || { taxable: 'Taxable account', traditional: 'Traditional account', roth: 'Roth account', hsa: 'HSA' }[t];
+  // several accounts of one kind, named by the kind where their own names have no room
+  const shortName = t => (accts.filter(a => (TYPES.includes(a.type) ? a.type : 'taxable') === t).length > 1
+    ? { taxable: 'Taxable accounts', traditional: 'Traditional accounts', roth: 'Roth accounts', hsa: 'HSAs' }[t] : typeName(t));
   const sym = id => { const r = taxesOf(ctx).rows.find(x => x.id === id); return r?.sym || (r ? holdingName(r, ctx) : ''); };
   const uid = ++made;
   let step = STEPS - 1, fresh = true, root = null, pic = null, why = null, L = null, P = null, T = null;
@@ -316,37 +319,57 @@ export function create(el, ctx) {
         labels.push({ g, up, id: b.id, cx: x + w / 2, top: y, bot: y + h, tax: b.tax, own });
       }
       for (const t of kinds) {
-        const o = svgEl('rect', { x: X(t, start[t]), y: top, width: cap[t] * k, height: bar, class: `ab-acct${t === 'taxable' ? ' tx' : ''}` }, g);
+        const o = svgEl('rect', { x: X(t, start[t]), y: top, width: cap[t] * k, height: bar, class: `ab-acct${t === 'taxable' ? ' tx' : ''}`, 'data-t': t }, g);
         svgEl('title', {}, o).textContent = `${typeName(t)} · ${usd(cap[t])}`;
       }
     };
     drawBar(L.today, tTop, 'today');
     drawBar(L.ill, iTop, 'ill');
 
-    // the account names, placed left to right; one that cannot fit beside its neighbours shortens, then gives way
-    // (its block's tooltip still names it)
-    const names = (y, below, cls) => {
-      const g = svgEl('g', { class: cls }, svg);
+    // the account names, each at its own block and clear of its neighbours. When they don't all fit in full, the ones
+    // that cost the least to shorten do; when no shortening is enough the smallest account's name gives way, since a
+    // larger one's absence would leave its neighbour's name over its block. (A block's tooltip still names it.)
+    const nameSpots = (() => {
       const fsN = 0.92 * r, fsV = 0.8 * r, pad = 0.9 * r;
-      const opts = t => {
-        const nm = typeName(t), full = t === 'taxable' ? `${usd(cap[t])}, taxed each year` : usd(cap[t]);
-        return [[nm, full], [nm, kd(cap[t])], [nm, '']].map(([a, b]) => ({ a, b, w: Math.max(measure(a, fsN, 600), b ? measure(b, fsV) : 0) }));
+      const opts = Object.fromEntries(kinds.map(t => {
+        const nm = typeName(t), short = shortName(t), full = t === 'taxable' ? `${usd(cap[t])}, taxed each year` : usd(cap[t]);
+        return [t, [[nm, full], [nm, kd(cap[t])], [short, kd(cap[t])], [short, '']]
+          .map(([a, b]) => ({ a, b, w: Math.max(measure(a, fsN, 600), b ? measure(b, fsV) : 0) }))];
+      }));
+      const from = t => X(t, start[t]), to = t => from(t) + cap[t] * k;
+      // pushed right by the one before, then left by the one after; null when one no longer covers a fair part of its block
+      const lay = set => {
+        const at = [];
+        set.forEach(([t], i) => { at.push(Math.max(from(t), i ? at[i - 1] + set[i - 1][1].w + pad : -Infinity)); });
+        for (let i = set.length - 1, end = x1; i >= 0; i--) { at[i] = Math.min(at[i], end - set[i][1].w); end = at[i] - pad; }
+        const over = ([t, o], i) => Math.min(to(t), at[i] + o.w) - Math.max(from(t), at[i]) >= 0.3 * Math.min(cap[t] * k, o.w);
+        return at[0] >= x0 - 0.5 && set.every(over) ? at : null;
       };
-      let end = -Infinity;
-      kinds.forEach((t, i) => {
-        const sx = X(t, start[t]), last = i === kinds.length - 1 && kinds.length > 1;
-        for (const o of opts(t)) {
-          let lx = last ? Math.min(sx, x1 - o.w) : sx;
-          if (lx < end + pad) lx = end + pad;
-          if (lx + o.w > x1 + 0.5) continue;
-          const y1 = below ? y + 1.1 * r : y - 1.45 * r, y2 = below ? y + 2.25 * r : y - 0.35 * r;
-          svgEl('text', { x: lx, y: y1, class: `ab-an${t === 'taxable' ? ' tx' : ''}` }, g).textContent = o.a;
-          if (o.b) svgEl('text', { x: lx, y: y2, class: 'ab-av' }, g).textContent = o.b;
-          keep.push(textBox(lx, y1, o.w, fsN), ...(o.b ? [textBox(lx, y2, o.w, fsV)] : []));
-          end = lx + o.w;
-          return;
-        }
-      });
+      for (let on = [...kinds]; on.length; on.splice(on.reduce((m, t, i) => (cap[t] < cap[on[m]] ? i : m), 0), 1)) {
+        let best = null;
+        const tryAll = (set, cost) => {
+          if (best && cost >= best.cost) return;
+          if (set.length === on.length) {
+            const at = lay(set), total = at && cost + set.reduce((n, [t], i) => n + Math.max(0, from(t) - at[i]) / (2 * r), 0);   // a shorter name before one that drifts over its neighbour
+            if (at && (!best || total < best.cost)) best = { cost: total, spots: set.map(([t, o], i) => ({ t, ...o, x: at[i], left: at[i] < from(t) - 1 })) };
+            return;
+          }
+          const t = on[set.length];
+          opts[t].forEach((o, lv) => tryAll([...set, [t, o]], cost + lv));
+        };
+        tryAll([], 0);
+        if (best) return best.spots;
+      }
+      return [];
+    })();
+    const names = (y, below, cls) => {
+      const g = svgEl('g', { class: cls }, svg), y1 = below ? y + 1.1 * r : y - 1.45 * r, y2 = below ? y + 2.25 * r : y - 0.35 * r;
+      for (const o of nameSpots) {
+        const x = o.left ? o.x + o.w : o.x, anchor = o.left ? 'end' : 'start';   // one pushed left ends at its block
+        svgEl('text', { x, y: y1, 'text-anchor': anchor, class: `ab-an${o.t === 'taxable' ? ' tx' : ''}`, 'data-t': o.t }, g).textContent = o.a;
+        if (o.b) svgEl('text', { x, y: y2, 'text-anchor': anchor, class: 'ab-av' }, g).textContent = o.b;
+        keep.push(textBox(o.x, y1, o.w, 0.92 * r), ...(o.b ? [textBox(o.x, y2, o.w, 0.8 * r)] : []));
+      }
     };
     names(lab - 0.15 * r, false, 'nm-t');
     if (both) names(H - lab + 0.15 * r, true, 'ill');

@@ -7,7 +7,7 @@
 // first, and the marks wait for their step. Not yet sorted has a row of its own, last.
 import { usd, esc } from '../format.js';
 import { SECTORS, share } from '../engine/mix.js';
-import { UN, wait, presenting, cmpOf, cmpName, cmpControl, cmpMissing, onCompare, syncCompare, shr, headShr, sources, fundNoun, frame, farRows, sourceRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
+import { UN, wait, presenting, cmpOf, cmpName, cmpControl, cmpMissing, missNote, onCompare, syncCompare, shr, headShr, sources, fundNoun, unbroken, frame, farRows, sourceRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
 
 const SETTLE = 460;    // a little longer than the marks' fade
 const REACH = 0.45;    // the least a full track stands for: room for either comparison fund's marks before they are in
@@ -47,7 +47,7 @@ export function create(el, ctx) {
     syncCompare(root, ctx);
     root.classList.toggle('still', instant || !drawn);
     if (c) scale = Math.max(scale, ...all.map(k => theirs(c, k)));
-    root.querySelector('.cname').textContent = `The ${cmpName(ctx)}`;
+    root.querySelector('.cname').innerHTML = unbroken(`The ${cmpName(ctx)}`);
     root.querySelector('.cfund').textContent = ctx.choice.key;
     for (const r of rows) {
       const k = r.dataset.sec, name = `${nameOf(k)}: ${shr(mine(k))} of the stock money`;
@@ -85,7 +85,7 @@ export function create(el, ctx) {
         ${sourceRows(ctx, m.sector[picked]?.via)}<button type="button" class="back">All sectors</button>${smallNote(said, unreadNote(ctx))}`;
     }
     const bare = [c && theirs(c, UN) ? `${shr(theirs(c, UN))} of the ${name}` : '', mine(UN) ? `${shr(mine(UN))} of the household` : ''].filter(Boolean);
-    return moneyTop(ctx) + (c ? farRows(ctx, keys.map(k => [SECTORS[k], mine(k), theirs(c, k)])) : '')
+    return moneyTop(ctx) + missNote(ctx) + (c ? farRows(ctx, keys.map(k => [SECTORS[k], mine(k), theirs(c, k)])) : '')
       + smallNote(bare.length ? `${bare.join(' and ')} ${bare.length > 1 ? 'have' : 'has'} no sector yet.` : '', unreadNote(ctx));
   }
 

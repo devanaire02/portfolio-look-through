@@ -9,7 +9,7 @@
 // There the caption stands in for the lead (css/mix.css).
 import { usd, esc } from '../format.js';
 import { REGIONS, GROUPS, share } from '../engine/mix.js';
-import { UN, wait, rem, svgEl, bringUp, presenting, cmpOf, cmpName, cmpControl, cmpMissing, onCompare, syncCompare, shr, headShr, frame, farRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
+import { UN, wait, rem, svgEl, bringUp, presenting, cmpOf, cmpName, cmpControl, cmpMissing, missNote, onCompare, syncCompare, shr, headShr, unbroken, frame, farRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
 
 const DRAW = 1800, FADE = 460;   // the lines drawing across (css: .seq), and a little longer than the comparison's fade
 const NARROW = 46;               // rem: in a narrower picture the small regions of a group share a label
@@ -65,7 +65,7 @@ export function create(el, ctx) {
     const c = other(), name = cmpName(ctx);
     root.classList.toggle('alone', alone());
     root.querySelector('.lead').innerHTML = alone() ? 'Each block is a share of the stock money, placed where the company is based.'
-      : `<span class="cx">The same regions in both columns, in the same order. Lines that spread apart show where the ${name} holds more.</span>`;
+      : unbroken(`<span class="cx">The same regions in both columns, in the same order. Lines that spread apart show where the ${name} holds more.</span>`);
     if (c) for (const d of root.querySelectorAll('[data-group]')) d.querySelector('small').innerHTML = `${esc(shr(inGroup(c, d.dataset.group)))} in <span class="full">the ${name}</span><span class="tick">${ctx.choice.key}</span>`;
   }
 
@@ -200,8 +200,8 @@ export function create(el, ctx) {
     const c = live(), out = sum(Object.keys(REGIONS).filter(k => k !== 'us').map(k => m.region[k]?.usd || 0));
     const big = cap(headShr(abroad(m)));   // whole percents here: the group figures, rounded each on its own, can add to a tenth more or less
     return `<p class="k">Outside the United States</p><p class="big${big.length > 5 ? ' sm' : ''}">${big}</p>
-      <p class="say">${usd(out)} of the stock money.${c ? ` The ${cmpName(ctx)} holds <b>${headShr(abroad(c))}</b>.` : ''}</p>
-      ${c ? farRows(ctx, Object.keys(REGIONS).map(k => [REGIONS[k], mine(k), of(c, k)])) : ''}${smallNote(note, unreadNote(ctx))}`;
+      <p class="say">${usd(out)} of the stock money.${c ? unbroken(` The ${cmpName(ctx)} holds <b>${headShr(abroad(c))}</b>.`) : ''}</p>
+      ${missNote(ctx)}${c ? farRows(ctx, Object.keys(REGIONS).map(k => [REGIONS[k], mine(k), of(c, k)])) : ''}${smallNote(note, unreadNote(ctx))}`;
   }
 
   onCompare(el, ctx, () => { paint(false); ctx.setPanel(panel()); });

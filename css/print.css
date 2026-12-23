@@ -14,7 +14,7 @@
 .pp-t td{padding:0;vertical-align:top}
 
 /* each page's header and footer */
-.pp-head{display:flex;justify-content:space-between;align-items:center;gap:2rem;padding-bottom:.55rem;margin-bottom:.9rem;border-bottom:1px solid var(--line)}
+.pp-head{display:flex;justify-content:space-between;align-items:center;gap:2rem;padding:.1rem 0 .55rem;margin-bottom:.8rem;border-bottom:1px solid var(--line)}   /* the room at the top keeps the seal's outer ring on its own page */
 .pp-brand{display:flex;align-items:center;gap:.7rem;font-size:.78rem;font-stretch:122%;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);white-space:nowrap}
 .pp-brand b{font-weight:500;color:var(--ink)}
 .pp-brand svg{width:1.8rem;height:1.8rem;overflow:visible}.pp-brand svg path{fill:none;stroke:var(--gold);stroke-width:.9;vector-effect:non-scaling-stroke}

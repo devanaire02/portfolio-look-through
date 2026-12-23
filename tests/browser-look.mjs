@@ -1181,6 +1181,9 @@ try {
       };
     });
     assert.deepEqual(info.shown, [true, true, true, true], 'four sections visible');
+    // nothing of a page reaches over its top edge, where it would print at the foot of the page before
+    const over = await page.locator('#pp > section').evaluateAll(ss => ss.map(s => { const top = s.getBoundingClientRect().top, up = Math.min(...[...s.querySelectorAll('.pp-head *')].map(e => e.getBoundingClientRect().top - (e.matches('path') ? parseFloat(getComputedStyle(e).strokeWidth) / 2 : 0))); return [s.dataset.sec, Math.round((up - top) * 100) / 100]; }).filter(([, by]) => by < 0));
+    assert.deepEqual(over, [], 'the seal stays on its own page');
     assert.deepEqual(info.bad, [], 'no onyx and no motion');
     assert.ok(info.bg.every(c => c !== 'rgb(23, 23, 23)'), `light paper ${info.bg}`);
     assert.equal(info.running, 0, 'no animation running');

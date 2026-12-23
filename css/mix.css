@@ -20,6 +20,8 @@
 .lg{display:flex;flex-wrap:wrap;gap:.4rem 1.5rem;font-size:.9rem;color:var(--mute)}.lg>span{display:flex;align-items:center;gap:.5rem}
 .lg i{width:1.1rem;height:.75rem;background:var(--g2)}.lg i.tick{width:2px;height:1.1rem;background:var(--ink)}
 .miss{font-size:.95rem;color:var(--soft);padding-left:.8rem;border-left:2px solid var(--line)}
+.presenting .mxv .miss{display:none}.panel .miss{margin-top:clamp(.5rem,1.6cqh,1.2rem);padding:0;border:0}   /* in Present the panel says it */
+.nb{white-space:nowrap}
 
 /* part 1: a row for each sector */
 .mxv .secs{flex:1 1 auto;min-height:26.4rem;display:grid;grid-template-columns:max-content minmax(0,1fr) clamp(5rem,12cqw,7rem) clamp(4.2rem,10cqw,6rem);grid-template-rows:auto;grid-auto-rows:minmax(2.05rem,1fr)}
@@ -96,8 +98,8 @@
 /* the panel */
 @container (max-height:460px){.panel .rows.far div:nth-child(n+5){display:none}}   /* six rows wherever they fit; four on the shortest panel */
 @container (max-height:300px){   /* Present on the shortest sheet: three, closed up, so the note under them still shows */
-  .panel .rows.far{margin-top:0}.panel .rows.far div:nth-child(n+4){display:none}.panel .rows.far small{line-height:1.2}
-  .panel h3:has(+.far){margin-top:.25rem;padding-top:.25rem}.panel .far+.src{padding-top:.2rem}
+  .presenting .panel .rows.far{margin-top:0}.presenting .panel .rows.far div:nth-child(n+4){display:none}.presenting .panel .rows.far small{line-height:1.2}
+  .presenting .panel h3:has(+.far){margin-top:.25rem;padding-top:.25rem}.presenting .panel .far+.src{padding-top:.2rem}
 }
 @container (min-height:461px) and (max-height:540px){.panel .rows.far div{padding:.2rem 0}}   /* room enough to keep each row apart from the next */
 .panel .back{align-self:flex-start;margin-top:clamp(.5rem,1.6cqh,1.2rem);font-size:.92rem;color:var(--gold);text-decoration:underline;text-underline-offset:.2em}

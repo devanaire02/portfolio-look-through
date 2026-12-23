@@ -9,6 +9,7 @@
 //   cmp        { VT, VTI }, each a mix with its fund's ticker, name, asof and src, or null when it couldn't be read;
 //              null while they are still on their way
 //   cmpFailed  true when the comparison chosen couldn't be read
+//   cmpLate    true on a page printed before the comparison was in
 //   choice     which comparison is chosen (cmpChoice below): one for the page, shared by every part
 // Every share is of the household's stock money. A comparison that isn't there leaves no marks and no figures.
 import { usd, pct, esc } from '../format.js';
@@ -80,13 +81,18 @@ export function onCompare(el, ctx, redraw) {
   });
 }
 
-// The switch and the line that says a comparison couldn't be read, matched to the choice.
+// The switch and the line that says why there is no comparison, matched to the choice.
 export const CMP_MISSING = "The comparison fund couldn't be read just now, so only the household is shown.";
-export const cmpMissing = `<p class="miss" role="status" hidden>${CMP_MISSING}</p>`;
+export const CMP_LATE = 'The comparison fund was still being read when this was printed.';
+export const cmpMissing = '<p class="miss" role="status" hidden></p>';
 export function syncCompare(el, ctx) {
   for (const b of el.querySelectorAll('button[data-cmp]')) b.setAttribute('aria-pressed', String(b.dataset.cmp === ctx.choice.key));
-  el.querySelector('.miss').hidden = !ctx.cmpFailed;
+  const p = el.querySelector('.miss');
+  p.textContent = ctx.cmpLate ? CMP_LATE : CMP_MISSING;
+  p.hidden = !ctx.cmpFailed;
 }
+// In Present the panel says it instead (css/mix.css leaves it off the sheet): there it can come in and move nothing.
+export const missNote = ctx => (presenting() && ctx.cmpFailed ? `<p class="miss">${CMP_MISSING}</p>` : '');
 
 // ----- figures -----
 
@@ -114,6 +120,9 @@ export const fundNoun = (list, n = list.length) => `${list.every(s => s.fund) ? 
 
 // ----- html -----
 
+// Html whose "total-world" stays on one line. The words are as they were; only the break at the hyphen is gone.
+export const unbroken = html => html.replaceAll('total-world', '<span class="nb">total-world</span>');
+
 // A part's heading. The kicker is text; the headline and lead are html.
 export const frame = (kicker, headline, lead = '') => `<header><p class="kicker">${esc(kicker)}</p><h2>${headline}</h2>${lead ? `<p class="lead">${lead}</p>` : ''}</header>`;
 
@@ -121,8 +130,8 @@ export const frame = (kicker, headline, lead = '') => `<header><p class="kicker"
 // Two figures that read the same are not a difference; with none left, or no comparison, there is no list.
 export function farRows(ctx, pairs) {
   const far = cmpOf(ctx) ? furthest(pairs.filter(([, mine, theirs]) => shr(mine) !== shr(theirs))) : [];
-  return far.length ? `<h3>Furthest from the ${cmpName(ctx)}</h3><dl class="rows far">${far
-    .map(([label, mine, theirs]) => `<div class="g"><dt>${esc(label)}<small>${esc(shr(theirs))} in the ${cmpName(ctx)}</small></dt><dd>${esc(shr(mine))}</dd></div>`).join('')}</dl>` : '';
+  return far.length ? unbroken(`<h3><span>Furthest from the ${cmpName(ctx)}</span></h3><dl class="rows far">${far
+    .map(([label, mine, theirs]) => `<div class="g"><dt>${esc(label)}<small>${esc(shr(theirs))} in the ${cmpName(ctx)}</small></dt><dd>${esc(shr(mine))}</dd></div>`).join('')}</dl>`) : '';
 }
 
 const MOST = 9;   // rows of a panel list; two or more past that are counted and summed in a line
@@ -139,7 +148,7 @@ export function unreadNote(ctx) {
   const v = ctx.mix.unread.usd;
   return v >= 0.5 ? `${usd(v)} of this household couldn't be read, so it isn't counted here.` : '';
 }
-export const smallNote = (...lines) => { const said = lines.filter(Boolean).join(' '); return said ? `<p class="src">${esc(said)}</p>` : ''; };
+export const smallNote = (...lines) => { const said = lines.filter(Boolean).join(' '); return said ? `<p class="src">${unbroken(esc(said))}</p>` : ''; };
 
 // The top of the panel: the stock money, out of everything the household holds.
 export function moneyTop(ctx) {

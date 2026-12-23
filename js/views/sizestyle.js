@@ -11,7 +11,7 @@ import { usd, esc } from '../format.js';
 import { CELLS, share } from '../engine/mix.js';
 import { packAll } from '../pack.js';
 import { nice } from './panel.js';
-import { wait, rem, svgEl, bringUp, presenting, cmpOf, cmpName, cmpControl, cmpMissing, onCompare, syncCompare, shr, headShr, frame, farRows, sourceRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
+import { wait, rem, svgEl, bringUp, presenting, cmpOf, cmpName, cmpControl, cmpMissing, missNote, onCompare, syncCompare, shr, headShr, frame, farRows, sourceRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
 
 const LEAST = 1 / 12000, MOST = 1500;   // what is drawn: companies worth this much of the stock money, this many at most
 const KEYS = 10;                // circles the keyboard can reach
@@ -76,6 +76,7 @@ export function create(el, ctx) {
     const W = pic.clientWidth - 1, H = pic.clientHeight, R = rem(), key = [W, H, R, document.fonts?.status].join();
     if (!(W > 0) || !H || key === laid) return;
     laid = key;
+    const least = (el.closest('#pp') ? 0.55 : 0.7) * R;   // the smallest a ticker is written
     const tight = H < 22 * R;   // a short sheet in Present: the headings and figures close up, to leave the circles room
     svg = svgEl('svg', { viewBox: `0 0 ${W + 1} ${H}`, class: tight ? 'tight' : null, role: 'group' });
     pic.replaceChildren(svg);
@@ -124,12 +125,12 @@ export function create(el, ctx) {
         dots.set(c.item, d);
         return d;
       });
-      // a ticker where it fits its circle at a size that reads
+      // a ticker where it fits its circle at a size that reads: smaller on paper, where no circle can be hovered
       for (const d of circles) {
         const t = d.item.t.replace('/', '.');
-        if (!t || d.r < 0.7 * R) continue;
+        if (!t || d.r < least) continue;
         const f = Math.min(1.1 * R, (1 - 2 * EDGE) * d.r / Math.hypot(inked(t) / 2, 0.35));
-        if (f < 0.7 * R) continue;
+        if (f < least) continue;
         const e = put(cell, 'tk', d.x, d.y + 0.35 * f, 'middle', t);
         e.style.fontSize = `${f.toFixed(2)}px`;
         e.dataset.of = d.item.k;
@@ -180,7 +181,7 @@ export function create(el, ctx) {
     }
     const big = headShr(onGrid), other = whole && abroad > 0 ? ` International is ${onGrid > 0 ? 'another ' : ''}<b>${headShr(abroad)}</b>, by size alone.` : '';
     return `<p class="k">On the size &amp; style grid</p><p class="big${big.length > 5 ? ' sm' : ''}">${big}</p><p class="say">of the stock money.${other}</p>
-      ${c ? farRows(ctx, (whole ? ALL : CELLS).map(k => [nameOf(k), of(m, k), of(c, k)])) : ''}${smallNote(note, unreadNote(ctx))}`;
+      ${missNote(ctx)}${c ? farRows(ctx, (whole ? ALL : CELLS).map(k => [nameOf(k), of(m, k), of(c, k)])) : ''}${smallNote(note, unreadNote(ctx))}`;
   }
 
   // ----- picking (not while presenting) -----

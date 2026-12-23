@@ -35,6 +35,7 @@ export async function engine(h, docOf = s => fixLib.doc(s)) {
   return mix(h, res, await collectDocs(res, docOf), fixLib);
 }
 export const MISSING = "The comparison fund couldn't be read just now, so only the household is shown.";
+export const LATE = 'The comparison fund was still being read when this was printed.';
 export const NONE = 'This household holds no stock, so there is nothing to sort here.';
 export const rx = s => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 
@@ -120,5 +121,13 @@ export const settled = page => page.evaluate(() => !document.body.classList.cont
 export const panelRows = page => page.locator('#panel dl.rows > div').evaluateAll(ds => ds.map(d => [d.querySelector('dt').firstChild.textContent, d.querySelector('dd').textContent]));
 // How many of the panel's furthest rows show, and whether the panel runs past its foot.
 export const farShown = page => page.evaluate(() => { const p = document.getElementById('panel'); return { rows: [...p.querySelectorAll('.rows.far > div')].filter(d => d.offsetHeight).length, scrolls: p.scrollHeight > p.clientHeight + 1 }; });
+// The parts of the page's text where "total-world" could break at its hyphen, by the words around it.
+export const broken = (page, within) => page.evaluate(within => [...document.querySelectorAll(within)].flatMap(root => {
+  const out = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) { const t = walk.currentNode; if (t.data.includes('total-world') && getComputedStyle(t.parentElement).whiteSpace !== 'nowrap') out.push(t.parentElement.textContent.trim().slice(0, 60)); }
+  return out;
+}), within);
+// Stands in for the browser's print dialog, and counts how often it is asked for.
+export const stubPrint = () => { window.__printed = 0; window.print = () => { window.__printed++; }; };
 export const near = (a, b, what, by = 0.004) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} is not ${b}`);
 export const clean = async X => { assert.deepEqual(X.log.errors, []); assert.deepEqual(X.log.outside, []); assert.deepEqual(X.log.bad, []); await X.ctx.close(); };

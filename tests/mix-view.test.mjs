@@ -67,7 +67,7 @@ test('the chosen comparison and its name', async () => {
 test('the rows furthest from the comparison: six, widest gap first, and none without a comparison', async () => {
   const ctx = await ctxOf();
   const pairs = [['A & B', .10, .11], ['b', .05, .30], ['c', .50, .20], ['d', .2, .2], ['e', .2, .21], ['f', .2, .22], ['g', .2, .23]];
-  const html = farRows(ctx, pairs);
+  const html = farRows(ctx, pairs).replace(/<\/?span[^>]*>/g, '');   // the words, without what keeps two of them together
   assert.match(html, /<h3>Furthest from the total-world fund<\/h3>/);
   assert.deepEqual([...html.matchAll(/<dt>([^<]*)<small>([^<]*)<\/small><\/dt><dd>([^<]*)</g)].map(m => m.slice(1)).slice(0, 2),
     [['c', '20.0% in the total-world fund', '50.0%'], ['b', '30.0% in the total-world fund', '5.0%']]);

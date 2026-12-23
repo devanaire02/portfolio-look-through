@@ -17,7 +17,7 @@ import { esc } from './format.js';
 import * as threads from './views/threads.js';
 import * as overlap from './views/overlap.js';
 import * as mosaic from './views/mosaic.js';
-import { cmpChoice, readCmp } from './views/mix.js';
+import { cmpChoice, cmpOf, readCmp, unbroken } from './views/mix.js';
 import * as sectors from './views/sectors.js';
 import * as regions from './views/regions.js';
 import * as sizestyle from './views/sizestyle.js';
@@ -210,13 +210,14 @@ const presenter = createPresenter({
   onBusy: on => { document.body.classList.toggle('busy', on); if (!on && relayout) redraw(); },
 });
 
-// On the Mix tab the caption keeps the height of its part's longest one, counting the step a comparison still on its way
-// will add. A line more or less would change the sheet's size, and the part's picture with it, from one step to the next.
+// On the Mix tab the caption keeps the height of its part's longest one, counting the step a comparison that isn't there
+// adds or would have added. A line more or less would change the sheet's size, and the part's picture with it, from one
+// step to the next, or as the comparison comes in or fails.
 function holdCaption(part) {
-  const n = $('notes'), said = n.textContent;
+  const n = $('notes'), said = n.textContent, say = t => { n.innerHTML = unbroken(esc(t)); };
   n.style.minHeight = '';
-  const tall = Math.max(...state.mix.views[part].beats(!state.mix.ctx.cmp).map(b => { n.textContent = b.say; return n.getBoundingClientRect().height; }));
-  n.textContent = said;
+  const tall = Math.max(...state.mix.views[part].beats(!cmpOf(state.mix.ctx)).map(b => { say(b.say); return n.getBoundingClientRect().height; }));
+  say(said);
   n.style.minHeight = `${Math.ceil(tall)}px`;
 }
 
@@ -309,6 +310,7 @@ function readCompare() {
     setFoot(mixFootLine(M.ctx));
     fillMixSources(M.ctx);
     redraw();
+    if (presenter.presenting && M.ctx.cmpFailed) setPanel(M.views[M.part].panel());   // the panel says so, and the step stays as it is
   });
 }
 
@@ -466,13 +468,13 @@ sized.observe($('view-taxes'));
 // finds them as well. They are built when Print is clicked and again just before any print, so they match the
 // screen's household, growth rate and comparison fund. #costs prints the Costs page alone. The Mix and Taxes & location
 // pages come from what was read when the household was looked through, opened or not: Print waits for it if it is still
-// on its way. The browser's own Print command cannot wait: then the Mix pages show the household alone, and one line
-// says the Taxes & location pages couldn't be included.
+// on its way. The browser's own Print command cannot wait: then the Mix pages show the household alone and say the
+// comparison was still being read, and one line says the Taxes & location pages couldn't be included.
 const quiet = () => {};
 function mixSections() {
   const M = state.mix;
   if (costsOnly || !M?.ctx.mix.stock) return [];   // with no stock there is nothing to sort
-  const cmp = M.ctx.cmp || {}, ctx = { ...M.ctx, cmp, cmpFailed: !cmp[compare.key], setPanel: quiet };
+  const cmp = M.ctx.cmp || {}, ctx = { ...M.ctx, cmp, cmpFailed: !cmp[compare.key], cmpLate: !M.ctx.cmp, setPanel: quiet };
   return MIX_PARTS.map(p => ({ key: p.id, tag: `Mix · ${p.name}`, foot: mixFootLine(ctx), view: p.view, ctx }));
 }
 function taxSections() {

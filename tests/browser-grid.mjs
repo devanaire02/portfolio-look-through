@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { mixOf, share, furthest, CELLS } from '../js/engine/mix.js';
 import { usd, pct } from '../js/format.js';
-import { root, LIB, row, household, save, fixLib, engine, MISSING, NONE, rx, open, text, until, step, finish, look, toMix, current, settled, panelRows, clean } from './mix-setup.mjs';
+import { root, LIB, row, household, save, fixLib, engine, MISSING, NONE, rx, open, text, until, broken, stubPrint, step, finish, look, toMix, current, settled, panelRows, clean } from './mix-setup.mjs';
 
 // ----- the fund: named companies, fillers in every cell and in the strip, and some too small to draw -----
 const pos = (t, n, c, sz, ss, p) => ({ k: `K-${t}`, n, t, a: 'stock', p, c, sec: 'technology', sz, ss });
@@ -136,6 +136,7 @@ try {
     assert.equal(await panel(page, '.big'), pct(sum(M, CELLS), 0));
     assert.match(t, rx(`of the stock money. International is another ${pct(sum(M, ['IL', 'IM', 'IS']), 0)}, by size alone.`));
     assert.match(t, /Furthest from the total-world fund/);
+    assert.deepEqual(await broken(page, '#panel, .lead, .lg'), [], 'total-world never breaks at its hyphen');
     assert.deepEqual(await listed(page), far(CMP.VT, ALL));
     assert.match(t, /Sizes and styles are A\.A\.I\.'s own calculation from annual reports filed with the SEC\./);
   });
@@ -328,6 +329,25 @@ try {
     assert.deepEqual(await places(X.page), was);
     assert.equal(await kept(X.page), true);
     assert.deepEqual(await picked(X.page), ['K-MSFT'], 'what is picked stays picked');
+    await clean(X);
+  });
+
+  await step('on paper, where nothing can be hovered, a ticker may be smaller than on screen, so the largest circles are named', async () => {
+    const X = await start(main, { init: stubPrint });
+    await theirsIn(X.page);
+    const named = q => X.page.evaluate(q => {
+      const R = q.startsWith('#pp') ? 13 : parseFloat(getComputedStyle(document.documentElement).fontSize), root = document.querySelector(q);
+      return [...root.querySelectorAll('.tk')].map(t => {
+        const r = +root.querySelector(`circle[data-k="${CSS.escape(t.dataset.of)}"]`).getAttribute('r'), f = parseFloat(t.style.fontSize);
+        return { t: t.textContent, rem: f / R, clear: (Math.sqrt(r * r - (f * 0.35) ** 2) - t.getComputedTextLength() / 2) / (2 * r) };
+      });
+    }, q);
+    await X.page.locator('#print').click();
+    await until(async () => (await X.page.evaluate(() => window.__printed)) === 1, 'the print');
+    const screen = await named(V), paper = await named('#pp [data-sec="m3"]');
+    assert.ok(screen.every(t => t.rem >= 0.699), 'on screen none is under 0.7rem');
+    assert.ok(paper.every(t => t.rem >= 0.549 && t.clear >= 0.0795), 'on paper none is under 0.55rem, or nearer its circle\'s edge than 8% of its width');
+    assert.deepEqual(paper.filter(t => t.rem < 0.7).map(t => t.t), ['MDT', 'IL1'], 'the ones that fit only at the smaller size');
     await clean(X);
   });
 

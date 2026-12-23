@@ -155,7 +155,7 @@ test('the Mix tab’s footer line is the Look-through one, then the comparison f
 test('the Mix notes: the comparison fund and its date, how each part is worked out, and what is left unsorted', () => {
   const ctx = { mix: { stock: 1 }, choice: { key: 'VT' }, cmp: { VT, VTI: null } }, all = mixNotes(ctx), words = all.join(' ');
   assert.equal(all[0], 'Comparison: Vanguard Total World Stock ETF (VT), holdings as of Jul 31, 2026. As with the household, only its stocks are counted.');
-  assert.match(words, /A\.A\.I\. set the sector of 177 companies by its own judgment \(as of December 2026\)\./);
+  assert.match(words, /A\.A\.I\. set the sector of about 175 companies by its own judgment \(last reviewed December 2026\)\./);
   assert.match(words, /Korea and Taiwan count as developed Asia/); assert.match(words, /Israel (is|as|counts)[^.]* Africa & Middle East/);
   assert.match(words, /A\.A\.I\.'s own calculation from annual reports filed with the SEC/);
   assert.match(words, /not yet sorted/);

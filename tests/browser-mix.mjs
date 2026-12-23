@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { mix, mixOf, share, furthest, SECTORS, REGIONS, GROUPS } from '../js/engine/mix.js';
 import { usd, pct } from '../js/format.js';
-import { root, LIB, row, household, save, fixLib, engine, MISSING, NONE, rx, open, text, until, step, finish, look, toMix, clickAt, current, settled, panelRows, farShown, near, clean } from './mix-setup.mjs';
+import { root, LIB, row, household, save, fixLib, engine, MISSING, LATE, NONE, rx, open, text, until, step, finish, look, toMix, clickAt, current, settled, panelRows, farShown, broken, stubPrint, near, clean } from './mix-setup.mjs';
 
 // ----- the households, and what the engine makes of them: the page has to show the same -----
 const H = household([row('h1', 'USF', 100000), row('h2', 'VT', 30000), row('h3', 'VT', 20000, { acct: 'a2' }), row('h4', 'VTI', 20000), row('h5', 'BND', 40000, { acct: 'a2' }),
@@ -95,6 +95,8 @@ const crowded = page => page.evaluate(() => {
   if (!labels.length) out.push('no labels');
   return out;
 });
+
+const WORDS = '#panel, .lead, .lg, #notes';   // where the comparison's name can wrap
 
 try {
   const A = await open();
@@ -202,6 +204,13 @@ try {
     await until(() => settled(page), 'the step to settle');
     assert.ok((await rows(page)).every(r => r.mark !== null), 'settled: every mark is in');
     await text(page.locator('#panel'), /Furthest from the total-world fund/);
+    assert.deepEqual(await broken(page, WORDS), [], 'total-world never breaks at its hyphen');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForTimeout(350);   // laid out again
+    const foot = await page.evaluate(() => { const v = document.getElementById('view-m1'), r = v.querySelector('.srow.un').getBoundingClientRect(); return { past: r.bottom - document.getElementById('sheet').getBoundingClientRect().bottom, scrolls: v.scrollHeight - v.clientHeight }; });
+    assert.ok(foot.past <= 0 && foot.scrolls <= 0, `at 1280x720 the last row stays inside the sheet: ${JSON.stringify(foot)}`);
+    await page.setViewportSize({ width: 1720, height: 1440 });
+    await page.waitForTimeout(350);
     await page.keyboard.press('PageUp');
     await until(() => settled(page), 'the step back to settle');
     assert.ok((await rows(page)).every(r => r.mark === null));
@@ -437,6 +446,22 @@ try {
       assert.deepEqual(bad, [], `${width}x${height}`);
       assert.deepEqual(await farShown(X.page), { rows: height > 512 ? 6 : 4, scrolls: false }, `the panel at ${width}x${height}`);
     }
+    // on the shortest windows, and not presenting, the fourth row and the note can still be reached
+    for (const height of [512, 460]) {
+      await X.page.setViewportSize({ width: 911, height });
+      for (const id of ['m1', 'm2', 'm3']) {
+        await X.page.locator(`#parts [data-part="${id}"]`).click();
+        await X.page.waitForTimeout(400);   // the panel's fade
+        assert.equal((await farShown(X.page)).rows, 4, `${id} at 911x${height}`);
+        const b = await X.page.locator('#panel').boundingBox();
+        await X.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        for (const [q, by] of [['.rows.far > div:nth-child(4)', 60], ['.src', 400]]) {
+          await X.page.mouse.wheel(0, by);
+          await X.page.waitForTimeout(150);
+          assert.equal(await X.page.evaluate(q => { const p = document.getElementById('panel').getBoundingClientRect(), r = document.querySelector(`#panel ${q}`).getBoundingClientRect(); return r.height > 0 && r.top >= p.top - 1 && r.bottom <= p.bottom + 1; }, q), true, `${q} in ${id} at 911x${height}`);
+        }
+      }
+    }
     await clean(X);
   });
 
@@ -557,6 +582,7 @@ try {
     assert.equal((await compared(p)).full, true); assert.deepEqual(Object.values(await trio(p)).map(x => x[1]), GROUPS.map(g => `${pct(inGroup(CMP.VT, g.key))} in the total-world fund`));
     assert.equal(await lead.evaluate(e => e.getClientRects().length), 0);
     await text(p.locator('#panel'), /Furthest from the total-world fund/);
+    assert.deepEqual(await broken(p, WORDS), [], 'total-world never breaks at its hyphen');
     await p.keyboard.press('PageUp');
     await until(() => settled(p), 'the step back to settle');
     assert.equal((await columns(p)).theirs, undefined);
@@ -570,6 +596,7 @@ try {
     await p.keyboard.press('Escape');
     await both(p);
     assert.equal(await lead.isVisible(), true, 'the lead is back outside Present');
+    assert.deepEqual(await broken(p, WORDS), []);
     await clean(R);
   });
 
@@ -834,8 +861,44 @@ try {
     await clean(X);
   });
 
+  await step('the comparison turns out unreadable while presenting: one line says so, and nothing else on screen moves', async () => {
+    // everything in view but the line itself, with its words and its place
+    const all = page => page.evaluate(() => [...document.querySelectorAll('.top *, .tabs *, #sheet, #sheet *, #panel *, #notes, #rail *')].filter(e => !e.closest('.miss') && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      .map(e => { const r = e.getBoundingClientRect(); return [e.id || (e.className.baseVal ?? e.className) || e.tagName, e.children.length ? '' : e.textContent, ...[r.x, r.y, r.width, r.height].map(v => Math.round(v * 10) / 10)].join(' '); }));
+    const line = page => page.getByText(MISSING).filter({ visible: true });
+    await Promise.all([[1720, 1440], [1080, 700], [911, 512]].flatMap(([width, height]) => [0, 1, 3].map(async i => {
+      const wait = [], at = `step ${i + 1} at ${width}x${height}`;
+      const X = await open({ viewport: { width, height }, routes: [[/\/h\/M[23]\.json$/, r => { wait.push(r); }]] }), p = X.page;
+      await look(p, plain);
+      await toMix(p);
+      await p.locator('#present').click();
+      if (i) await p.locator('#rail button').nth(i).click();
+      await p.waitForTimeout(500);   // the panel's fade, and the sheet at its size for this caption
+      const was = await all(p), steps = await rail(p);
+      assert.equal(await line(p).count(), 0);
+      for (const r of wait) await r.abort();
+      await until(async () => (await line(p).count()) === 1, `the line, ${at}`, 3000);
+      await p.waitForTimeout(400);
+      assert.deepEqual(await all(p), was, `${at}: nothing else moves`);
+      assert.deepEqual([await rail(p), await current(p)], [steps, i]);
+      const b = await line(p).boundingBox(), s = await p.evaluate(() => { const r = document.getElementById('panel').getBoundingClientRect(); return [r.top, r.bottom]; });
+      assert.ok(b.y >= s[0] && b.y + b.height <= s[1], `${at}: all of the line is in view`);
+      // on to the next step: it is still there, once; and Esc puts it on the sheet
+      if (i === 0 && width === 1720) {
+        await p.keyboard.press('PageDown');
+        await until(() => settled(p), 'Regions');
+        await p.waitForTimeout(250);
+        assert.equal(await line(p).count(), 1);
+        await p.keyboard.press('Escape');
+        await p.waitForTimeout(250);
+        assert.equal(await p.locator('#view-m2').getByText(MISSING).isVisible(), true);
+        assert.equal(await line(p).count(), 1);
+      }
+      await clean(X);
+    })));
+  });
+
   // The print pages as built: their order, and what each Mix page says and shows.
-  const stubPrint = () => { window.__printed = 0; window.print = () => { window.__printed++; }; };
   const keys = page => page.locator('#pp > section').evaluateAll(ss => ss.map(s => s.dataset.sec));
   const FULL = ['a', 'b', 'c', 'm1', 'm2', 'm3', 'costs', 't1', 't2', 't3'];
   const onPaper = async page => {
@@ -855,14 +918,14 @@ try {
     await page.emulateMedia({ media: null });
     return { got, gold };
   };
-  const whole = ({ got, gold }, tick) => {
+  const whole = ({ got, gold }, tick, line = MISSING) => {
     got.forEach((g, i) => {
       const name = ['Sectors', 'Regions', 'Size & style'][i];
       assert.match(g.head, rx(`Mix · ${name}`));
       assert.ok(g.high <= 676, `${name} fits its page: ${g.high}px of 676`);
       assert.deepEqual([g.cut, g.over, g.faded, g.controls, g.picked, g.lead], [[], [0, 0], 0, [], 0, true], name);
       assert.doesNotMatch(`${g.body} ${g.panel}`, /NaN|undefined|Infinity|Pick (a|one)/);
-      assert.equal(g.body.includes(MISSING), !tick, name);
+      assert.deepEqual([MISSING, LATE].filter(l => g.body.includes(l)), tick ? [] : [line], name);
       assert.deepEqual(g.choice, tick ? [`Compare with ${tick === 'VT' ? 'Total world (VT)' : 'Total U.S. (VTI)'}`] : [], 'the comparison chosen, and no switch');
       assert.equal(/Compared with/.test(g.foot), !!tick, name);
       if (tick) { assert.match(g.foot, rx(`Compared with ${tick}, holdings as of Sep 30, 2026.`)); assert.ok(g.theirs > 3); }
@@ -886,6 +949,7 @@ try {
     assert.equal(await p.locator('#tab-look').getAttribute('aria-current'), 'page', 'the screen stays where it was');
     assert.deepEqual(await p.locator('#pp *').evaluateAll(es => es.filter(e => getComputedStyle(e).visibility === 'visible').map(e => e.className.baseVal ?? e.className)), [], 'nothing of the pages can be seen, or reached with Tab, on screen');
     whole(await onPaper(p), 'VT');
+    assert.deepEqual(await broken(p, '#pp .panel, #pp .lead, #pp .lg'), [], 'total-world never breaks at its hyphen');
     // the comparison and the figures are the ones on screen, and a pick on screen is not on paper
     await toMix(p);
     await pick(p, 'technology');
@@ -918,7 +982,7 @@ try {
         await look(X.page, plain);
         await X.page.evaluate(() => dispatchEvent(new Event('beforeprint')));
         assert.deepEqual((await keys(X.page)).slice(0, 7), FULL.slice(0, 7));
-        whole(await onPaper(X.page), null);
+        whole(await onPaper(X.page), null, LATE);
         for (const r of wait) await r.continue();
         await toMix(X.page);
         await marksIn(X.page);
@@ -960,7 +1024,7 @@ try {
     for (const r of wait) await r.continue();
     await text(note, /^Comparison: Sample Total World Fund \(VT\), holdings as of Sep 30, 2026\./);
     const notes = (await d.locator('.dr-note').allInnerTexts()).join('\n');
-    for (const said of [/^Sectors: .*177 companies by its own judgment \(as of December 2026\)\./m, /^Regions: .*Korea and Taiwan count as developed Asia.*Israel.*Africa & Middle East/m, /^Size & style: .*A\.A\.I\.'s own calculation from annual reports filed with the SEC/m, /^Not yet sorted: /m, /^Coverage: /m, /Compared with VT, holdings as of Sep 30, 2026\.$/m]) assert.match(notes, said);
+    for (const said of [/^Sectors: .*set the sector of about 175 companies by its own judgment \(last reviewed December 2026\)\./m, /^Regions: .*Korea and Taiwan count as developed Asia.*Israel.*Africa & Middle East/m, /^Size & style: .*A\.A\.I\.'s own calculation from annual reports filed with the SEC/m, /^Not yet sorted: /m, /^Coverage: /m, /Compared with VT, holdings as of Sep 30, 2026\.$/m]) assert.match(notes, said);
     await p.keyboard.press('Escape');
     await d.waitFor({ state: 'hidden' });
     assert.equal(await p.evaluate(() => document.activeElement?.id), 'sources');

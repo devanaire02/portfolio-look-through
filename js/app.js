@@ -19,6 +19,7 @@ import * as overlap from './views/overlap.js';
 import * as mosaic from './views/mosaic.js';
 import { cmpChoice, readCmp } from './views/mix.js';
 import * as sectors from './views/sectors.js';
+import * as regions from './views/regions.js';
 import * as costsView from './views/costs.js';
 import * as taxesView from './views/taxes.js';
 import * as locationView from './views/location.js';
@@ -31,7 +32,7 @@ const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'
 const PARTS = [{ id: 'a', n: 1, name: 'Follow the money', view: threads }, { id: 'b', n: 2, name: 'Where funds overlap', view: overlap },
   { id: 'c', n: 3, name: 'Pick and compare', view: mosaic }];
 // The parts of the Mix tab, in order.
-const MIX_PARTS = [{ id: 'm1', name: 'Sectors', view: sectors }];
+const MIX_PARTS = [{ id: 'm1', name: 'Sectors', view: sectors }, { id: 'm2', name: 'Regions', view: regions }];
 const isMixPart = id => MIX_PARTS.some(p => p.id === id);
 // The parts of the Taxes & location tab, in order; a part whose view says it doesn't apply is left out. Parts are
 // numbered as shown. Part 2's picture fills its page in print; the other two run on from page to page.

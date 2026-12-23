@@ -3,7 +3,7 @@
    until the part's root carries .in. */
 #view-mix{padding-bottom:0}   /* a table taller than the sheet scrolls out at its edge */
 #view-mix .pv{scrollbar-width:thin;scrollbar-color:rgba(60,48,20,.28) transparent}
-.mxv{--g2:#a5792c;display:flex;flex-direction:column;gap:clamp(.7rem,2cqh,1.4rem);min-height:100%;padding:clamp(0rem,1cqh,.8rem) 0 1.2rem}
+.mxv{--g1:#6b4912;--g2:#a5792c;--g3:#cba75f;display:flex;flex-direction:column;gap:clamp(.7rem,2cqh,1.4rem);min-height:100%;padding:clamp(0rem,1cqh,.8rem) 0 1.2rem}
 .mxv>*{flex:none}
 .mxv h2 b{font-weight:500}
 .mxv .lead{font-size:clamp(1rem,2.3cqh,1.2rem);margin-top:clamp(.3rem,1cqh,.6rem);max-width:66ch}
@@ -39,6 +39,35 @@
 .srow.un .nm{color:var(--idle);font-weight:400}.srow.un .hh{color:var(--idle)}.srow.un .sb i{background:var(--grey)}.srow.un .sb b{color:var(--ink)}
 .srow:focus-visible{outline-offset:-2px}
 .presenting .srow{pointer-events:none}
+
+/* part 2: the household's column and the comparison's, joined region by region. Three steps of gold: the United
+   States, developed markets, emerging markets. */
+.rgn [data-group=us],.rgn .us{--c:var(--g1)}.rgn [data-group=developed],.rgn .developed{--c:var(--g2)}.rgn [data-group=emerging],.rgn .emerging{--c:var(--g3)}.rgn .un{--c:var(--grey)}
+.rgn .ctl{align-items:flex-end}
+.trio{display:flex;gap:0 clamp(1.4rem,2.2cqw,2.2rem)}
+.trio>div{border-left:4px solid var(--c);padding-left:.85rem;min-width:12.3rem}
+.trio p{font-size:1rem;line-height:1.3;font-weight:500;color:var(--soft)}
+.trio strong{display:block;margin-top:.12rem;font:300 clamp(2rem,5.2cqh,3.5rem)/1.02 var(--serif);font-variant-numeric:lining-nums;letter-spacing:-.015em;color:var(--gold)}
+.trio small{display:block;font-size:.88rem;line-height:1.4;color:var(--mute);white-space:nowrap}.trio .tick{display:none}
+.rgn.alone .trio small{display:none}
+@container (max-width:640px){.trio{gap:0 1.6rem}.trio>div{min-width:0;padding-left:.7rem}.trio .full{display:none}.trio .tick{display:inline}}
+.mxv .pic{flex:1 1 auto;min-height:17rem}
+.rgn .rblk rect{fill:var(--c)}
+.rgn [data-col=theirs] .rblk rect{fill:var(--paper);stroke:var(--ink)}.rgn [data-col=theirs] .un rect{fill:var(--grey);stroke:none}
+.rgn .ln{fill:none;stroke:var(--c);stroke-width:.8;stroke-opacity:.85}.rgn .ln.us{stroke-opacity:.5}
+.rgn .unseen{visibility:hidden}
+.rgn .ld{fill:none;stroke:#b3aa99;stroke-width:.75}
+.rgn .pic svg .hd{font:300 1.6rem var(--serif)}
+.rgn .pic svg .rname{font-size:.95rem;fill:var(--ink)}
+.rgn .pic svg .rfig{font:300 1.3rem var(--serif);font-variant-numeric:lining-nums tabular-nums}.rgn .pic svg [data-col=mine] .rfig{fill:var(--gold)}
+.rgn .pic svg .us .rname{font-size:1.05rem;font-weight:500}.rgn .pic svg .us .rfig{font-size:1.9rem}
+.rgn .pic svg .un .rname,.rgn .pic svg .un .rfig{fill:var(--idle)}
+.rgn .pic svg.tight .hd{font-size:1.25rem}.rgn .pic svg.tight .rname{font-size:.88rem}.rgn .pic svg.tight .rfig{font-size:1.12rem}
+.rgn .pic svg.tight .us .rname{font-size:.98rem}.rgn .pic svg.tight .us .rfig{font-size:1.5rem}
+.rgn .drawn{transform-box:fill-box;transform-origin:0 0}
+.mxv.seq .cx{transition-delay:1.8s}.mxv.seq .cx.lines{transition:none}.mxv.seq .drawn{animation:rgn-draw 1.8s var(--slow) both}
+@keyframes rgn-draw{from{transform:scaleX(0)}}
+.under{border-top:1px solid var(--faint);padding-top:clamp(.5rem,1.4cqh,.9rem);font-size:.9rem;line-height:1.5;color:var(--mute)}.under b{font-weight:500;color:var(--soft)}
 
 /* the panel */
 @container (max-height:460px){.panel .rows.far div:nth-child(n+5){display:none}}   /* six rows wherever they fit; four on the shortest panel */

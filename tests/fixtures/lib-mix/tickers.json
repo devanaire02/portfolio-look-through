@@ -22,5 +22,11 @@
   "c": "C4",
   "k": "etf",
   "n": "Sample Total Bond Fund"
+ },
+ "INT": {
+  "s": "M5",
+  "c": "C5",
+  "k": "etf",
+  "n": "Sample International Fund"
  }
 }

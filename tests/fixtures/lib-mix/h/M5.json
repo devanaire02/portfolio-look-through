@@ -1,0 +1,66 @@
+{
+ "s": "M5",
+ "n": "SAMPLE INTERNATIONAL FUND",
+ "asof": "2026-09-30",
+ "filed": "2026-11-25",
+ "src": "sec_nport",
+ "url": "https://example.org/M5",
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [],
+ "other": 0,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 1,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 1,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   }
+  },
+  "sector": {
+   "industrials": 0.4,
+   "financials": 0.6
+  },
+  "region": {
+   "north_america": 0.09,
+   "europe_developed": 0.2,
+   "asia_developed": 0.17,
+   "japan": 0.14,
+   "united_kingdom": 0.1,
+   "australasia": 0.05,
+   "asia_emerging": 0.12,
+   "africa_middle_east": 0.05,
+   "latin_america": 0.04,
+   "europe_emerging": 0.01,
+   "not_classified": 0.03
+  },
+  "ss": {
+   "not_classified": 1
+  },
+  "bond": {
+   "dur": null,
+   "ig": null
+  }
+ },
+ "pos": []
+}

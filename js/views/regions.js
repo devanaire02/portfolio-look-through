@@ -9,27 +9,17 @@
 // There the caption stands in for the lead (css/mix.css).
 import { usd, esc } from '../format.js';
 import { REGIONS, GROUPS, share } from '../engine/mix.js';
-import { presenting, cmpOf, cmpName, cmpControl, cmpMissing, onCompare, syncCompare, shr, headShr, frame, farRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
+import { UN, wait, rem, svgEl, bringUp, presenting, cmpOf, cmpName, cmpControl, cmpMissing, onCompare, syncCompare, shr, headShr, frame, farRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
 
-const NS = 'http://www.w3.org/2000/svg';
-const UN = 'not_classified';
 const DRAW = 1800, FADE = 460;   // the lines drawing across (css: .seq), and a little longer than the comparison's fade
 const NARROW = 46;               // rem: in a narrower picture the small regions of a group share a label
 const SMALL = 0.02;              // small: under this in both columns
 const NAMED = 0.005;             // unsorted money under this has no label; the sentence under the picture gives it
 const HEADS = { VT: 'Total world', VTI: 'Total U.S.' };
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 const nameOf = k => REGIONS[k] || 'Not yet sorted';
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const sum = a => a.reduce((t, v) => t + v, 0);
 const group = Object.fromEntries(GROUPS.map(g => [g.key, g]));
-const svgEl = (tag, attrs, parent) => {
-  const e = document.createElementNS(NS, tag);
-  for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
-  parent?.appendChild(e);
-  return e;
-};
 
 // Labels one above another between top and bottom, each as near its block as the others allow. Each is { at, h }:
 // the middle of its block, and its height. Sets y, its own middle. They close up before they run out of room.
@@ -214,14 +204,6 @@ export function create(el, ctx) {
 
   onCompare(el, ctx, () => { paint(false); ctx.setPanel(panel()); });
 
-  // In Present, a picture that runs past the foot of a short sheet is brought up into view.
-  function bringUp() {
-    if (!presenting()) return;
-    el.scrollTop = 0;
-    const p = pic.getBoundingClientRect(), s = el.getBoundingClientRect(), past = Math.max(0, p.bottom - s.bottom);
-    el.scrollTop = past && p.top - past - s.top < 3 * rem() ? p.top - s.top : past;   // with nothing cut off just above it
-  }
-
   // ----- the contract -----
   const steps = () => [
     { name: 'Where the companies are', say: 'Each block is a share of the stock money, placed where the company is based.' },
@@ -229,7 +211,7 @@ export function create(el, ctx) {
   ];
   return {
     render() { paint(true); fresh = true; },
-    relayout() { const was = drawn; paint(false); bringUp(); if (drawn !== was) ctx.setPanel(panel()); },
+    relayout() { const was = drawn; paint(false); bringUp(el, pic); if (drawn !== was) ctx.setPanel(panel()); },
     beats: steps,
     panel,
     beat(i, instant) {
@@ -237,7 +219,7 @@ export function create(el, ctx) {
       const jump = instant || fresh, sweep = !jump && presenting() && !!live() && !drawn;
       fresh = false;
       paint(jump, sweep);
-      bringUp();
+      bringUp(el, pic);
       ctx.setPanel(panel());
       return instant ? undefined : wait(sweep ? DRAW + FADE : FADE);
     },

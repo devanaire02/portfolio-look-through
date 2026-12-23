@@ -7,13 +7,11 @@
 // first, and the marks wait for their step. Not yet sorted has a row of its own, last.
 import { usd, esc } from '../format.js';
 import { SECTORS, share } from '../engine/mix.js';
-import { presenting, cmpOf, cmpName, cmpControl, cmpMissing, onCompare, syncCompare, shr, headShr, sources, fundNoun, frame, farRows, sourceRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
+import { UN, wait, presenting, cmpOf, cmpName, cmpControl, cmpMissing, onCompare, syncCompare, shr, headShr, sources, fundNoun, frame, farRows, sourceRows, unreadNote, smallNote, moneyTop, noStock } from './mix.js';
 
-const UN = 'not_classified';
 const SETTLE = 460;    // a little longer than the marks' fade
 const REACH = 0.45;    // the least a full track stands for: room for either comparison fund's marks before they are in
 const THIN = 0.024;    // a piece narrower than this share of the track joins the last piece
-const wait = ms => new Promise(r => setTimeout(r, ms));
 const nameOf = k => SECTORS[k] || 'Not yet sorted';
 
 export function create(el, ctx) {

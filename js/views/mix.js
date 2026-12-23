@@ -14,6 +14,22 @@ import { norm } from '../resolve.js';
 import { mixOf, furthest } from '../engine/mix.js';
 
 export const presenting = () => document.body.classList.contains('presenting');
+export const UN = 'not_classified';   // the engine's key for money not sorted yet
+export const wait = ms => new Promise(r => setTimeout(r, ms));
+export const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+export const svgEl = (tag, attrs, parent) => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+  parent?.appendChild(e);
+  return e;
+};
+// In Present, a picture that runs past the foot of a short sheet is brought up into view.
+export function bringUp(el, pic) {
+  if (!presenting()) return;
+  el.scrollTop = 0;
+  const p = pic.getBoundingClientRect(), s = el.getBoundingClientRect(), past = Math.max(0, p.bottom - s.bottom);
+  el.scrollTop = past && p.top - past - s.top < 3 * rem() ? p.top - s.top : past;   // with nothing cut off just above it
+}
 
 // ----- the comparison -----
 

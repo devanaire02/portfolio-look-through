@@ -1,0 +1,80 @@
+{
+ "s": "M1",
+ "n": "SAMPLE US STOCK FUND",
+ "asof": "2026-09-30",
+ "filed": "2026-11-25",
+ "src": "sec_nport",
+ "url": "https://example.org/M1",
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [],
+ "other": 0,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0,
+    "us_stock": 1,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0,
+    "us_stock": 1,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   }
+  },
+  "sector": {
+   "technology": 0.5
+  },
+  "region": {
+   "north_america": 1,
+   "not_classified": 0
+  },
+  "ss": {
+   "LB": 0.5,
+   "LG": 0.3,
+   "not_classified": 0.2
+  },
+  "bond": {
+   "dur": null,
+   "ig": null
+  }
+ },
+ "pos": [
+  {
+   "k": "K-AAPL",
+   "n": "AAPL",
+   "t": "AAPL",
+   "a": "stock",
+   "p": 0.06,
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB"
+  },
+  {
+   "k": "K-UNSTYLED",
+   "n": "UNSTYLED",
+   "t": "UNS",
+   "a": "stock",
+   "p": 0.05,
+   "c": "US",
+   "sec": "industrials",
+   "sz": "S"
+  }
+ ]
+}

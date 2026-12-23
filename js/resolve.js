@@ -37,7 +37,7 @@ export function outbound(kind, payload, { lookups = LOOKUPS, ti = TI } = {}) {
 
 // Tickers are upper case, with "/" or a space turned into "." (BRK/B and BRK B are BRK.B).
 const upper = t => String(t ?? '').trim().toUpperCase();
-const norm = t => upper(t).replace(/[\/ ]/g, '.');
+export const norm = t => upper(t).replace(/[\/ ]/g, '.');
 
 // TickerInside's answer as a library-style holdings document. Its percents become fractions.
 export function tiDoc(json, lib, sym) {
@@ -46,7 +46,7 @@ export function tiDoc(json, lib, sym) {
   const stockPct = num(json.stock_pct), unmapped = num(json.unmapped_pct);
   const pos = Object.entries(json.holdings || {}).map(([t, pct]) => {
     const s = lib?.stock?.(t) || null;
-    return { k: s?.k ?? 'T:' + t, n: s?.n ?? t, t, a: 'stock', p: pct / 100, c: s?.c ?? null, sec: s?.sec ?? null };
+    return { k: s?.k ?? 'T:' + t, n: s?.n ?? t, t, a: 'stock', p: pct / 100, c: s?.c ?? null, sec: s?.sec ?? null, sz: s?.sz ?? null, ss: s?.ss ?? null };
   });
   // US or international comes from the country split only (ISO-2 code to percent). Without a usable
   // split the stock share is left unsorted rather than guessed.

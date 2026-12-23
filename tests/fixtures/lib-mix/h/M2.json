@@ -1,0 +1,119 @@
+{
+ "s": "M2",
+ "n": "SAMPLE TOTAL WORLD FUND",
+ "asof": "2026-09-30",
+ "filed": "2026-11-25",
+ "src": "sec_nport",
+ "url": "https://example.org/M2",
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [],
+ "other": 0,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0.1,
+    "us_stock": 0.54,
+    "intl_stock": 0.36,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0.1,
+    "us_stock": 0.54,
+    "intl_stock": 0.36,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   }
+  },
+  "sector": {
+   "technology": 0.3,
+   "financials": 0.2,
+   "healthcare": 0.4,
+   "not_classified": 0.1
+  },
+  "region": {
+   "north_america": 0.65,
+   "japan": 0.1,
+   "united_kingdom": 0.05,
+   "asia_developed": 0.1,
+   "asia_emerging": 0.08,
+   "not_classified": 0.02
+  },
+  "ss": {
+   "LV": 0.2,
+   "LB": 0.3,
+   "LG": 0.2,
+   "MB": 0.1,
+   "not_classified": 0.2
+  },
+  "bond": {
+   "dur": null,
+   "ig": null
+  }
+ },
+ "pos": [
+  {
+   "k": "K-AAPL",
+   "n": "AAPL",
+   "t": "AAPL",
+   "a": "stock",
+   "p": 0.03,
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB"
+  },
+  {
+   "k": "K-TSM",
+   "n": "TSM",
+   "t": "TSM",
+   "a": "stock",
+   "p": 0.02,
+   "c": "TW",
+   "sec": "technology",
+   "sz": "L"
+  },
+  {
+   "k": "K-TOYOTA",
+   "n": "TOYOTA",
+   "t": "TM",
+   "a": "stock",
+   "p": 0.01,
+   "c": "JP",
+   "sec": "consumer_cyclical",
+   "sz": "L"
+  },
+  {
+   "k": "K-INFY",
+   "n": "INFY",
+   "t": "INFY",
+   "a": "stock",
+   "p": 0.01,
+   "c": "IN",
+   "sec": "technology",
+   "sz": "M"
+  },
+  {
+   "k": "K-NOSIZE",
+   "n": "NOSIZE",
+   "t": "NSZ",
+   "a": "stock",
+   "p": 0.01,
+   "c": "GB",
+   "sec": "energy",
+   "sz": null
+  }
+ ]
+}

@@ -1,0 +1,59 @@
+{
+ "s": "M4",
+ "n": "SAMPLE TOTAL BOND FUND",
+ "asof": "2026-09-30",
+ "filed": "2026-11-25",
+ "src": "sec_nport",
+ "url": "https://example.org/M4",
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [],
+ "other": 0,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 1,
+    "other": 0,
+    "not_classified": 0
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 1,
+    "other": 0,
+    "not_classified": 0
+   }
+  },
+  "sector": {},
+  "region": {},
+  "ss": {},
+  "bond": {
+   "dur": null,
+   "ig": null
+  }
+ },
+ "pos": [
+  {
+   "k": "B1",
+   "n": "Treasury note",
+   "t": null,
+   "a": "bond",
+   "p": 0.5,
+   "c": "US",
+   "sec": null
+  }
+ ]
+}

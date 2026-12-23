@@ -1,0 +1,24 @@
+{
+ "AAPL": {
+  "k": "K-AAPL",
+  "n": "Apple Inc",
+  "c": "US",
+  "sec": "technology",
+  "sz": "L",
+  "ss": "LB"
+ },
+ "TSM": {
+  "k": "K-TSM",
+  "n": "Taiwan Semiconductor",
+  "c": "TW",
+  "sec": "technology",
+  "sz": "L"
+ },
+ "SHOP": {
+  "k": "K-SHOP",
+  "n": "Shopify Inc",
+  "c": "CA",
+  "sec": "technology",
+  "sz": "L"
+ }
+}

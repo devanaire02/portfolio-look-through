@@ -5,7 +5,7 @@ const GONE = "The fund library couldn't be reached, and no saved copy is here ye
 export class Library {
   constructor({ base, fetchImpl = globalThis.fetch?.bind(globalThis), cacheStore = globalThis.caches, cacheName = 'lt-lib-v1', timeoutMs = 8000 } = {}) {
     this.base = base; this.fetchImpl = fetchImpl; this.cacheStore = cacheStore; this.cacheName = cacheName; this.timeoutMs = timeoutMs;
-    this._cache = null; this._m = null; this.saved = false; this._names = null; this._tickers = {}; this._fees = {}; this._stocks = null; this._docs = new Map(); this._tax = null;
+    this._cache = null; this._m = null; this.saved = false; this._names = null; this._tickers = {}; this._fees = {}; this._stocks = null; this._regions = null; this._docs = new Map(); this._tax = null;
   }
 
   get manifest() { return this._m; }
@@ -39,17 +39,20 @@ export class Library {
   }
 
   async load() {
-    const [m, t, f, s] = await Promise.all(['manifest.json', 'tickers.json', 'fees.json', 'stocks.json'].map(x => this._get(x)));
+    const [m, t, f, s, g] = await Promise.all(['manifest.json', 'tickers.json', 'fees.json', 'stocks.json', 'regions.json'].map(x => this._get(x)));
     if (!m?.json || !t?.json || !f?.json) throw new Error(GONE);
     this._m = m.json; this._tickers = t.json; this._fees = f.json; this._stocks = s?.json || null;
+    this._regions = g?.json || null;
     this._docs.clear(); this._names = null; this._tax = null;
-    this.saved = [m, t, f, s].some(r => r?.saved);
+    this.saved = [m, t, f, s, g].some(r => r?.saved);
     return { saved: this.saved, built: m.json.built, version: m.json.version };
   }
 
   fund(ticker) { return this._tickers[String(ticker ?? '').trim().toUpperCase()] || null; }
   fee(cls) { return this._fees[cls] || null; }
   stock(ticker) { return this._stocks?.[String(ticker ?? '').trim().toUpperCase()] || null; }
+
+  region(country) { return this._regions?.[String(country ?? '').trim().toUpperCase()] || null; }
 
   async doc(series) {
     if (this._docs.has(series)) return this._docs.get(series);

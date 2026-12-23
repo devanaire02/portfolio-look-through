@@ -1,0 +1,26 @@
+{
+ "USF": {
+  "s": "M1",
+  "c": "C1",
+  "k": "mf",
+  "n": "Sample U.S. Stock Fund"
+ },
+ "VT": {
+  "s": "M2",
+  "c": "C2",
+  "k": "etf",
+  "n": "Sample Total World Fund"
+ },
+ "VTI": {
+  "s": "M3",
+  "c": "C3",
+  "k": "etf",
+  "n": "Sample Total U.S. Fund"
+ },
+ "BND": {
+  "s": "M4",
+  "c": "C4",
+  "k": "etf",
+  "n": "Sample Total Bond Fund"
+ }
+}

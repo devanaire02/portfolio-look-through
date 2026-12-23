@@ -1,0 +1,84 @@
+{
+ "s": "M3",
+ "n": "SAMPLE TOTAL US FUND",
+ "asof": "2026-09-30",
+ "filed": "2026-11-25",
+ "src": "sec_nport",
+ "url": "https://example.org/M3",
+ "cov": 1,
+ "partial": false,
+ "stale": false,
+ "fof": [],
+ "other": 0,
+ "x": {
+  "alloc": {
+   "long": {
+    "cash": 0.01,
+    "us_stock": 0.98,
+    "intl_stock": 0.01,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "short": {
+    "cash": 0,
+    "us_stock": 0,
+    "intl_stock": 0,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   },
+   "net": {
+    "cash": 0.01,
+    "us_stock": 0.98,
+    "intl_stock": 0.01,
+    "bond": 0,
+    "other": 0,
+    "not_classified": 0
+   }
+  },
+  "sector": {
+   "technology": 0.35,
+   "financials": 0.15,
+   "healthcare": 0.1,
+   "industrials": 0.1,
+   "consumer_cyclical": 0.1,
+   "communication": 0.1,
+   "not_classified": 0.1
+  },
+  "region": {
+   "north_america": 0.99,
+   "europe_developed": 0.01,
+   "not_classified": 0
+  },
+  "ss": {
+   "LV": 0.2,
+   "LB": 0.25,
+   "LG": 0.25,
+   "MV": 0.05,
+   "MB": 0.05,
+   "MG": 0.05,
+   "SV": 0.03,
+   "SB": 0.03,
+   "SG": 0.03,
+   "not_classified": 0.06
+  },
+  "bond": {
+   "dur": null,
+   "ig": null
+  }
+ },
+ "pos": [
+  {
+   "k": "K-AAPL",
+   "n": "AAPL",
+   "t": "AAPL",
+   "a": "stock",
+   "p": 0.065,
+   "c": "US",
+   "sec": "technology",
+   "sz": "L",
+   "ss": "LB"
+  }
+ ]
+}

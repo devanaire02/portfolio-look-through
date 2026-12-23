@@ -898,6 +898,7 @@ try {
     const K = await open({ query: '?lib=/tests/fixtures/lib/&sample=1#costs' });
     await costsUp(K.page);
     assert.equal(await K.page.locator('#tab-look').isVisible(), false);
+    assert.equal(await K.page.locator('#tab-mix').isVisible(), false);
     assert.equal(await K.page.locator('.tabs button:visible').count(), 1);
     assert.equal(await K.page.locator('#alltabs').isVisible(), true);
     await text(K.page.locator('#panel .big'), rx(usd(COSTS.yearly)));
@@ -909,6 +910,7 @@ try {
     assert.equal(await K.page.evaluate(() => location.hash), '');
     assert.equal(await K.page.evaluate(() => window.__kept), 1, 'no reload');
     assert.equal(await K.page.locator('#tab-look').isVisible(), true);
+    assert.equal(await K.page.locator('#tab-mix').isVisible(), true);
     assert.equal(await K.page.locator('#alltabs').isVisible(), false);
     assert.equal(await K.page.locator('#view-costs table.ct').count(), 1, 'the household stays');
     await K.page.locator('#tab-look').click();

@@ -1,12 +1,13 @@
 // Entry point: draws the frame, loads the fund library, and moves between the holdings screen and the tabs.
-// There are three tabs: Look-through and Taxes & location, each made of parts, and Costs, one view with its own steps.
-// Each part is a view that follows the contract in js/views/threads.js (PARTS and TAX_PARTS below). Present steps
-// through every part's beats on the tab shown; the presenter sets the pace.
+// There are four tabs: Look-through, Mix and Taxes & location, each made of parts, and Costs, one view with its own
+// steps. Each part is a view that follows the contract in js/views/threads.js (PARTS, MIX_PARTS and TAX_PARTS below).
+// Present steps through every part's beats on the tab shown; the presenter sets the pace.
 import { TOOL_NAME, libBase, sampleWanted } from './config.js';
 import { Library } from './library.js';
 import { mountHoldings } from './views/holdings.js';
 import { lookThrough } from './engine/lookthrough.js';
 import { stockGroups } from './engine/overlap.js';
+import { mix } from './engine/mix.js';
 import { createPresenter } from './present.js';
 import { buildPrint, clearPrint } from './print.js';
 import { footLine, costsFootLine, taxesFootLine, openSources, openTaxSources, openTaxWait, fillTaxSources, closeSources, sourcesOpen, taxWait, taxLeftOut } from './views/sources.js';
@@ -16,6 +17,8 @@ import { esc } from './format.js';
 import * as threads from './views/threads.js';
 import * as overlap from './views/overlap.js';
 import * as mosaic from './views/mosaic.js';
+import { cmpChoice, readCmp } from './views/mix.js';
+import * as sectors from './views/sectors.js';
 import * as costsView from './views/costs.js';
 import * as taxesView from './views/taxes.js';
 import * as locationView from './views/location.js';
@@ -27,6 +30,9 @@ const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'
 // The parts of the Look-through tab, in order.
 const PARTS = [{ id: 'a', n: 1, name: 'Follow the money', view: threads }, { id: 'b', n: 2, name: 'Where funds overlap', view: overlap },
   { id: 'c', n: 3, name: 'Pick and compare', view: mosaic }];
+// The parts of the Mix tab, in order.
+const MIX_PARTS = [{ id: 'm1', name: 'Sectors', view: sectors }];
+const isMixPart = id => MIX_PARTS.some(p => p.id === id);
 // The parts of the Taxes & location tab, in order; a part whose view says it doesn't apply is left out. Parts are
 // numbered as shown. Part 2's picture fills its page in print; the other two run on from page to page.
 const TAX_PARTS = [{ id: 't1', name: 'What taxes take', view: taxesView },
@@ -62,13 +68,16 @@ loaded.catch(() => {});
 
 // looked: the household, resolutions and holdings documents from the last Look through.
 // look: what the Look-through tab draws from them ({ ctx, views, part }), or null.
+// mix: the Mix tab ({ ctx, views, part, asked }), or null; asked once its comparison funds have been asked for.
 // costs: the Costs tab ({ ctx, view }), or null.
 // taxIn: the Taxes & location tab's figures for the household looked through ({ look, p, ctx, parts, failed }), asked
 // for as soon as it is looked through; ctx and parts once they are in.
 // taxes: the Taxes & location tab ({ ctx, parts, views, part }), or null until it is drawn from taxIn.
-const state = { screen: null, looked: null, look: null, costs: null, taxIn: null, taxes: null };
-const screens = { holdings: $('view-holdings'), look: $('view-main'), costs: $('view-costs'), taxes: $('view-taxes') };
-const onTab = () => state.screen === 'look' || state.screen === 'costs' || state.screen === 'taxes';
+const state = { screen: null, looked: null, look: null, mix: null, costs: null, taxIn: null, taxes: null };
+const screens = { holdings: $('view-holdings'), look: $('view-main'), mix: $('view-mix'), costs: $('view-costs'), taxes: $('view-taxes') };
+const onTab = () => state.screen === 'look' || state.screen === 'mix' || state.screen === 'costs' || state.screen === 'taxes';
+// The comparison fund chosen on the Mix tab: one for the page, kept across households.
+const compare = cmpChoice();
 // The bracket chosen on the Taxes & location tab: one for the page, kept across households.
 const bracket = taxesView.bracketChoice();
 // The federal rates, asked for once.
@@ -86,12 +95,14 @@ function setLabel(h) {
 function syncTabs() {
   const ready = state.screen === 'holdings' ? holdings.ready : !!state.looked;
   $('tab-look').disabled = !ready;
+  $('tab-mix').disabled = !ready;
   $('tab-costs').disabled = !ready;
   $('tab-taxes').disabled = !ready;
 }
 
 function applyMode() {
   $('tab-look').hidden = costsOnly;
+  $('tab-mix').hidden = costsOnly;
   $('tab-taxes').hidden = costsOnly;
   $('alltabs').hidden = !costsOnly;
   holdings?.repaint();   // the holdings button reads "See the costs" in this mode
@@ -99,6 +110,7 @@ function applyMode() {
 
 // What each tab steps through in Present.
 const lookBeats = () => PARTS.flatMap(p => state.look.views[p.id].beats().map((b, i) => ({ part: p.id, i, name: b.name, say: b.say })));
+const mixBeats = () => MIX_PARTS.flatMap(p => state.mix.views[p.id].beats().map((b, i) => ({ part: p.id, i, name: b.name, say: b.say })));
 const costsBeats = () => state.costs.view.beats().map((b, i) => ({ part: 'costs', i, name: b.name,
   get say() { return state.costs?.view.beats()[i]?.say ?? ''; } }));
 const taxBeats = () => state.taxes.parts.flatMap(p => state.taxes.views[p.id].beats().map((b, i) => ({ part: p.id, i, name: b.name,
@@ -106,9 +118,10 @@ const taxBeats = () => state.taxes.parts.flatMap(p => state.taxes.views[p.id].be
 
 // The parts row: the parts of the tab shown, numbered as shown.
 function paintParts(name) {
-  const tax = name === 'taxes', list = tax ? state.taxes?.parts || [] : name === 'look' && state.look ? PARTS : [];
-  const cur = tax ? state.taxes?.part : state.look?.part;
-  $('parts').setAttribute('aria-label', tax ? 'Parts of taxes and location' : 'Parts of the look-through');
+  const tax = name === 'taxes', mixed = name === 'mix';
+  const list = tax ? state.taxes?.parts || [] : mixed && state.mix ? MIX_PARTS : name === 'look' && state.look ? PARTS : [];
+  const cur = tax ? state.taxes?.part : mixed ? state.mix?.part : state.look?.part;
+  $('parts').setAttribute('aria-label', tax ? 'Parts of taxes and location' : mixed ? 'Parts of the mix' : 'Parts of the look-through');
   $('parts').innerHTML = list.map((p, k) => `<button type="button" data-part="${p.id}" aria-current="${p.id === cur}"><span>${k + 1}</span>${esc(p.name)}</button>`).join('');
 }
 
@@ -119,11 +132,12 @@ function show(name) {
   const mark = (el, on) => (on ? el.setAttribute('aria-current', 'page') : el.removeAttribute('aria-current'));
   mark($('holdings'), name === 'holdings');
   mark($('tab-look'), name === 'look');
+  mark($('tab-mix'), name === 'mix');
   mark($('tab-costs'), name === 'costs');
   mark($('tab-taxes'), name === 'taxes');
   paintParts(name);
-  $('parts').hidden = !(name === 'look' || (name === 'taxes' && state.taxes));
-  $('present').hidden = !((name === 'look' && state.look) || (name === 'costs' && state.costs) || (name === 'taxes' && state.taxes));
+  $('parts').hidden = !(name === 'look' || name === 'mix' || (name === 'taxes' && state.taxes));
+  $('present').hidden = !((name === 'look' && state.look) || (name === 'mix' && state.mix && mixBeats().length) || (name === 'costs' && state.costs) || (name === 'taxes' && state.taxes));
   $('print').hidden = !(onTab() && state.look);
   syncTabs();
   if (name === 'holdings') { setFoot(''); holdings.shown(); }
@@ -133,12 +147,13 @@ function show(name) {
   } else if (state.look) {
     const { lt, docs } = state.look.ctx;
     setFoot(name === 'costs' ? costsFootLine(lt, lib, docs, costsOf(state.look.ctx)) : footLine(lt, lib, docs));
-    presenter.setBeats(name === 'costs' ? costsBeats() : lookBeats());
+    presenter.setBeats(name === 'costs' ? costsBeats() : name === 'mix' ? mixBeats() : lookBeats());
   }
 }
 
 // Opens a tab with its view showing whole and its panel set.
 function openTab(name) {
+  if (name === 'mix') { show('mix'); showMixPart(state.mix.part); wholeMix(state.mix.part); return; }
   if (name === 'costs') { show('costs'); wholeCosts(); return; }
   if (name === 'taxes') { taxesReady(); show('taxes'); openTaxes(); return; }
   show('look');
@@ -164,6 +179,10 @@ const presenter = createPresenter({
   rail: $('rail'), notes: $('notes'),
   onShow: (b, instant) => {
     if (b.part === 'costs') return state.costs.view.beat(b.i, instant || reduced());
+    if (isMixPart(b.part)) {
+      if (b.part !== state.mix.part) showMixPart(b.part);
+      return state.mix.views[b.part].beat(b.i, instant || reduced());
+    }
     if (isTaxPart(b.part)) {
       const moved = b.part !== state.taxes.part, v = state.taxes.views[b.part];
       if (moved) showTaxPart(b.part);
@@ -179,6 +198,7 @@ const presenter = createPresenter({
     $('full').hidden = true;
     $('present').textContent = 'Present';
     if (part === 'costs') { if (state.costs && state.screen === 'costs') wholeCosts(); }
+    else if (isMixPart(part)) { if (state.mix && state.screen === 'mix') wholeMix(part); }
     else if (isTaxPart(part)) { if (state.taxes && state.screen === 'taxes') wholeTax(part); }
     else if (state.look && part && state.screen === 'look') whole(part);
   },
@@ -187,14 +207,15 @@ const presenter = createPresenter({
 
 function present(on) {
   const tab = state.screen;
-  if (!((tab === 'look' && state.look) || (tab === 'costs' && state.costs) || (tab === 'taxes' && state.taxes))) return;
+  if (!((tab === 'look' && state.look) || (tab === 'mix' && state.mix) || (tab === 'costs' && state.costs) || (tab === 'taxes' && state.taxes))) return;
   if (!on) { presenter.stop(); return; }
   closeSources();
   document.body.classList.add('presenting');
   $('full').hidden = false;
   $('present').textContent = 'Stop presenting';
   if (tab === 'taxes') presenter.setBeats(taxBeats());   // part 2's steps follow the bracket chosen: one when nothing is placed
-  presenter.start(tab === 'costs' ? 'costs' : tab === 'taxes' ? state.taxes.part : state.look.part);
+  if (tab === 'mix') presenter.setBeats(mixBeats());   // a comparison that is chosen, or has come in, since the tab was shown
+  presenter.start(tab === 'costs' ? 'costs' : tab === 'mix' ? state.mix.part : tab === 'taxes' ? state.taxes.part : state.look.part);
 }
 
 $('present').addEventListener('click', () => present(!presenter.presenting));
@@ -233,6 +254,7 @@ function wholeCosts() {
 
 function dropViews() {
   for (const v of Object.values(state.look?.views || {})) v.destroy?.();
+  for (const v of Object.values(state.mix?.views || {})) v.destroy?.();
   state.costs?.view.destroy?.();
   for (const v of Object.values(state.taxes?.views || {})) v.destroy?.();
 }
@@ -248,6 +270,46 @@ function mountLook(household, res, docs) {
   state.look = { ctx, views, part: PARTS[0].id };
   if (!costsOnly) readTaxes(state.look);   // #costs asks for them only once All tabs brings the tab back
 }
+
+// ----- the Mix tab -----
+// Drawn at once from the household. The comparison funds are asked for as soon as a household is looked through:
+// plain reads of the library's own files, with nothing about the household in them.
+function mountMix() {
+  const look = state.look.ctx;
+  const ctx = { ...look, mix: mix(look.h, look.res, look.docs, lib), cmp: null, choice: compare,
+    get cmpFailed() { return !!this.cmp && !this.cmp[this.choice.key]; } };
+  $('view-mix').innerHTML = MIX_PARTS.map(p => `<section class="pv" id="view-${p.id}" data-part="${p.id}" hidden></section>`).join('');
+  const views = Object.fromEntries(MIX_PARTS.map(p => [p.id, p.view.create($(`view-${p.id}`), ctx)]));
+  state.mix = { ctx, views, part: MIX_PARTS[0].id, asked: false };
+  if (!costsOnly) readCompare();   // #costs asks for them only once All tabs brings the tab back
+}
+
+function readCompare() {
+  const M = state.mix;
+  if (!M || M.asked) return;
+  M.asked = true;
+  readCmp(lib).then(cmp => {
+    if (state.mix !== M) return;   // Start over, or another household, while they were on their way
+    M.ctx.cmp = cmp;
+    if (state.screen === 'mix') redraw();   // a part not on screen draws them when it is shown
+  });
+}
+
+function showMixPart(id) {
+  state.mix.part = id;
+  for (const b of $('parts').querySelectorAll('button')) b.setAttribute('aria-current', String(b.dataset.part === id));
+  for (const p of MIX_PARTS) $(`view-${p.id}`).hidden = p.id !== id;
+  state.mix.views[id].render();
+}
+
+// A Mix part shown whole: its last step, at once, with its panel.
+function wholeMix(id) {
+  const v = state.mix.views[id];
+  v.beat(v.beats().length - 1, true);
+  setPanel(v.panel());
+}
+
+$('panel').addEventListener('click', e => { if (e.target.closest('.back') && state.screen === 'mix') state.mix?.views[state.mix.part].back?.(); });
 
 // The growth rate rides with the household, so a saved client file matches what the Costs tab shows.
 function setGrowth(g) {
@@ -330,14 +392,14 @@ function wholeTax(id) {
 
 $('parts').addEventListener('click', e => {
   const b = e.target.closest('button[data-part]');
-  const tax = state.screen === 'taxes';
-  if (!b || !(tax ? state.taxes : state.look)) return;
+  const tax = state.screen === 'taxes', mixed = state.screen === 'mix';
+  if (!b || !(tax ? state.taxes : mixed ? state.mix : state.look)) return;
   const id = b.dataset.part;
   const at = presenter.beats.findIndex(x => x.part === id);
   if (presenter.presenting && at >= 0) presenter.go(at, true);
   else {   // a part with no steps is shown whole
     if (presenter.presenting) presenter.stop();
-    if (tax) { showTaxPart(id); wholeTax(id); } else { showPart(id); whole(id); }
+    if (tax) { showTaxPart(id); wholeTax(id); } else if (mixed) { showMixPart(id); wholeMix(id); } else { showPart(id); whole(id); }
   }
 });
 
@@ -353,20 +415,22 @@ $('foot').addEventListener('click', e => {
   else openTaxWait(!!state.taxIn?.failed, at);
 });
 
-// The sheet changes size with the window and when Present's notes come and go: lay the part out again (on Taxes &
-// location, only a part with a picture, through its relayout). A change in the middle of a step waits for the step
-// to settle, so its motion is never cut short.
+// The sheet changes size with the window and when Present's notes come and go: lay the part out again (on Mix and
+// Taxes & location through its relayout, when it has one). A change in the middle of a step waits for the step to
+// settle, so its motion is never cut short.
 let resizeTimer = 0, relayout = false;
 function redraw() {
-  const tax = state.screen === 'taxes' && state.taxes;
-  if (!tax && (state.screen !== 'look' || !state.look)) return;
+  const tax = state.screen === 'taxes' && state.taxes, mixed = state.screen === 'mix' && state.mix;
+  if (!tax && !mixed && (state.screen !== 'look' || !state.look)) return;
   if (presenter.busy) { relayout = true; return; }
   relayout = false;
   if (tax) state.taxes.views[state.taxes.part].relayout?.();
+  else if (mixed) state.mix.views[state.mix.part].relayout();
   else state.look.views[state.look.part].render(state.look.ctx.lt);
 }
 const sized = new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 120); });
 sized.observe($('view-main'));
+sized.observe($('view-mix'));
 sized.observe($('view-taxes'));
 
 // ----- Print -----
@@ -413,9 +477,11 @@ function forget() {
   closeSources();
   dropViews();
   state.looked = null; state.look = null;
+  state.mix = null;
   state.costs = null;
   state.taxes = null; state.taxIn = null;
   $('view-main').replaceChildren();
+  $('view-mix').replaceChildren();
   $('view-costs').replaceChildren();
   $('view-taxes').replaceChildren();
   $('parts').replaceChildren();
@@ -435,6 +501,7 @@ const holdings = mountHoldings(screens.holdings, {
   onDone: (household, res, docs) => {
     state.looked = { household, res, docs }; setLabel(household);
     mountLook(household, res, docs);
+    mountMix();
     mountCosts();
     openTab(pendingTab || (costsOnly ? 'costs' : 'look'));
   },
@@ -460,6 +527,7 @@ function goTab(name) {
   Promise.resolve(holdings.look()).finally(() => { pendingTab = null; });
 }
 $('tab-look').addEventListener('click', () => goTab('look'));
+$('tab-mix').addEventListener('click', () => goTab('mix'));
 $('tab-costs').addEventListener('click', () => goTab('costs'));
 $('tab-taxes').addEventListener('click', () => goTab('taxes'));
 $('alltabs').addEventListener('click', e => {
@@ -468,6 +536,7 @@ $('alltabs').addEventListener('click', e => {
   costsOnly = false;
   applyMode();
   if (state.look && !state.taxIn) readTaxes(state.look);
+  readCompare();
 });
 
 applyMode();

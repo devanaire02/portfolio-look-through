@@ -1,0 +1,45 @@
+/* The Mix tab (js/views/mix.js and its parts). Gold is the household's stock money; ink marks are the comparison
+   fund; grey is anything not sorted yet. Everything of the comparison's carries .cx: out of sight, its room kept,
+   until the part's root carries .in. */
+#view-mix{padding-bottom:0}   /* a table taller than the sheet scrolls out at its edge */
+#view-mix .pv{scrollbar-width:thin;scrollbar-color:rgba(60,48,20,.28) transparent}
+.mxv{--g2:#a5792c;display:flex;flex-direction:column;gap:clamp(.7rem,2cqh,1.4rem);min-height:100%;padding:clamp(0rem,1cqh,.8rem) 0 1.2rem}
+.mxv>*{flex:none}
+.mxv h2 b{font-weight:500}
+.mxv .lead{font-size:clamp(1rem,2.3cqh,1.2rem);margin-top:clamp(.3rem,1cqh,.6rem);max-width:66ch}
+@container (max-height:600px){.mxv .lead{display:none}}
+.mxv .cx{opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility .4s,left .4s var(--ease)}
+.mxv.in .cx{opacity:1;visibility:visible}
+.mxv.still *{transition:none!important}
+
+/* the key and the comparison switch */
+.mxv .ctl{align-items:center;justify-content:space-between;gap:.6rem 2rem}
+.cmp{display:flex;align-items:center;gap:.9rem;font-size:.92rem;color:var(--mute)}
+.cmp .seg button{font-size:.92rem}
+.lg{display:flex;flex-wrap:wrap;gap:.4rem 1.5rem;font-size:.9rem;color:var(--mute)}.lg>span{display:flex;align-items:center;gap:.5rem}
+.lg i{width:1.1rem;height:.75rem;background:var(--g2)}.lg i.tick{width:2px;height:1.1rem;background:var(--ink)}
+.miss{font-size:.95rem;color:var(--soft);padding-left:.8rem;border-left:2px solid var(--line)}
+
+/* part 1: a row for each sector */
+.mxv .secs{flex:1 1 auto;min-height:27rem;display:grid;grid-template-columns:max-content minmax(0,1fr) clamp(5rem,12cqw,7rem) clamp(4.2rem,10cqw,6rem);grid-template-rows:auto;grid-auto-rows:minmax(2.1rem,1fr)}
+.secs .hd{font-size:.82rem;color:var(--mute);padding-bottom:.4rem}.secs .hd.r{text-align:right}
+.srow{grid-column:1/-1;display:grid;grid-template-columns:subgrid;border-top:1px solid var(--faint);transition:background .25s}
+.srow>span{display:flex;align-items:center;min-width:0}
+.srow .nm{font-size:clamp(1rem,2.1cqh,1.16rem);font-weight:500;color:var(--ink);padding-right:1.4rem;white-space:nowrap;transition:color .25s}
+.srow .hh,.srow .cc{justify-content:flex-end;font:300 clamp(1.4rem,3.2cqh,2.05rem)/1 var(--serif);font-variant-numeric:lining-nums tabular-nums;color:var(--gold)}
+.srow .cc{font-size:clamp(1.05rem,2.1cqh,1.3rem);color:var(--mute)}
+.srow .trk{position:relative}
+.sb{display:flex;gap:2px;height:min(2.1rem,52%);min-height:1.15rem}
+.sb i{flex:0 1 0;min-width:0;overflow:hidden;display:flex;align-items:center;justify-content:center;background:var(--g2);transition:background .25s}
+.sb b{flex:none;font:600 .8rem/1 var(--sans);letter-spacing:.01em;color:#fffdf8;white-space:nowrap;transition:opacity .4s var(--ease)}.sb b.gone{opacity:0}
+.mk{position:absolute;width:2px;margin-left:-1px;height:min(3rem,78%);background:var(--ink)}
+.srow:hover .nm,.srow[aria-pressed=true] .nm{color:var(--gold)}
+.srow:hover .sb i,.srow[aria-pressed=true] .sb i{background:#946a24}
+.srow[aria-pressed=true]{background:rgba(185,143,66,.1)}
+.srow.un .nm{color:var(--idle);font-weight:400}.srow.un .hh{color:var(--idle)}.srow.un .sb i{background:var(--grey)}.srow.un .sb b{color:var(--ink)}
+.srow:focus-visible{outline-offset:-2px}
+.presenting .srow{pointer-events:none}
+
+/* the panel */
+@container (max-height:640px){.panel .rows.far div:nth-child(n+5){display:none}}
+.panel .back{align-self:flex-start;margin-top:clamp(.5rem,1.6cqh,1.2rem);font-size:.92rem;color:var(--gold);text-decoration:underline;text-underline-offset:.2em}

@@ -1,0 +1,10 @@
+{
+ "US": "north_america",
+ "CA": "north_america",
+ "TW": "asia_developed",
+ "KR": "asia_developed",
+ "JP": "japan",
+ "GB": "united_kingdom",
+ "IN": "asia_emerging",
+ "IL": "africa_middle_east"
+}

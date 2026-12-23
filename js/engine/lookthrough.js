@@ -9,7 +9,7 @@ const NO_DOC = 'Holdings file not available.';
 const NO_MIX = "This fund's holdings file has no asset mix.";
 const NO_PART = "Part of this fund's asset mix is not sorted.";
 const NO_COUNTRY = 'Country not available.';
-const SHORTFALL = 0.005;   // a rounding hair: not worth flagging
+export const SHORTFALL = 0.005;   // a rounding hair: not worth flagging
 const DAY = 86400000;
 
 const zeroSide = () => Object.fromEntries(KEYS.map(k => [k, 0]));

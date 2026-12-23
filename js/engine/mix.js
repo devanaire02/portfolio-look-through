@@ -2,6 +2,7 @@
 // Pure functions: no fetching, no DOM. A fund file's totals are shares of the fund's stock; a file without them
 // (a fund read live) is sorted from its positions. Whatever can't be sorted is kept and named, never dropped.
 import { norm } from '../resolve.js';
+import { SHORTFALL } from './lookthrough.js';
 
 export const SECTORS = {
   technology: 'Technology', financials: 'Financials', industrials: 'Industrials', consumer_cyclical: 'Consumer cyclical',
@@ -21,6 +22,7 @@ export const GROUPS = [
 export const CELLS = ['LV', 'LB', 'LG', 'MV', 'MB', 'MG', 'SV', 'SB', 'SG'];
 
 const NC = 'not_classified';
+const KNOWN = ['cash', 'us_stock', 'intl_stock', 'bond', 'other'];   // asset types that are read
 const TINY = 1e-7;   // dollars: what is left of a sum after rounding, not money
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const total = parts => parts.reduce((t, [, usd]) => t + usd, 0);
@@ -83,7 +85,7 @@ function fromTotals(x, positions, stock, us) {
 }
 
 export function mix(h, res, docs, lib) {
-  const out = { stock: 0, sector: {}, region: {}, grid: {}, intl: { L: 0, M: 0, S: 0, N: 0 }, usNoStyle: 0, small: 0 };
+  const out = { stock: 0, sector: {}, region: {}, grid: {}, intl: { L: 0, M: 0, S: 0, N: 0 }, usNoStyle: 0, small: 0, unread: { usd: 0, via: [] } };
   const companies = new Map();
 
   const addCompany = (c, id, usd) => {
@@ -95,6 +97,9 @@ export function mix(h, res, docs, lib) {
     const v = e.via.find(x => x.id === id);
     if (v) v.usd += usd; else e.via.push({ id, usd });
   };
+
+  // Dollars this page can't say are stock or not.
+  const unread = (id, usd) => put(out, 'unread', id, usd);
 
   // One holding's stock, sorted into every box.
   const add = (id, stock, us, parts) => {
@@ -111,30 +116,36 @@ export function mix(h, res, docs, lib) {
   for (const hold of h?.holdings || []) {
     const value = Math.max(0, num(hold.value));
     const r = res?.get(hold.id);
-    if (!value || !r) continue;
+    if (!value) continue;
 
-    if (r.kind === 'stock') {
+    if (r?.kind === 'stock') {
       const s = lib?.stock?.(norm(hold.sym));
       const p = { k: r.k, n: r.name, t: hold.sym, c: r.c, sec: s?.sec, sz: s?.sz, ss: s?.ss, usd: value };
       addCompany(p, hold.id, value);
       add(hold.id, value, p.c === 'US' ? value : 0, fromPositions([p], lib));
       continue;
     }
-    if (r.kind !== 'fund') continue;
-    const doc = docs?.get(r.series) ?? r.doc;
-    if (!doc) continue;
+    if (r?.kind === 'trust' || r?.kind === 'bond' || r?.kind === 'cash') continue;
+    const doc = r?.kind === 'fund' ? docs?.get(r.series) ?? r.doc : null;
+    if (!doc) { unread(hold.id, value); continue; }
 
     const long = doc.x?.alloc?.long;
-    const stock = value * Math.max(0, num(long?.us_stock) + num(long?.intl_stock));
-    const us = Math.min(stock, value * Math.max(0, num(long?.us_stock)));
-    const positions = (doc.pos || []).filter(p => p.a === 'stock' && p.p > 0).map(p => ({ ...p, usd: value * p.p }));
+    const said = Math.max(0, num(long?.us_stock) + num(long?.intl_stock));
+    const saidUs = value * Math.max(0, num(long?.us_stock));
+    let positions = (doc.pos || []).filter(p => p.a === 'stock' && p.p > 0).map(p => ({ ...p, usd: value * p.p }));
+    const totals = !!doc.x?.sector;
+    // No totals (a fund read live): its stock is at least what its positions come to, up to the whole fund.
+    const listed = totals ? 0 : positions.reduce((t, p) => t + p.p, 0);
+    const part = totals ? said : Math.max(said, Math.min(1, listed));
+    const stock = value * part;
+    if (listed > part) positions = positions.map(p => ({ ...p, usd: p.usd * part / listed }));   // all scaled alike
     for (const p of positions) addCompany(p, hold.id, p.usd);
+    // With no U.S. / international split at all, U.S. dollars are the positions known to be U.S.
+    const us = Math.min(stock, !totals && !said ? positions.reduce((t, p) => t + (p.c === 'US' ? p.usd : 0), 0) : saidUs);
+    add(hold.id, stock, us, totals ? fromTotals(doc.x, positions, stock, us) : fromPositions(positions, lib));
 
-    if (doc.x?.sector) { add(hold.id, stock, us, fromTotals(doc.x, positions, stock, us)); continue; }
-    // No totals: if the positions come to more than the fund's stock, every one is scaled down alike.
-    const listed = positions.reduce((t, p) => t + p.usd, 0);
-    const f = listed > stock ? stock / listed : 1;
-    add(hold.id, stock, us, fromPositions(positions.map(p => ({ ...p, usd: p.usd * f })), lib));
+    const gap = 1 - KNOWN.reduce((t, k) => t + Math.max(0, num(long?.[k])), 0) - (part - said);
+    if (gap > SHORTFALL) unread(hold.id, value * gap);
   }
 
   return { ...out, companies: [...companies.values()].sort((a, b) => b.usd - a.usd || (a.k < b.k ? -1 : 1)) };

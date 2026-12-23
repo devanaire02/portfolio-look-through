@@ -133,12 +133,70 @@ test('a live fund’s companies abroad are placed by country', () => {
   addsUp(m);
 });
 
-test('positions that add up to more than the fund’s stock are scaled down to fit', () => {
+const companyUsd = m => sum(m.companies.map(c => c.usd));
+
+test('a live fund’s stock is at least what its positions come to', () => {
   const m = liveMix({ ...TI, stock_pct: 60, holdings: { AAPL: 60, TSM: 30 }, breakdown: { countries_pct: { US: 50, TW: 50 } } });
-  near(m.stock, 600);
-  near(m.sector.technology.usd, 600); near(m.grid.LB.usd, 400); near(m.intl.L, 200); near(m.small, 0);
-  near(m.region.us.usd, 300); near(m.region.asia_developed.usd, 200);
+  near(m.stock, 900);
+  near(m.region.us.usd, 300); near(m.region.asia_developed.usd, 300);
+  near(companyUsd(m), 900); near(m.unread.usd, 100);
   addsUp(m);
+});
+
+test('a live fund’s positions over the whole fund are scaled down, companies and boxes alike', () => {
+  const m = liveMix({ ...TI, stock_pct: 60, holdings: { AAPL: 80, TSM: 40 }, breakdown: { countries_pct: { US: 50, TW: 50 } } });
+  near(m.stock, 1000);
+  near(m.sector.technology.usd, 1000); near(m.grid.LB.usd, 2000 / 3); near(m.intl.L, 1000 / 3); near(m.small, 0);
+  near(m.region.us.usd, 300); near(m.region.asia_developed.usd, 1000 / 3);
+  near(m.companies[0].usd, 2000 / 3); near(m.companies[0].via[0].usd, 2000 / 3); near(companyUsd(m), 1000);
+  near(m.unread.usd, 0);
+  addsUp(m);
+});
+
+test('a live fund with no country split still counts its positions', () => {
+  const m = liveMix({ ...TI, holdings: { AAPL: 60, TSM: 20 }, breakdown: undefined });
+  near(m.stock, 800);
+  near(m.region.us.usd, 600); near(m.region.asia_developed.usd, 200);
+  near(m.grid.LB.usd, 600); near(m.intl.L, 200);
+  near(companyUsd(m), 800); near(m.unread.usd, 200);
+  addsUp(m);
+});
+
+test('a live fund with a partial country split', () => {
+  const m = liveMix({ ...TI, holdings: { AAPL: 60, TSM: 30 }, breakdown: { countries_pct: { US: 100 }, no_country_pct: 40 } });
+  near(m.stock, 900);
+  near(m.region.us.usd, 600); near(m.region.asia_developed.usd, 300);
+  near(companyUsd(m), 900); near(m.unread.usd, 100);
+  addsUp(m);
+});
+
+test('a fund with no holdings file and an unidentified holding are unread, not stock', () => {
+  const h = house([hold('GONE', 100), hold('NOPE', 200), hold('NORES', 300), hold('GLD', 400), hold('SHORT', -500)]);
+  const r = new Map([['GONE', { kind: 'fund', series: 'M9' }], ['NOPE', { kind: 'other' }], ['GLD', { kind: 'trust', series: 'M9' }], ['SHORT', { kind: 'other' }]]);
+  const m = mix(h, r, docs, lib);
+  assert.equal(m.stock, 0);
+  assert.deepEqual(m.unread, { usd: 600, via: [{ id: 'GONE', usd: 100 }, { id: 'NOPE', usd: 200 }, { id: 'NORES', usd: 300 }] });
+});
+
+const withAlloc = long => {
+  const d = structuredClone(docs.get('M3'));
+  d.x.alloc.long = { ...d.x.alloc.long, ...long };
+  return mix(house([hold('VTI', 1000)]), new Map([['VTI', res.get('VTI')]]), new Map([['M3', d]]), lib);
+};
+
+test('the part of a fund file with no asset type is unread; a rounding hair is not', () => {
+  const m = withAlloc({ us_stock: .95, not_classified: .03 });
+  near(m.stock, 960); near(m.unread.usd, 30);
+  assert.deepEqual(m.unread.via.map(v => v.id), ['VTI']);
+  addsUp(m);
+  near(withAlloc({ us_stock: .976, not_classified: .004 }).unread.usd, 0);
+  near(mixOf({ ...docs.get('M4'), x: { ...docs.get('M4').x, alloc: { long: { bond: .9 } } } }, lib).unread.usd, .1);
+});
+
+test('cash and bonds are known: nothing unread', () => {
+  const h = house([hold('BND', 40000), hold('CASH', 3000, { cash: true })]);
+  assert.deepEqual(mix(h, new Map([['BND', res.get('BND')], ['CASH', res.get('CASH')]]), docs, lib).unread, { usd: 0, via: [] });
+  near(mix(H, res, docs, lib).unread.usd, 0);
 });
 
 test('a fund file whose shares run over still adds up', () => {
@@ -170,7 +228,7 @@ test('a negative holding adds nothing', () => {
 });
 
 test('a household with no stock has stock 0 and empty boxes', () => {
-  const empty = { stock: 0, sector: {}, region: {}, grid: {}, intl: { L: 0, M: 0, S: 0, N: 0 }, usNoStyle: 0, small: 0, companies: [] };
+  const empty = { stock: 0, sector: {}, region: {}, grid: {}, intl: { L: 0, M: 0, S: 0, N: 0 }, usNoStyle: 0, small: 0, unread: { usd: 0, via: [] }, companies: [] };
   assert.deepEqual(mix(house([]), new Map(), new Map(), lib), empty);
   const h = house([hold('BND', 40000), hold('CASH', 3000, { cash: true })]);
   const m = mix(h, new Map([['BND', res.get('BND')], ['CASH', res.get('CASH')]]), docs, lib);
@@ -178,7 +236,7 @@ test('a household with no stock has stock 0 and empty boxes', () => {
   assert.equal(share(m, 'sector', 'technology'), 0);
 });
 
-test('trusts, unidentified holdings and funds with no file add nothing', () => {
+test('trusts, unidentified holdings and funds with no file add no stock', () => {
   const h = house([hold('GLD', 100), hold('NOPE', 100), hold('GONE', 100)]);
   const r = new Map([['GLD', { kind: 'trust', series: 'M1' }], ['NOPE', { kind: 'other' }], ['GONE', { kind: 'fund', series: 'M9' }]]);
   assert.equal(mix(h, r, docs, lib).stock, 0);
